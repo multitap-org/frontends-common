@@ -196,6 +196,56 @@ int main(int argc, char** argv)
         check(audio_rate == 32040.0, "audio sent without a new frame carries the stream's sample rate");
     }
 
+    // A flood of control messages (not pads) while the frontend doesn't
+    // drain: the queue's reserve keeps the device's `closed` (a connection's
+    // events must never be lost to a chatty device).
+    if (client_ready)
+    {
+        net_service_lock(service);
+        NetAccessEvent discard;
+        while (net_service_next(service, &discard))
+        {
+        }
+        net_service_unlock(service);
+        const uint8_t flood[] = {NET_MESSAGE_FIRST_APP, 'f', 'l'};
+        uint32_t flood_sent = 0;
+        for (int round = 0; round < 40 && flood_sent < NET_SERVICE_QUEUE + 200; round++)
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                if (net_client_send(client, NetChannel::control, flood, sizeof(flood)))
+                {
+                    flood_sent++;
+                }
+            }
+            NetClientEvent client_event;
+            while (net_client_poll(client, &client_event))
+            {
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(flood_sent >= NET_SERVICE_QUEUE + 200, "the flood was sent");
+        // Wait until the thread has queued what it will (the queue stops growing).
+        uint32_t queued = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            NetClientEvent client_event;
+            while (net_client_poll(client, &client_event))
+            {
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            net_service_lock(service);
+            uint32_t now = service->count;
+            net_service_unlock(service);
+            if (now == queued && now >= NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE)
+            {
+                break;
+            }
+            queued = now;
+        }
+        check(queued == NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE, "messages fill the queue only up to the reserve");
+    }
+
     net_client_close(client);
     for (int i = 0; i < 20; i++)
     {
@@ -204,6 +254,18 @@ int main(int argc, char** argv)
         {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    {
+        bool saw_closed = false;
+        net_service_lock(service);
+        NetAccessEvent event;
+        while (net_service_next(service, &event))
+        {
+            saw_closed = saw_closed || event.type == NetAccessEventType::closed;
+        }
+        uint32_t lost = service->lost_lifecycle;
+        net_service_unlock(service);
+        check(saw_closed && lost == 0, "the device's closed event survives a flood of messages");
     }
     // A beacon name, then stop at once: the lookup is let go, nobody waits
     // for it (a dead DNS would stall here otherwise).

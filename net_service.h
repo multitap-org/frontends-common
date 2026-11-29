@@ -28,9 +28,9 @@
 #include "net_stream.h"
 
 constexpr uint32_t NET_SERVICE_QUEUE = 1024;     // events between two drains (input packets included)
-// The last slots of the queue are kept for everything but pad messages
-// (connect, disconnect, pairing, control and stream messages): a flood of pad
-// packets fills the queue only up to NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE.
+// The last slots of the queue are kept for everything but messages (connect,
+// disconnect, pairing): a flood of messages of any channel fills the queue
+// only up to NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE.
 constexpr uint32_t NET_SERVICE_QUEUE_RESERVE = 64;
 constexpr uint32_t NET_SERVICE_POLL_MS = 1;
 
@@ -85,7 +85,7 @@ struct NetService
     NetServiceSlot queue[NET_SERVICE_QUEUE];
     uint32_t       head = 0;             // the oldest queued event
     uint32_t       count = 0;
-    uint32_t       dropped = 0;          // pad messages lost to a full queue (logged once)
+    uint32_t       dropped = 0;          // messages lost to a full queue (logged once)
     uint32_t       lost_lifecycle = 0;   // other events lost because even the reserve was full (logged once as an error)
     std::vector<uint8_t> current;        // the payload of the event net_service_next last gave
     std::mutex     frame_lock;           // the frame and audio handed over (stream), apart from `lock`

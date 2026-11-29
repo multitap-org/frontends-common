@@ -23,18 +23,20 @@ static void poll_once(NetService* service)
         {
             net_share_host_peer_closed(&service->share, event.peer);
         }
-        // The last NET_SERVICE_QUEUE_RESERVE slots are for everything but
-        // pad messages: a flood of pad packets must not push out `closed`
-        // (the frontend's per-device cleanup hangs off it), connects or
-        // pairing.
-        bool input_message = event.type == NetAccessEventType::message && event.channel == NetChannel::input;
-        if (input_message && service->count >= NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE)
+        // The last NET_SERVICE_QUEUE_RESERVE slots are for the events about
+        // connections (closed, authorized, paired, guest_joined, pairing...),
+        // never for a message: a flood of pad packets, or of any other
+        // message from a chatty or hostile device (control, settings, content
+        // requests), must not push out `closed` (the frontend's per-device
+        // cleanup hangs off it), connects or pairing.
+        bool message = event.type == NetAccessEventType::message;
+        if (message && service->count >= NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE)
         {
             // The frontend hasn't drained for a long while (a stall): the
-            // newest pad message is dropped; pads repeat their last states anyway.
+            // newest message is dropped; pads repeat their last states anyway.
             if (service->dropped++ == 0)
             {
-                host_log(LogLevel::warning, "Network: event queue full, input events dropped");
+                host_log(LogLevel::warning, "Network: event queue full, messages dropped");
             }
             continue;
         }
