@@ -238,9 +238,14 @@ static void add_folder_once(std::vector<NetContentEntry>* entries, const std::st
 // "a.7z#dir": the files and folders right under "dir" ("" = the top).
 static bool list_archive(const std::string* real_path, std::vector<NetContentEntry>* entries)
 {
-    size_t hash = real_path->find('#');
-    std::string archive = hash == std::string::npos ? *real_path : real_path->substr(0, hash);
-    std::string inner = hash == std::string::npos ? std::string() : real_path->substr(hash + 1);
+    // The split is archive.h's (".zip#" / ".7z#"), not the first '#': a
+    // folder called "Games #1" above the archive must not be taken for it.
+    std::string archive;
+    std::string inner;
+    if (!archive_split_path(real_path->c_str(), &archive, &inner))
+    {
+        archive = *real_path;   // the archive itself, no inner path
+    }
     std::vector<ArchiveEntry> stored;
     if (!archive_list(archive.c_str(), &stored))
     {
@@ -304,7 +309,11 @@ NetContentStatus net_content_list(const NetContentFolders* folders, const char* 
     {
         return NetContentStatus::refused;   // not a folder
     }
-    if (kind == NetContentKind::archive || real_path.find('#') != std::string::npos)
+    // "inside an archive" is archive.h's rule (".zip#" / ".7z#"): any other '#'
+    // belongs to a plain folder's name, which lists as a folder.
+    std::string archive_part;
+    std::string inner_part;
+    if (kind == NetContentKind::archive || archive_split_path(real_path.c_str(), &archive_part, &inner_part))
     {
         if (!list_archive(&real_path, entries))
         {

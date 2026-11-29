@@ -232,7 +232,8 @@ static void test_folders(const char* data_folder, const char* scratch)
     std::string hidden = games + "/.hidden";
     std::string folder_zip = games + "/folder.zip/inside.sfc";
     std::string other = root + "/other/games/x.sfc";
-    check(write_text(&a, "a") && write_text(&b, "b") && write_text(&hidden, "h") && write_text(&secret, "secret") &&
+    std::string hash_file = games + "/Games #1/c.sfc";
+    check(write_text(&hash_file, "c") && write_text(&a, "a") && write_text(&b, "b") && write_text(&hidden, "h") && write_text(&secret, "secret") &&
               write_text(&folder_zip, "f") && write_text(&other, "x"),
           "scratch files written");
     std::string zip_from = std::string(data_folder) + "/files.zip";
@@ -242,6 +243,9 @@ static void test_folders(const char* data_folder, const char* scratch)
     {
         std::string zip_to = games + "/files.zip";
         check(host_fs_write_file(zip_to.c_str(), zip, zip_size), "zip copied");
+        // A plain folder with a '#' in its name, holding a file and an archive.
+        std::string hash_zip = games + "/Games #1/files.zip";
+        check(host_fs_write_file(hash_zip.c_str(), zip, zip_size), "zip copied into a folder with a '#'");
         delete[] zip;
     }
     else
@@ -297,6 +301,17 @@ static void test_folders(const char* data_folder, const char* scratch)
     check(net_content_list(&folders, "games/folder.zip", &entries) == NetContentStatus::ok && entries.size() == 1 &&
               entries[0].name == "inside.sfc",
           "a folder called .zip listed as a folder");
+
+    // A '#' in a plain folder's name is not an archive's: the folder lists as
+    // a folder, and the archive inside it lists too.
+    check(net_content_list(&folders, "games/Games #1", &entries) == NetContentStatus::ok &&
+              has_entry(&entries, "c.sfc", NetContentKind::file) &&
+              has_entry(&entries, "files.zip", NetContentKind::archive),
+          "a folder with a '#' in its name listed as a folder");
+    check(net_content_list(&folders, "games/Games #1/files.zip", &entries) == NetContentStatus::ok &&
+              has_entry(&entries, "Game One.sfc", NetContentKind::file) &&
+              has_entry(&entries, "sub", NetContentKind::folder),
+          "an archive inside a folder with a '#' listed");
 
     std::string real_path;
     NetContentKind kind = NetContentKind::folder;
