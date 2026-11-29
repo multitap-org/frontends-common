@@ -9,6 +9,23 @@
 
 static void resolve_pick_up(NetService* service);   // (the beacon lookup, further down)
 
+// A slot's stream state goes with its device. The frontend clears it too
+// (net_service_set_stream on the events), but only when it drains the queue,
+// which may be much later, and the queue can lose events: meanwhile the
+// thread would send the game's video and audio to whoever takes the slot
+// next, with no STREAM access checked (net_access_send only asks for an
+// authorized peer).
+static void stream_peer_clear(NetServiceStream* stream, uint32_t peer)
+{
+    if (peer >= NET_MAX_PEERS)
+    {
+        return;
+    }
+    stream->flags[peer] = 0;
+    stream->keyframe_wanted[peer] = false;
+    stream->info_wanted[peer] = false;
+}
+
 // One poll: everything NetAccess has for us, copied into the queue.
 static void poll_once(NetService* service)
 {
@@ -22,6 +39,14 @@ static void poll_once(NetService* service)
         if (event.type == NetAccessEventType::closed)
         {
             net_share_host_peer_closed(&service->share, event.peer);
+        }
+        // A device that leaves, or a new one in a slot (the events come before
+        // any message of that device, so a stream_start it sends right after
+        // is queued after this and applied by the frontend later).
+        if (event.type == NetAccessEventType::closed || event.type == NetAccessEventType::authorized ||
+            event.type == NetAccessEventType::paired || event.type == NetAccessEventType::guest_joined)
+        {
+            stream_peer_clear(&service->stream, event.peer);
         }
         // The last NET_SERVICE_QUEUE_RESERVE slots are for the events about
         // connections (closed, authorized, paired, guest_joined, pairing...),

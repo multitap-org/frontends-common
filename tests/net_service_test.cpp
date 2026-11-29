@@ -258,6 +258,9 @@ int main(int argc, char** argv)
     {
         bool saw_closed = false;
         net_service_lock(service);
+        // Before the frontend drained anything: the thread itself dropped the
+        // gone device's stream state (nothing here called set_stream(0)).
+        check(!net_service_streaming(service), "a closed device's stream state is cleared by the thread");
         NetAccessEvent event;
         while (net_service_next(service, &event))
         {
