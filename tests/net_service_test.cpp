@@ -131,6 +131,71 @@ int main(int argc, char** argv)
     check(host_got_message, "a message came through the queue, its payload intact");
     check(client_got_reply, "a reply sent under the lock reached the client");
 
+    // Remote play: audio handed over in a poll with no new video carries the
+    // stream's sample rate (the client throws away a piece with rate 0).
+    if (client_ready && host_peer != NET_NO_PEER)
+    {
+        uint8_t start[2];
+        size_t start_size = net_stream_write_start(start, sizeof(start), NET_STREAM_WANT_VIDEO | NET_STREAM_WANT_AUDIO);
+        check(net_client_send(client, NetChannel::control, start, start_size), "stream_start sent");
+        for (int i = 0; i < 100 && !net_service_streaming(service); i++)
+        {
+            net_service_lock(service);
+            NetAccessEvent event;
+            while (net_service_next(service, &event))
+            {
+                uint8_t flags = 0;
+                if (event.type == NetAccessEventType::message && event.data != nullptr &&
+                    net_stream_read_start(event.data, event.size, &flags))
+                {
+                    net_service_set_stream(service, event.peer, flags);
+                }
+            }
+            net_service_unlock(service);
+            NetClientEvent client_event;
+            while (net_client_poll(client, &client_event))
+            {
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(net_service_streaming(service), "the host streams to the client");
+        NetStreamInfo stream_info;
+        stream_info.width = 16;
+        stream_info.height = 8;
+        stream_info.format = FramePixelFormat::rgb565;
+        stream_info.aspect = 2.0;
+        stream_info.fps = 60.0;
+        stream_info.sample_rate = 32040.0;
+        std::vector<uint8_t> pixels(16 * 8 * 2, 0x55);
+        net_service_submit_frame(service, pixels.data(), 16, 8, FramePixelFormat::rgb565, 1, &stream_info);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));   // the thread sends it
+        std::vector<int16_t> audio(64 * 2, 100);
+        net_service_submit_audio(service, audio.data(), 64, 1);
+        bool got_audio = false;
+        double audio_rate = -1.0;
+        for (int i = 0; i < 100 && !got_audio; i++)
+        {
+            NetClientEvent client_event;
+            while (net_client_poll(client, &client_event))
+            {
+                if (client_event.type == NetClientEventType::message && client_event.channel == NetChannel::stream &&
+                    client_event.size > 0 && client_event.data[0] == NET_STREAM_AUDIO)
+                {
+                    NetStreamAudio piece;
+                    std::vector<int16_t> storage;
+                    if (net_stream_read_audio(client_event.data, client_event.size, &piece, &storage))
+                    {
+                        got_audio = true;
+                        audio_rate = piece.sample_rate;
+                    }
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(got_audio, "audio alone reached the client");
+        check(audio_rate == 32040.0, "audio sent without a new frame carries the stream's sample rate");
+    }
+
     net_client_close(client);
     for (int i = 0; i < 20; i++)
     {
