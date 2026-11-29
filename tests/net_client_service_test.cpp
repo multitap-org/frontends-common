@@ -69,12 +69,18 @@ static void make_frame(std::vector<uint8_t>* pixels, uint32_t n)
 
 // The host frontend's part: what its thread queued (stream_start / stop,
 // keyframe requests) as a loop drains it.
+static uint32_t g_host_peer = NET_NO_PEER;   // the client's peer, from its authorized event
+
 static void host_drain(NetService* service)
 {
     net_service_lock(service);
     NetAccessEvent event;
     while (net_service_next(service, &event))
     {
+        if (event.type == NetAccessEventType::authorized)
+        {
+            g_host_peer = event.peer;
+        }
         if (event.type != NetAccessEventType::message || event.size == 0 || event.data == nullptr)
         {
             continue;
@@ -374,6 +380,62 @@ int main(int argc, char** argv)
     {
         host_drain(host);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    // The host floods messages while the app does not drain, then the
+    // connection goes: the queue's reserve keeps the client's `closed`.
+    check(g_host_peer != NET_NO_PEER, "the host saw the client's peer");
+    net_client_service_lock(client);
+    {
+        NetClientEvent discard;
+        while (net_client_service_next(client, &discard))
+        {
+        }
+    }
+    net_client_service_unlock(client);
+    {
+        const uint8_t flood[] = {NET_MESSAGE_FIRST_APP, 'f', 'l'};
+        for (uint32_t i = 0; i < NET_CLIENT_SERVICE_QUEUE + 100; i++)
+        {
+            net_service_lock(host);
+            net_access_send(&host->access, g_host_peer, NetChannel::control, flood, sizeof(flood));
+            net_service_unlock(host);
+            if (i % 50 == 49)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        }
+        uint32_t queued = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            net_client_service_lock(client);
+            uint32_t now = client->count;
+            net_client_service_unlock(client);
+            if (now == queued && now >= NET_CLIENT_SERVICE_QUEUE - NET_CLIENT_SERVICE_QUEUE_RESERVE)
+            {
+                break;
+            }
+            queued = now;
+        }
+        check(queued == NET_CLIENT_SERVICE_QUEUE - NET_CLIENT_SERVICE_QUEUE_RESERVE,
+              "messages fill the client's queue only up to the reserve");
+        net_service_lock(host);
+        net_access_close(&host->access, g_host_peer);
+        net_service_unlock(host);
+        bool saw_closed = false;
+        for (int i = 0; i < 100 && !saw_closed; i++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            net_client_service_lock(client);
+            NetClientEvent event;
+            while (net_client_service_next(client, &event))
+            {
+                saw_closed = saw_closed || event.type == NetClientEventType::closed;
+            }
+            net_client_service_unlock(client);
+        }
+        check(saw_closed, "the client's closed event survives a flood of messages");
     }
 
     net_client_service_lock(client);

@@ -269,7 +269,15 @@ static void stream_ask_keyframe(NetClientService* service)
 
 static void queue_event(NetClientService* service, const NetClientEvent* event)
 {
-    if (service->count == NET_CLIENT_SERVICE_QUEUE)
+    // The last NET_CLIENT_SERVICE_QUEUE_RESERVE slots are for the events about
+    // the connection (ready, caps, refused, closed...): a host pushing
+    // messages (settings, devices, results) while the app is stalled must
+    // not push out `closed` or `refused`, which the app needs to tell the
+    // user the connection is gone.
+    bool message = event->type == NetClientEventType::message;
+    bool full = message ? service->count >= NET_CLIENT_SERVICE_QUEUE - NET_CLIENT_SERVICE_QUEUE_RESERVE
+                        : service->count == NET_CLIENT_SERVICE_QUEUE;
+    if (full)
     {
         // The app hasn't drained for a long while (a stall): the newest is dropped.
         if (service->dropped++ == 0)

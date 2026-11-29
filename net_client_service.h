@@ -42,6 +42,10 @@
 #include "net_stream.h"
 
 constexpr uint32_t NET_CLIENT_SERVICE_QUEUE = 256;              // events between two drains
+// The last slots are for everything but messages (ready, caps, refused,
+// closed...): a host's flood of messages fills the queue only up to
+// NET_CLIENT_SERVICE_QUEUE - NET_CLIENT_SERVICE_QUEUE_RESERVE.
+constexpr uint32_t NET_CLIENT_SERVICE_QUEUE_RESERVE = 32;
 constexpr uint32_t NET_CLIENT_SERVICE_POLL_MS = 1;
 constexpr double   NET_CLIENT_SERVICE_KEYFRAME_SECONDS = 0.1;   // between two keyframe requests
 constexpr uint32_t NET_CLIENT_SERVICE_FRAMES = 4;               // pictures the queue holds at most
@@ -143,7 +147,7 @@ struct NetClientService
     NetClientServiceSlot queue[NET_CLIENT_SERVICE_QUEUE];
     uint32_t             head = 0;             // the oldest queued event
     uint32_t             count = 0;
-    uint32_t             dropped = 0;          // events lost to a full queue (logged)
+    uint32_t             dropped = 0;          // events lost to a full queue (logged once)
     std::vector<uint8_t> current;              // the payload of the event net_client_service_next last gave
     std::mutex           frame_lock;           // the picture handed over, apart from `lock`
     NetClientServiceStream stream;
