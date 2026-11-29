@@ -657,6 +657,15 @@ static void test_fake_gamepad()
     input_devices_set_axis(&system->devices, real, InputAxis::left_x, 1.0f);
     check(!input_devices_looks_fake(input_devices_find(&system->devices, real)), "fake: a real stick isn't");
 
+    // A pad with digital triggers and no sticks: the trigger going to its end
+    // as the first axis event is not evidence of a fake pad.
+    uint32_t triggers = input_devices_add(&system->devices, InputDeviceKind::gamepad, "retro-usb", "Retro USB pad");
+    input_devices_find(&system->devices, triggers)->has_face_buttons = true;
+    input_devices_set_axis(&system->devices, triggers, InputAxis::left_trigger, 1.0f);
+    input_devices_set_axis(&system->devices, triggers, InputAxis::right_trigger, 1.0f);
+    check(!input_devices_looks_fake(input_devices_find(&system->devices, triggers)), "fake: pinned triggers aren't evidence");
+    check(!input_devices_ignored(input_devices_find(&system->devices, triggers)), "fake: a pad with digital triggers works");
+
     // No face buttons (a TV remote's keys): fake, unless the user says otherwise.
     uint32_t remote = input_devices_add(&system->devices, InputDeviceKind::gamepad, "remote", "Remote");
     InputDevice* remote_device = input_devices_find(&system->devices, remote);
@@ -908,7 +917,11 @@ static void test_capture_and_remove()
           "capture: the new key (a key counts at once)");
     check(!system->capture.active, "capture: done after one");
 
-    // An axis pushed past half.
+    // An axis pushed past half. The pad's stick moved at some point (the
+    // trigger no longer counts as proof of a real pad), or the pad would be
+    // ignored as a fake one with the sticks pinned at -1 below.
+    input_devices_set_axis(&system->devices, pad, InputAxis::left_y, 0.3f);
+    input_devices_set_axis(&system->devices, pad, InputAxis::left_y, 0.0f);
     input_devices_set_axis(&system->devices, pad, InputAxis::left_trigger, 0.0f);
     input_capture_begin(system, pad);
     input_devices_set_axis(&system->devices, pad, InputAxis::left_trigger, 0.8f);

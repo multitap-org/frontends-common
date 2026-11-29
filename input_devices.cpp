@@ -100,7 +100,12 @@ void input_devices_set_axis(InputDevices* devices, uint32_t id, InputAxis axis, 
     }
     value = value < -1.0f ? -1.0f : (value > 1.0f ? 1.0f : value);
     bool pinned = value >= INPUT_PINNED_AXIS || value <= -INPUT_PINNED_AXIS;
-    if (!device->axes_moved)
+    // Only the four sticks are evidence. A trigger rests at its pinned end (or
+    // goes 0 to 1 in one step on a pad with digital triggers), which says
+    // nothing about the pad being fake: counting it hid real pads whose first
+    // event was a trigger, and a pad with no sticks stayed hidden for good.
+    bool is_stick = index <= static_cast<uint32_t>(InputAxis::right_y);
+    if (is_stick && !device->axes_moved)
     {
         // The first values decide whether it starts pinned; any value away
         // from the extremes afterwards means a real stick.
