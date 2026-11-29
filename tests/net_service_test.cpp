@@ -194,6 +194,37 @@ int main(int argc, char** argv)
         }
         check(got_audio, "audio alone reached the client");
         check(audio_rate == 32040.0, "audio sent without a new frame carries the stream's sample rate");
+        // A noisy picture too big to send (its coded size is over
+        // NET_STREAM_MAX_CHUNKS packets): no 0-byte packets go out for it.
+        {
+            const uint32_t big = 4096;
+            NetStreamInfo big_info = stream_info;
+            big_info.width = big;
+            big_info.height = big;
+            std::vector<uint8_t> noise(static_cast<size_t>(big) * big * 2);
+            uint32_t seed = 12345;
+            for (size_t i = 0; i < noise.size(); i++)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                noise[i] = static_cast<uint8_t>(seed >> 24);
+            }
+            net_service_submit_frame(service, noise.data(), big, big, FramePixelFormat::rgb565, 2, &big_info);
+            uint32_t empty_packets = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                NetClientEvent client_event;
+                while (net_client_poll(client, &client_event))
+                {
+                    if (client_event.type == NetClientEventType::message && client_event.channel == NetChannel::stream &&
+                        client_event.size == 0)
+                    {
+                        empty_packets++;
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            check(empty_packets == 0, "a frame too big to send goes out as no 0-byte packets");
+        }
     }
 
     // A flood of control messages (not pads) while the frontend doesn't

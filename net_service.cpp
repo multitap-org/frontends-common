@@ -174,8 +174,10 @@ static void stream_once(NetService* service)
         if (video && (info_changed || stream->info_wanted[peer]))
         {
             size_t size = net_stream_write_info(packet, stream->packet.size(), &info);
-            net_access_send(&service->access, peer, NetChannel::control, packet, size);
-            stream->info_wanted[peer] = false;
+            // Owed again when the send fails: a stream_info that never went
+            // is never resent otherwise, and the client plays with its
+            // fallbacks (fps 60, no size) without knowing why.
+            stream->info_wanted[peer] = !net_access_send(&service->access, peer, NetChannel::control, packet, size);
         }
         if (coded_size > 0 && (flags & NET_STREAM_WANT_VIDEO) != 0)
         {
@@ -183,18 +185,31 @@ static void stream_once(NetService* service)
             const uint8_t* coded = key ? stream->key_coded.data() : stream->coded.data();
             size_t size = key ? key_size : coded_size;
             uint32_t chunks = net_stream_chunk_count(size);
+            bool all_sent = true;
             for (uint32_t chunk = 0; chunk < chunks; chunk++)
             {
                 size_t packet_size =
                     net_stream_write_video(packet, stream->packet.size(), frame, key || keyframe_delta, coded, size, chunk);
+                if (packet_size == 0)
+                {
+                    // Nothing was written: a frame over NET_STREAM_MAX_CHUNKS
+                    // (a noisy picture's keyframe) has no chunk to send. Not
+                    // a 0-byte packet per chunk: the frame is skipped, and a
+                    // keyframe stays wanted.
+                    all_sent = false;
+                    break;
+                }
                 net_access_send(&service->access, peer, NetChannel::stream, packet, packet_size);
             }
-            if (key || keyframe_delta)
+            if (all_sent && (key || keyframe_delta))
             {
                 stream->keyframe_wanted[peer] = false;
                 stream->keyframes_sent++;
             }
-            stream->frames_sent++;
+            if (all_sent)
+            {
+                stream->frames_sent++;
+            }
         }
         if (!stream->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)
         {
