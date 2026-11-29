@@ -191,6 +191,7 @@ static bool restore_surface(AppShell* shell)
     }
     debug_ui_on_swapchain_recreated(&shell->swapchain);
     shell->surface_released = false;
+    shell->swapchain_broken = false;   // a whole new swapchain
     SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "Back in the foreground: surface and swapchain created again");
     return true;
 }
@@ -221,23 +222,38 @@ bool app_shell_vulkan_begin_frame(AppShell* shell)
         return false;
     }
 
-    // Window resized since the swapchain was built?
+    // Window resized since the swapchain was built, or the last recreation failed?
     uint32_t width = 0;
     uint32_t height = 0;
-    if (app_shell_window_size_in_pixels(shell->window, &width, &height) &&
-        (width != shell->swapchain.extent.width || height != shell->swapchain.extent.height))
+    bool have_size = app_shell_window_size_in_pixels(shell->window, &width, &height);
+    if (shell->swapchain_broken && !have_size)
+    {
+        // Nothing to rebuild it for yet (zero-sized window): don't draw on what is left of it.
+        SDL_Delay(10);
+        return false;
+    }
+    if (have_size && (shell->swapchain_broken || width != shell->swapchain.extent.width ||
+                      height != shell->swapchain.extent.height))
     {
         if (!recreate_swapchain(shell))
         {
             if (swapchain_failed_for_lost_surface(&shell->swapchain))
             {
                 // The surface went away mid-resize (Android, background).
+                shell->swapchain_broken = false;   // release_surface drops it; restore_surface builds a new one
                 release_surface(shell);
                 SDL_Delay(10);
                 return false;
             }
-            SDL_LogError(SDL_LOG_CATEGORY_GPU, "Swapchain recreation failed");
+            // vulkan_swapchain_recreate has already destroyed the old swapchain: what is left is null or
+            // half built (no image views / semaphores), and acquiring on it would use null handles.
+            // Skip this frame and try again on the next one, whatever the extent now says.
+            SDL_LogError(SDL_LOG_CATEGORY_GPU, "Swapchain recreation failed; skipping the frame, will retry");
+            shell->swapchain_broken = true;
+            SDL_Delay(10);
+            return false;
         }
+        shell->swapchain_broken = false;
     }
     return true;
 }

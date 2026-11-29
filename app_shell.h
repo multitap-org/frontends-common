@@ -87,6 +87,9 @@ struct AppShell
     // app is back (app_shell_process_event handles both events).
     bool            in_background    = false;
     bool            surface_released = false;
+    // A swapchain recreation failed (not a lost surface): there is no usable
+    // swapchain, begin_frame fails and retries on a later frame.
+    bool            swapchain_broken = false;
 
     // Per-frame state between begin_frame / acquire / present.
     bool              frame_started  = false;
