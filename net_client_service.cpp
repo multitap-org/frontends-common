@@ -175,6 +175,14 @@ static void stream_reset(NetClientService* service)
     stream->receiver.need_keyframe = true;
     stream->receiver.asked = false;
     stream->receiver.decoder.has_frame = false;
+    // The frame numbers start over too: a stream that restarts (the host
+    // restarted, or this is another host) counts from its own loop number,
+    // which may be lower than the last one shown. Left alone, every packet
+    // would be taken for a late piece of a frame already shown and dropped
+    // silently, with no keyframe request, until the new number caught up.
+    stream->receiver.shown = 0;
+    stream->receiver.last_shown = 0;
+    stream->receiver.frame = 0;
     stream->last_request = -1.0;
     stream->has_info = false;
     stream->stats = NetClientStreamStats{};

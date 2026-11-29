@@ -335,6 +335,47 @@ int main(int argc, char** argv)
     check(!net_service_streaming(host), "the host stopped");
     check(stats.frames == 0, "the counts start over");
 
+    // A stream that restarts at a lower frame number (the host restarted, or
+    // another host): the first keyframe is shown at once, not dropped as a
+    // late piece of a frame already shown (the last one above was 66).
+    net_client_service_lock(client);
+    check(net_client_service_set_stream(client, NET_STREAM_WANT_VIDEO | NET_STREAM_WANT_AUDIO), "stream asked for again");
+    net_client_service_unlock(client);
+    for (int i = 0; i < 100 && !net_service_streaming(host); i++)
+    {
+        host_drain(host);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    {
+        bool restarted = false;
+        for (uint32_t n = 1; n <= 20 && !restarted; n++)
+        {
+            make_frame(&sent, n);
+            net_service_submit_frame(host, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
+            host_drain(host);
+            for (int wait = 0; wait < 10 && !restarted; wait++)
+            {
+                uint32_t width = 0;
+                uint32_t height = 0;
+                FramePixelFormat format = FramePixelFormat::rgb565;
+                uint32_t frame = 0;
+                NetStreamInfo frame_info;
+                restarted = net_client_service_take_frame(client, &got, &width, &height, &format, &frame, &frame_info) &&
+                            frame <= 20;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+        check(restarted, "a restarted stream with lower frame numbers shows pictures");
+    }
+    net_client_service_lock(client);
+    check(net_client_service_set_stream(client, 0), "stream stopped again");
+    net_client_service_unlock(client);
+    for (int i = 0; i < 100 && net_service_streaming(host); i++)
+    {
+        host_drain(host);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
     net_client_service_lock(client);
     net_client_close(&client->client);
     net_client_service_unlock(client);
