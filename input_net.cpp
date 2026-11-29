@@ -71,6 +71,21 @@ static void apply(InputSystem* system, uint32_t device, const NetPadState* state
     }
 }
 
+// A counter that goes back by more than this is a sender that started over
+// (or a hostile value), not a late packet. A late or repeated state is at most
+// a few packets old; 256 frames is several seconds.
+constexpr int32_t NET_FRAME_RESTART_WINDOW = 256;
+
+// Is `frame` newer than `last`? The signed difference copes with the counter
+// wrapping; a big step back counts as a restart so the pad cannot stay
+// frozen on one huge value (an unsigned compare would drop everything after
+// frame 0xFFFFFFFF, or after the sender restarted its counter).
+static bool frame_is_new(uint32_t last, uint32_t frame)
+{
+    int32_t difference = static_cast<int32_t>(frame - last);
+    return difference > 0 || difference < -NET_FRAME_RESTART_WINDOW;
+}
+
 void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const uint8_t* key, const char* name,
                        const uint8_t* data, size_t size)
 {
@@ -84,7 +99,7 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
         InputNetPad* entry = &net->pads[peer][pad];
         for (uint32_t i = 0; i < count; i++)
         {
-            if (retropads[i].frame > entry->last_frame)
+            if (frame_is_new(entry->last_frame, retropads[i].frame))
             {
                 input_devices_set_retropad(&system->devices, device, retropads[i].buttons, retropads[i].analog);
                 entry->last_frame = retropads[i].frame;
@@ -104,7 +119,7 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
     // the tap.
     for (uint32_t i = 0; i < count; i++)
     {
-        if (states[i].frame > entry->last_frame)
+        if (frame_is_new(entry->last_frame, states[i].frame))
         {
             apply(system, device, &states[i]);
             entry->last_frame = states[i].frame;

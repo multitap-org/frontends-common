@@ -37,6 +37,52 @@ static uint32_t bit(InputButton button)
     return 1u << static_cast<uint32_t>(button);
 }
 
+// A sender whose counter jumps to a huge value, or starts over, must not
+// freeze its pad: later states still arrive; late ones (a few frames old) don't.
+static void test_frame_counter()
+{
+    InputSystem* system = new InputSystem{};
+    InputNet* net = new InputNet{};
+    uint8_t key[32] = {};
+    key[0] = 9;
+    NetPadSender sender;
+    NetPadState state;
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+
+    sender.next_frame = 100;
+    state.buttons = bit(InputButton::south);
+    size_t size = net_input_push(&sender, 0, &state, packet, sizeof(packet));
+    input_net_receive(net, system, 0, key, "PHONE", packet, size);
+    const InputDevice* device = input_devices_find_const(&system->devices, net->pads[0][0].device);
+    uint32_t south = static_cast<uint32_t>(InputButton::south);
+    check(device != nullptr && device->held[south], "counter: a state arrives");
+
+    // A frame a few counts back is a late packet: ignored.
+    sender = NetPadSender{};
+    sender.next_frame = 90;
+    state.buttons = 0;
+    size = net_input_push(&sender, 0, &state, packet, sizeof(packet));
+    input_net_receive(net, system, 0, key, "PHONE", packet, size);
+    check(device != nullptr && device->held[south], "counter: a late state changes nothing");
+
+    // One hostile value near the top of the range...
+    sender = NetPadSender{};
+    sender.next_frame = 0xFFFFFF00u;
+    state.buttons = bit(InputButton::south);
+    size = net_input_push(&sender, 0, &state, packet, sizeof(packet));
+    input_net_receive(net, system, 0, key, "PHONE", packet, size);
+    // ...must not make every later state look old: a sender that starts over works.
+    sender = NetPadSender{};
+    sender.next_frame = 1;
+    state.buttons = 0;
+    size = net_input_push(&sender, 0, &state, packet, sizeof(packet));
+    input_net_receive(net, system, 0, key, "PHONE", packet, size);
+    check(device != nullptr && !device->held[south], "counter: a restarted sender is heard (the pad doesn't freeze)");
+
+    delete net;
+    delete system;
+}
+
 // Guest links: a PLAY guest whose pad finds no free port watches
 // (input_net_peer_port says so), and plays once a port frees up.
 static void test_guest_ports()
@@ -79,6 +125,7 @@ static void test_guest_ports()
 int main()
 {
     test_guest_ports();
+    test_frame_counter();
     // Packets.
     NetPadSender sender;
     uint8_t packet[NET_INPUT_MAX_PACKET];
