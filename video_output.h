@@ -59,6 +59,9 @@ struct VideoOutput
     GlShaderChain gl_chain   = {};
     GlPicture     gl_picture = {};
     GlScreenEffect gl_effect = {};
+
+    // A capture was requested and not yet taken (see video_output_capture_lost).
+    bool capture_wanted = false;
 };
 
 // Loads `preset_path` into stage `stage` (0 or 1), replacing what it had;
@@ -94,6 +97,12 @@ void video_output_set_effect(VideoOutput* output, const ScreenEffectParams* para
 // UI, no effect), read back without stalling the GPU. False if one is
 // already on its way or this API can't. Taken from the next frame drawn.
 bool video_output_request_capture(VideoOutput* output);
+
+// True once, after a request that was accepted but will never produce a
+// capture (the pass could not run: no pipeline, a picture larger than the
+// GPU's images, no capture buffer). The caller must then drop whatever it
+// keeps for "a screenshot is on its way", or it answers "busy" for ever.
+bool video_output_capture_lost(VideoOutput* output);
 
 // The screenshot asked for, once it has been read back (the caller frees it
 // with video_capture_free). False while it isn't ready.

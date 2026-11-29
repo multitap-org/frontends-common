@@ -63,20 +63,41 @@ void video_output_set_effect(VideoOutput* output, const ScreenEffectParams* para
 
 bool video_output_request_capture(VideoOutput* output)
 {
-    if (output->on_gl)
+    bool accepted = output->on_gl ? gl_screen_effect_request_capture(&output->gl_effect)
+                                  : screen_effect_request_capture(&output->effect_pass);
+    if (accepted)
     {
-        return gl_screen_effect_request_capture(&output->gl_effect);
+        output->capture_wanted = true;
     }
-    return screen_effect_request_capture(&output->effect_pass);
+    return accepted;
 }
 
 bool video_output_take_capture(VideoOutput* output, VideoCapture* capture)
 {
-    if (output->on_gl)
+    bool taken = output->on_gl ? gl_screen_effect_capture_take(&output->gl_effect, capture)
+                               : screen_effect_capture_take(&output->effect_pass, capture);
+    if (taken)
     {
-        return gl_screen_effect_capture_take(&output->gl_effect, capture);
+        output->capture_wanted = false;
     }
-    return screen_effect_capture_take(&output->effect_pass, capture);
+    return taken;
+}
+
+bool video_output_capture_lost(VideoOutput* output)
+{
+    if (!output->capture_wanted)
+    {
+        return false;
+    }
+    // A request accepted and neither waiting, recorded nor ready any more: the
+    // pass dropped it (every drop sets the state back to none).
+    ScreenEffectCaptureState state = output->on_gl ? output->gl_effect.capture_state : output->effect_pass.capture_state;
+    if (state != ScreenEffectCaptureState::none)
+    {
+        return false;
+    }
+    output->capture_wanted = false;
+    return true;
 }
 
 // After the picture's own decision: the screen effect pass this frame when
@@ -96,9 +117,19 @@ static void prepare_effect(VideoOutput* output, AppShell* shell, const ViewportR
     if (output->on_gl)
     {
         output->effect_on = gl_screen_effect_prepare(&output->gl_effect, &shell->gl, viewport);
-        return;
     }
-    output->effect_on = screen_effect_prepare(&output->effect_pass, &shell->vulkan, viewport);
+    else
+    {
+        output->effect_on = screen_effect_prepare(&output->effect_pass, &shell->vulkan, viewport);
+    }
+    if (!output->effect_on && capture)
+    {
+        // The pass can't run (no pipeline, picture bigger than the GPU's images...): the request would wait
+        // for ever, and the caller with it. Drop it; video_output_capture_lost tells the caller.
+        SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Screenshot: the screen effect pass can't run; the GPU capture is dropped");
+        output->gl_effect.capture_state = ScreenEffectCaptureState::none;
+        output->effect_pass.capture_state = ScreenEffectCaptureState::none;
+    }
 }
 
 static bool prepare_picture(VideoOutput* output, AppShell* shell, const VideoTexture* source,

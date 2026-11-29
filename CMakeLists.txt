@@ -479,6 +479,14 @@ if(MULTITAP_BUILD_TESTS)
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endforeach()
 
+    add_executable(frontend_video_output_capture_test tests/video_output_capture_test.cpp)
+    target_link_libraries(frontend_video_output_capture_test PRIVATE frontend_common)
+    multitap_set_project_flags(frontend_video_output_capture_test)
+    add_test(NAME frontend_video_output_capture COMMAND frontend_video_output_capture_test)
+    set_tests_properties(frontend_video_output_capture PROPERTIES
+                         PASS_REGULAR_EXPRESSION "video output capture: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
     add_executable(frontend_frame_delta_test tests/frame_delta_test.cpp)
     target_link_libraries(frontend_frame_delta_test PRIVATE frontend_common)
     multitap_set_project_flags(frontend_frame_delta_test)
