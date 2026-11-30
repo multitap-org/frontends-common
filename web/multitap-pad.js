@@ -31,7 +31,7 @@ const MULTITAP_PAD_BIT = { B: 0, Y: 1, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT
                            // Not the program's: the page's own button, never sent (the burger option).
                            BURGER: 20 };
 const MULTITAP_PAD_DEADZONE = 0.3;   // of the d-pad's half size: closer to its middle is no direction
-const MULTITAP_PAD_BUZZ_MS = 20;     // a press's buzz (piccolo's own touch pad: haptics_android.cpp / haptics_web.cpp BUZZ_MS)
+const MULTITAP_PAD_BUZZ_MS = 20;     // a press's buzz (piccolo's own touch pad: haptics.h HAPTICS_BUZZ_MS)
 const MULTITAP_PAD_BOTH_REACH = 0.62;   // A + B: closer than this share of the distance between their centres to each
 const MULTITAP_PAD_PRESS_MS = 60;    // a menu item's press: held this long, so the program sees one frame with it (it takes rising edges)
 

@@ -5,8 +5,7 @@
 
 #include <SDL3/SDL.h>
 
-constexpr float    BUZZ_STRENGTH = 0.6f;
-constexpr uint32_t BUZZ_MS       = 20;   // the same in haptics_web.cpp and web/multitap-pad.js
+constexpr float BUZZ_STRENGTH = 0.6f;
 
 void haptics_open(Haptics* haptics)
 {
@@ -44,6 +43,6 @@ void haptics_buzz(const Haptics* haptics)
 {
     if (haptics->device != nullptr)
     {
-        SDL_PlayHapticRumble(haptics->device, BUZZ_STRENGTH, BUZZ_MS);
+        SDL_PlayHapticRumble(haptics->device, BUZZ_STRENGTH, HAPTICS_BUZZ_MS);
     }
 }

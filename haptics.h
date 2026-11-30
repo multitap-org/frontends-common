@@ -17,5 +17,8 @@ struct Haptics
 void haptics_open(Haptics* haptics);
 void haptics_close(Haptics* haptics);
 
+// How long one buzz lasts (web/multitap-pad.js has the same number for its own touch pad).
+constexpr uint32_t HAPTICS_BUZZ_MS = 20;
+
 // One short buzz.
 void haptics_buzz(const Haptics* haptics);

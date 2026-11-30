@@ -5,8 +5,6 @@
 
 #include <emscripten/html5.h>   // emscripten_vibrate: the browser's Vibration API
 
-constexpr uint32_t BUZZ_MS = 20;   // the same in haptics_android.cpp and web/multitap-pad.js
-
 void haptics_open(Haptics* haptics)
 {
     static_cast<void>(haptics);
@@ -20,5 +18,5 @@ void haptics_close(Haptics* haptics)
 void haptics_buzz(const Haptics* haptics)
 {
     static_cast<void>(haptics);
-    emscripten_vibrate(static_cast<int>(BUZZ_MS));
+    emscripten_vibrate(static_cast<int>(HAPTICS_BUZZ_MS));
 }
