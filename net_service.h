@@ -147,3 +147,16 @@ void net_service_submit_frame(NetService* service, const uint8_t* pixels, uint32
 // Not locked: the audio of the frames run in this loop (stereo pairs), added
 // to what the thread hasn't sent yet.
 void net_service_submit_audio(NetService* service, const int16_t* samples, size_t count, uint32_t frame);
+
+// --- between net_service*.cpp (not for frontends) ---------------------------
+
+// net_service_stream.cpp: a slot's stream state goes with its device; and the
+// remote play pass the thread runs after each poll (codes the frame, sends
+// video, audio and info per peer).
+void net_service_stream_peer_clear(NetServiceStream* stream, uint32_t peer);
+void net_service_stream_send(NetService* service);
+
+// net_service_beacon.cpp: with the service's `lock` held, lets go of the
+// pending beacon lookup, or applies a finished one.
+void net_service_beacon_abandon(NetService* service);
+void net_service_beacon_pick_up(NetService* service);

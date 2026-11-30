@@ -9,15 +9,13 @@
 #include "net_build.h"
 #include "net_rtc.h"
 
-static void resolve_pick_up(NetService* service);   // (the beacon lookup, further down)
-
 // A slot's stream state goes with its device. The frontend clears it too
 // (net_service_set_stream on the events), but only when it drains the queue,
 // which may be much later, and the queue can lose events: meanwhile the
 // thread would send the game's video and audio to whoever takes the slot
 // next, with no STREAM access checked (net_access_send only asks for an
 // authorized peer).
-static void stream_peer_clear(NetServiceStream* stream, uint32_t peer)
+void net_service_stream_peer_clear(NetServiceStream* stream, uint32_t peer)
 {
     if (peer >= NET_MAX_PEERS)
     {
@@ -48,7 +46,7 @@ static void poll_once(NetService* service)
         if (event.type == NetAccessEventType::closed || event.type == NetAccessEventType::authorized ||
             event.type == NetAccessEventType::paired || event.type == NetAccessEventType::guest_joined)
         {
-            stream_peer_clear(&service->stream, event.peer);
+            net_service_stream_peer_clear(&service->stream, event.peer);
         }
         // The last NET_SERVICE_QUEUE_RESERVE slots are for the events about
         // connections (closed, authorized, paired, guest_joined, pairing...),
@@ -98,7 +96,7 @@ static bool same_info(const NetStreamInfo* a, const NetStreamInfo* b)
 // Remote play: takes what the frontend handed over, codes it (without the
 // lock: only the thread uses the encoders), then sends it to the peers
 // streaming (with the lock: NetAccess). Called after each poll.
-static void stream_once(NetService* service)
+void net_service_stream_send(NetService* service)
 {
     NetServiceStream* stream = &service->stream;
     bool video = false;
@@ -235,13 +233,13 @@ static void run(NetService* service)
         bool running = service->running;
         if (running)
         {
-            resolve_pick_up(service);
+            net_service_beacon_pick_up(service);
             poll_once(service);
         }
         service->lock.unlock();
         if (running)
         {
-            stream_once(service);
+            net_service_stream_send(service);
             // Copies after the stream: they wait while anyone plays remotely.
             service->lock.lock();
             net_share_host_pump(&service->share, &service->access, net_service_streaming(service));
@@ -304,7 +302,7 @@ static void resolve_thread(NetServiceResolve* mailbox)
 
 // With the service's `lock` held: lets go of the pending lookup, if any,
 // without waiting for it.
-static void resolve_abandon(NetService* service)
+void net_service_beacon_abandon(NetService* service)
 {
     NetServiceResolve* mailbox = service->resolve;
     if (mailbox == nullptr)
@@ -327,7 +325,7 @@ static void resolve_abandon(NetService* service)
 // a finished lookup. Not before net_service_start or after net_service_stop
 // (no thread then): the mailbox just waits, and stop / the next set_beacon
 // abandons it.
-static void resolve_pick_up(NetService* service)
+void net_service_beacon_pick_up(NetService* service)
 {
     NetServiceResolve* mailbox = service->resolve;
     if (mailbox == nullptr)
@@ -365,7 +363,7 @@ static void resolve_pick_up(NetService* service)
 void net_service_set_beacon(NetService* service, const char* server)
 {
     service->lock.lock();
-    resolve_abandon(service);   // never waits: the old lookup finishes on its own
+    net_service_beacon_abandon(service);   // never waits: the old lookup finishes on its own
     service->beacon_generation++;
     uint32_t generation = service->beacon_generation;
     service->beacon_text = server != nullptr ? server : "";
@@ -431,7 +429,7 @@ void net_service_stop(NetService* service)
     }
     // After the thread is gone: nobody picks the lookup up any more.
     service->lock.lock();
-    resolve_abandon(service);
+    net_service_beacon_abandon(service);
     service->lock.unlock();
     net_share_host_stop(&service->share);
     net_access_destroy(&service->access);
