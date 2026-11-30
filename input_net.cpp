@@ -129,26 +129,6 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
     }
 }
 
-void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer)
-{
-    if (peer >= NET_MAX_PEERS)
-    {
-        return;
-    }
-    net->hotkeys[peer] = false;   // the slot may go to another device
-    for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
-    {
-        InputNetPad* entry = &net->pads[peer][pad];
-        if (entry->active)
-        {
-            input_devices_release_all(&system->devices, entry->device);
-            input_devices_disconnect(&system->devices, entry->device);
-            host_log(LogLevel::info, "Network: pad unplugged");
-        }
-        *entry = {};
-    }
-}
-
 void input_net_set_hotkeys(InputNet* net, InputSystem* system, uint32_t peer, bool allowed)
 {
     if (peer >= NET_MAX_PEERS || net->hotkeys[peer] == allowed)
@@ -194,4 +174,24 @@ int32_t input_net_peer_port(const InputNet* net, const InputSystem* system, uint
         }
     }
     return INPUT_NO_PORT;
+}
+
+void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer)
+{
+    if (peer >= NET_MAX_PEERS)
+    {
+        return;
+    }
+    net->hotkeys[peer] = false;   // the slot may go to another device
+    for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
+    {
+        InputNetPad* entry = &net->pads[peer][pad];
+        if (entry->active)
+        {
+            input_devices_release_all(&system->devices, entry->device);
+            input_devices_disconnect(&system->devices, entry->device);
+            host_log(LogLevel::info, "Network: pad unplugged");
+        }
+        *entry = {};
+    }
 }
