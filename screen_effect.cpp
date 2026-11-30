@@ -780,12 +780,5 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
 
 bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture)
 {
-    if (effect->capture_state != ScreenEffectCaptureState::ready)
-    {
-        return false;
-    }
-    *capture = effect->captured;
-    effect->captured = VideoCapture{};
-    effect->capture_state = ScreenEffectCaptureState::none;
-    return true;
+    return video_capture_take(&effect->capture_state, &effect->captured, capture);
 }

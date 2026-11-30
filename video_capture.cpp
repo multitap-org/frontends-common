@@ -18,3 +18,15 @@ bool video_capture_request(ScreenEffectCaptureState* state)
     *state = ScreenEffectCaptureState::requested;
     return true;
 }
+
+bool video_capture_take(ScreenEffectCaptureState* state, VideoCapture* held, VideoCapture* out)
+{
+    if (*state != ScreenEffectCaptureState::ready)
+    {
+        return false;
+    }
+    *out = *held;
+    *held = VideoCapture{};
+    *state = ScreenEffectCaptureState::none;
+    return true;
+}

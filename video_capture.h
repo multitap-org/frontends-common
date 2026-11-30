@@ -38,3 +38,7 @@ enum class ScreenEffectCaptureState
 // Asks for a capture: `state` goes to requested. False if one is already on
 // its way (not none).
 bool video_capture_request(ScreenEffectCaptureState* state);
+
+// Hands out the capture once it's ready: `held` moves into `out` (the caller
+// frees it) and `state` goes back to none. False while it isn't ready.
+bool video_capture_take(ScreenEffectCaptureState* state, VideoCapture* held, VideoCapture* out);
