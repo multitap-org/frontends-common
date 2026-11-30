@@ -1363,7 +1363,7 @@ static void test_cursor()
     input_devices_set_code(&system->devices, mouse, static_cast<uint32_t>(InputMouseButton::left), true);
     input_devices_wheel(&system->devices, mouse, true);
     frame(system, 16, &out);
-    check(out.mouse_dx[0] == 12 && out.mouse_dy[0] == -3 && out.mouse_moved[0], "cursor: a mouse's motion");
+    check(out.mouse_dx[0] == 12 && out.mouse_dy[0] == -3, "cursor: a mouse's motion");
     check(out.cursor_x[0] == 0 && out.cursor_y[0] == 0 && !out.cursor_off[0], "cursor: a lone mouse's position");
     check((out.mouse_buttons[0] & (1u << static_cast<uint32_t>(InputFrameMouse::left))) != 0 &&
               (out.mouse_buttons[0] & (1u << static_cast<uint32_t>(InputFrameMouse::wheel_up))) != 0,

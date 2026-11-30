@@ -336,10 +336,8 @@ static void cursor_step(const InputSystem* system, const InputController* contro
 {
     if (device->kind == InputDeviceKind::mouse)
     {
-        bool moved = device->motion_x != 0.0f || device->motion_y != 0.0f;
         *dx += device->motion_x;
         *dy += device->motion_y;
-        frame->mouse_moved[port] = frame->mouse_moved[port] || moved;
         if (mice == 1 && device->has_position && system->view_width > 1.0f && system->view_height > 1.0f)
         {
             *absolute = true;

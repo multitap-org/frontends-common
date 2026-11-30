@@ -416,7 +416,6 @@ struct InputFrame
     int16_t  cursor_x[INPUT_PORT_COUNT] = {};       // -0x7fff..0x7fff across the image
     int16_t  cursor_y[INPUT_PORT_COUNT] = {};
     bool     cursor_off[INPUT_PORT_COUNT] = {};     // off the image
-    bool     mouse_moved[INPUT_PORT_COUNT] = {};    // a mouse on the port moved (the frontend may grab it)
 };
 
 // ---------------------------------------------------------------------------
