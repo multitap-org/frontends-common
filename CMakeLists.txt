@@ -139,24 +139,24 @@ target_link_libraries(frontend_settings PUBLIC SDL3::SDL3 host_common)
 multitap_set_project_flags(frontend_settings)
 
 add_library(frontend_common STATIC
-    debug_ui.cpp
-    text_input.cpp
+    # the app: window, shell, debug UI, where it keeps its files
     app_shell.cpp
     app_shell_gl.cpp
-    app_links.cpp
-    audio_output.cpp
-    frame_timing.cpp
+    debug_ui.cpp
+    window_size.cpp
     app_paths.cpp
+    app_links.cpp
     app_assets.cpp
     build_target.cpp
-    input_hold.cpp
-    shader_check.cpp
+
+    # timing and audio
+    audio_output.cpp
+    frame_timing.cpp
+    rate_control.cpp
+    frame_delay.cpp
+
+    # video: textures, screenshots, the GL path, the shader check
     viewport.cpp
-    frame_delta.cpp
-    frame_pixel_format.cpp
-    state_delta.cpp
-    rewind_buffer.cpp
-    rewind_recorder.cpp
     video_texture.cpp
     video_output.cpp
     video_capture.cpp
@@ -167,9 +167,18 @@ add_library(frontend_common STATIC
     gl_picture.cpp
     gl_screen_effect.cpp
     gl_shader_chain.cpp
-    window_size.cpp
-    rate_control.cpp
-    frame_delay.cpp
+    shader_check.cpp
+
+    # frames and savestates: remote play's codec, the rewind history
+    frame_delta.cpp
+    frame_pixel_format.cpp
+    state_delta.cpp
+    rewind_buffer.cpp
+    rewind_recorder.cpp
+
+    # input: devices, ports, bindings, the router
+    text_input.cpp
+    input_hold.cpp
     input_devices.cpp
     input_sources.cpp
     input_bindings.cpp
