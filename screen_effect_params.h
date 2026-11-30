@@ -22,3 +22,10 @@ struct ScreenEffectParams
 
 // True when the knobs change nothing (the pass can be skipped).
 bool screen_effect_params_at_rest(const ScreenEffectParams* params);
+
+// The knobs as both passes' shaders take them: `knobs` = zoom (under 1
+// counts as 1), desaturate, flash, bars; `flash_color` = the flash's red,
+// green, blue and alpha 1. `capture`: the knobs at rest instead (a capture
+// shows the picture itself).
+void screen_effect_params_shader_values(const ScreenEffectParams* params, bool capture, float knobs[4],
+                                        float flash_color[4]);

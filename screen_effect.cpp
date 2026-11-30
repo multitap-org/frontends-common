@@ -732,12 +732,13 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
                             &effect->sets[frame_index], 0, nullptr);
     // A capture shows the picture itself: the knobs at rest.
     bool capture = effect->capture_state == ScreenEffectCaptureState::requested;
-    ScreenEffectParams rest = {};
-    const ScreenEffectParams* knobs = capture ? &rest : params;
+    float knobs[4] = {};
+    float flash_color[4] = {};
+    screen_effect_params_shader_values(params, capture, knobs, flash_color);
     ScreenEffectPush push = {
         .source_rect = { source->rect[0], source->rect[1], source->rect[2], source->rect[3] },
-        .knobs       = { knobs->zoom < 1.0f ? 1.0f : knobs->zoom, knobs->desaturate, knobs->flash, knobs->bars },
-        .flash_color = { knobs->flash_red, knobs->flash_green, knobs->flash_blue, 1.0f },
+        .knobs       = { knobs[0], knobs[1], knobs[2], knobs[3] },
+        .flash_color = { flash_color[0], flash_color[1], flash_color[2], flash_color[3] },
     };
     vkCmdPushConstants(command_buffer, effect->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);

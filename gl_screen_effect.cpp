@@ -288,8 +288,9 @@ void gl_screen_effect_record(GlScreenEffect* effect, GlContext* context, const G
     }
     GlFunctions* gl = &context->gl;
     bool capture = effect->capture_state == ScreenEffectCaptureState::requested;
-    ScreenEffectParams rest = {};
-    const ScreenEffectParams* knobs = capture ? &rest : params;   // a capture shows the picture itself
+    float knobs[4] = {};
+    float flash_color[4] = {};
+    screen_effect_params_shader_values(params, capture, knobs, flash_color);   // a capture shows the picture itself
 
     gl->BindFramebuffer(GL_FRAMEBUFFER, effect->framebuffer);
     gl->Viewport(0, 0, static_cast<GLsizei>(effect->width), static_cast<GLsizei>(effect->height));
@@ -307,8 +308,8 @@ void gl_screen_effect_record(GlScreenEffect* effect, GlContext* context, const G
     gl->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     gl->Uniform1i(effect->source, 0);
     gl->Uniform4f(effect->source_rect, source->rect[0], source->rect[1], source->rect[2], source->rect[3]);
-    gl->Uniform4f(effect->knobs, knobs->zoom < 1.0f ? 1.0f : knobs->zoom, knobs->desaturate, knobs->flash, knobs->bars);
-    gl->Uniform4f(effect->flash_color, knobs->flash_red, knobs->flash_green, knobs->flash_blue, 1.0f);
+    gl->Uniform4f(effect->knobs, knobs[0], knobs[1], knobs[2], knobs[3]);
+    gl->Uniform4f(effect->flash_color, flash_color[0], flash_color[1], flash_color[2], flash_color[3]);
     gl->BindBuffer(GL_ARRAY_BUFFER, context->copy.quad);
     gl->VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     gl->EnableVertexAttribArray(0);
