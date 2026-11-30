@@ -128,11 +128,10 @@ static void test_guest_ports()
     delete system;
 }
 
-int main()
+// Packets: a round trip, newest first on the wire and oldest first when
+// read; malformed ones refused.
+static void test_packets()
 {
-    test_guest_ports();
-    test_frame_counter();
-    // Packets.
     NetPadSender sender;
     uint8_t packet[NET_INPUT_MAX_PACKET];
     NetPadState state;
@@ -154,8 +153,18 @@ int main()
     check(!net_input_read(packet, size - 1, &pad, read, &count), "short packet refused");
     packet[1] = NET_INPUT_MAX_PADS;
     check(!net_input_read(packet, size, &pad, read, &count), "bad pad index refused");
+}
 
-    // Into the router.
+// Into the router: a remote pad plugged in, taps, late packets, the peer
+// leaving and coming back, game-only, RetroPad packets (one system, peer
+// slots used in sequence).
+static void test_remote_pads()
+{
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+    size_t size = 0;
+    uint8_t pad = 0;
+    NetPadState read[NET_INPUT_HISTORY];
+    uint32_t count = 0;
     InputSystem* system = new InputSystem{};
     InputNet* net = new InputNet{};
     uint8_t key[32];
@@ -372,6 +381,14 @@ int main()
 
     delete net;
     delete system;
+}
+
+int main()
+{
+    test_guest_ports();
+    test_frame_counter();
+    test_packets();
+    test_remote_pads();
     if (g_failures == 0)
     {
         std::printf("all input_net checks passed\n");
