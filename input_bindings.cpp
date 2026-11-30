@@ -1357,6 +1357,19 @@ static void stick(const InputController* controller, const InputBindingSet* set,
     out[1] = to_axis(y);
 }
 
+// A member's stick on a port: it wins if it pushes further than the port's
+// so far (reach = x * x / 2 + y * y / 2).
+static void stick_keep_furthest(const int16_t* axes, int32_t* port_reach, int16_t* port_axes)
+{
+    int32_t reach = static_cast<int32_t>(axes[0]) * axes[0] / 2 + static_cast<int32_t>(axes[1]) * axes[1] / 2;
+    if (reach > *port_reach)
+    {
+        *port_reach = reach;
+        port_axes[0] = axes[0];
+        port_axes[1] = axes[1];
+    }
+}
+
 // The hotkeys a game-only (remote) device may use: the ones that act on the
 // game. Not MENU / QUICK MENU (they open an interface it can't drive, and
 // pause the game for everyone) nor GRAB MOUSE (this machine's mouse).
@@ -1938,13 +1951,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
                     for (int s = 0; s < 2; s++)
                     {
                         const int16_t* axes = device->retropad_analog[s];
-                        int32_t reach = static_cast<int32_t>(axes[0]) * axes[0] / 2 + static_cast<int32_t>(axes[1]) * axes[1] / 2;
-                        if (reach > stick_reach[play_port][s])
-                        {
-                            stick_reach[play_port][s] = reach;
-                            frame->analog[play_port][s][0] = axes[0];
-                            frame->analog[play_port][s][1] = axes[1];
-                        }
+                        stick_keep_furthest(axes, &stick_reach[play_port][s], frame->analog[play_port][s]);
                     }
                     continue;
                 }
@@ -2087,13 +2094,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
                     }
                     int16_t axes[2] = {};
                     stick(controller, &effective, device, static_cast<InputAction>(first), axes);
-                    int32_t reach = static_cast<int32_t>(axes[0]) * axes[0] / 2 + static_cast<int32_t>(axes[1]) * axes[1] / 2;
-                    if (reach > stick_reach[play_port][s])
-                    {
-                        stick_reach[play_port][s] = reach;
-                        frame->analog[play_port][s][0] = axes[0];
-                        frame->analog[play_port][s][1] = axes[1];
-                    }
+                    stick_keep_furthest(axes, &stick_reach[play_port][s], frame->analog[play_port][s]);
                 }
             }
             break;
