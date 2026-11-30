@@ -486,12 +486,8 @@ void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlSt
     const ViewportResult* viewport = &chain->viewport;
 
     // The shown part (crop included) into the input, exact size.
-    float capacity_width = static_cast<float>(source->capacity_width);
-    float capacity_height = static_cast<float>(source->capacity_height);
-    float rect[4] = { static_cast<float>(viewport->source_x) / capacity_width,
-                      static_cast<float>(viewport->source_y) / capacity_height,
-                      static_cast<float>(viewport->source_width) / capacity_width,
-                      static_cast<float>(viewport->source_height) / capacity_height };
+    float rect[4] = {};
+    shown_image_source_rect(viewport, source->capacity_width, source->capacity_height, rect);
     gl->BindFramebuffer(GL_FRAMEBUFFER, chain->input_framebuffer);
     gl->Viewport(0, 0, static_cast<GLsizei>(chain->input_width), static_cast<GLsizei>(chain->input_height));
     gl_copy_draw(context, source->shown, rect, false, false);

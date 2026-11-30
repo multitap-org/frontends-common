@@ -40,3 +40,10 @@ void shown_image_whole(uint64_t texture, const ViewportResult* viewport, float o
 // viewport's filter.
 void shown_image_part(uint64_t texture, const ViewportResult* viewport, uint32_t capacity_width,
                       uint32_t capacity_height, float origin_x, float origin_y, ShownImage* image);
+
+// The viewport's source rectangle in texture coordinates of a texture
+// `capacity_width` x `capacity_height` big, as x, y, width, height (what
+// the GL copy and the screen effect passes take). Not shown_image_part's
+// u_max / v_max: those are (x + width) / capacity, a different float.
+void shown_image_source_rect(const ViewportResult* viewport, uint32_t capacity_width, uint32_t capacity_height,
+                             float rect[4]);

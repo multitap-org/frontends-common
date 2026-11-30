@@ -33,3 +33,14 @@ void shown_image_part(uint64_t texture, const ViewportResult* viewport, uint32_t
     image->v_max = static_cast<float>(viewport->source_y + viewport->source_height) / height;
     image->filter = viewport->filter == ViewportFilter::nearest ? ShownImageFilter::nearest : ShownImageFilter::linear;
 }
+
+void shown_image_source_rect(const ViewportResult* viewport, uint32_t capacity_width, uint32_t capacity_height,
+                             float rect[4])
+{
+    float width = static_cast<float>(capacity_width);
+    float height = static_cast<float>(capacity_height);
+    rect[0] = static_cast<float>(viewport->source_x) / width;
+    rect[1] = static_cast<float>(viewport->source_y) / height;
+    rect[2] = static_cast<float>(viewport->source_width) / width;
+    rect[3] = static_cast<float>(viewport->source_height) / height;
+}

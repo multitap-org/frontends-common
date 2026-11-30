@@ -87,12 +87,8 @@ void gl_picture_record(GlPicture* picture, GlContext* context, const GlStreaming
         return;
     }
     const ViewportResult* viewport = &picture->viewport;
-    float capacity_width = static_cast<float>(source->capacity_width);
-    float capacity_height = static_cast<float>(source->capacity_height);
-    float rect[4] = { static_cast<float>(viewport->source_x) / capacity_width,
-                      static_cast<float>(viewport->source_y) / capacity_height,
-                      static_cast<float>(viewport->source_width) / capacity_width,
-                      static_cast<float>(viewport->source_height) / capacity_height };
+    float rect[4] = {};
+    shown_image_source_rect(viewport, source->capacity_width, source->capacity_height, rect);
     GlFunctions* gl = &context->gl;
     gl->BindFramebuffer(GL_FRAMEBUFFER, picture->framebuffer);
     gl->Viewport(0, 0, static_cast<GLsizei>(picture->width), static_cast<GLsizei>(picture->height));

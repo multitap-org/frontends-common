@@ -245,14 +245,9 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
         else
         {
             const ViewportResult* viewport = &output->gl_effect.viewport;
-            float capacity_width = static_cast<float>(source->gl.capacity_width);
-            float capacity_height = static_cast<float>(source->gl.capacity_height);
             gl_source.texture = source->gl.shown;
             gl_source.linear = viewport->filter != ViewportFilter::nearest;
-            gl_source.rect[0] = static_cast<float>(viewport->source_x) / capacity_width;
-            gl_source.rect[1] = static_cast<float>(viewport->source_y) / capacity_height;
-            gl_source.rect[2] = static_cast<float>(viewport->source_width) / capacity_width;
-            gl_source.rect[3] = static_cast<float>(viewport->source_height) / capacity_height;
+            shown_image_source_rect(viewport, source->gl.capacity_width, source->gl.capacity_height, gl_source.rect);
         }
         gl_screen_effect_record(&output->gl_effect, &shell->gl, &gl_source, &output->effect);
         return;
@@ -282,14 +277,10 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
     {
         // The shown part of the core's (bigger) texture.
         const ViewportResult* viewport = &output->effect_pass.viewport;
-        float capacity_width = static_cast<float>(source->vulkan.capacity_width);
-        float capacity_height = static_cast<float>(source->vulkan.capacity_height);
         effect_source.view = source->vulkan.view;
         effect_source.linear = viewport->filter != ViewportFilter::nearest;
-        effect_source.rect[0] = static_cast<float>(viewport->source_x) / capacity_width;
-        effect_source.rect[1] = static_cast<float>(viewport->source_y) / capacity_height;
-        effect_source.rect[2] = static_cast<float>(viewport->source_width) / capacity_width;
-        effect_source.rect[3] = static_cast<float>(viewport->source_height) / capacity_height;
+        shown_image_source_rect(viewport, source->vulkan.capacity_width, source->vulkan.capacity_height,
+                                effect_source.rect);
     }
     screen_effect_record(&output->effect_pass, &shell->vulkan, command_buffer, renderer_frame_index(&shell->renderer),
                          &effect_source, &output->effect);
