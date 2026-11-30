@@ -3,9 +3,9 @@
 // The host's network on its own thread (netcode milestone 6): ENet is polled
 // there about every millisecond, not once per frame of the frontend's loop,
 // so the round trip doesn't carry up to a frame of waiting, high rates get
-// drained in time, and (later) frames are encoded and sent there without
-// touching the frontend's loop: AUTO frame delay and run-ahead keep their
-// time.
+// drained in time, and remote play's frames are coded and sent there
+// (net_service_stream.cpp) without touching the frontend's loop: AUTO frame
+// delay and run-ahead keep their time.
 //
 // What net_access_poll reports is copied into a queue the frontend drains
 // once per loop (net_service_next). Everything else in NetAccess (sending,
@@ -74,7 +74,7 @@ struct NetServiceStream
     uint32_t             keyframes_sent = 0;
 };
 
-struct NetServiceResolve;   // net_service.cpp
+struct NetServiceResolve;   // net_service_beacon.cpp
 
 struct NetService
 {
@@ -92,7 +92,7 @@ struct NetService
     NetServiceStream stream;
     // The beacon (across the internet): its name is resolved on a detached
     // thread of its own (DNS may take seconds; nobody waits for it). `resolve`
-    // is the pending lookup's mailbox (net_service.cpp), guarded by `lock`;
+    // is the pending lookup's mailbox (net_service_beacon.cpp), guarded by `lock`;
     // the service thread picks the result up.
     NetServiceResolve* resolve = nullptr;
     std::string    beacon_text;          // guarded by `lock`

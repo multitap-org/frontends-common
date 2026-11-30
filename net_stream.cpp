@@ -1,3 +1,5 @@
+// Remote play's wire format (the packets) and the receiver that puts a frame back together (net_stream.h).
+
 #include "net_stream.h"
 
 #include <cstdio>

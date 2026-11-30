@@ -1,3 +1,5 @@
+// Downloads to a file and one POST, the half that is the same for every backend: the .part file, limits, file:// and the job thread (net_http.h; the backends are net_http_<backend>.cpp).
+
 #include "net_http.h"
 
 #include <cstdio>

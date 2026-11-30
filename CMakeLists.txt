@@ -1,7 +1,13 @@
-# frontend_common: code shared by every frontend (piccolo, libretro-test-frontend,
-# piccoletto, later Multitap): Vulkan instance/device, swapchain, frame
-# rendering, Dear ImGui glue, settings, audio output, the input router.
-# Plain static library, no frontend-specific code. Links host_common for its
+# Code shared by every frontend (piccolo, libretro-test-frontend, piccoletto,
+# later Multitap). Four static libraries and two tools:
+#   frontend_settings  the settings model, the UI text, the screen effects' values (no GUI)
+#   frontend_common    Vulkan instance/device, swapchain, frame rendering, Dear ImGui
+#                      glue, audio output, the input router, rewind, archives
+#   frontend_download  signature checks, HTTP downloads, SHA-256 of files (where a backend exists)
+#   frontend_net       the network's frontend half, on top of multitap-net (when it is there)
+#   net_probe          the network from the command line (needs frontend_net)
+#   multitap_strings_generator  a frontend's strings.txt -> string IDs, English table, .pot
+# Plain static libraries, no frontend-specific code. Links host_common for its
 # file helpers (host_fs: atomic writes); the other direction (hosts using
 # frontend or SDL code) is what's not allowed.
 # A library: it doesn't build alone. The frontend adds hosts-common first,
@@ -365,7 +371,8 @@ if(TARGET multitap_net)
     endif()
     multitap_set_project_flags(frontend_net)
 
-    # net_probe: LAN discovery on a real network, without a frontend.
+    # net_probe: the network from the command line, without a frontend (discovery,
+    # pairing, the beacon, pads, settings, remote play, piccolo-share).
     add_executable(net_probe tools/net_probe.cpp)
     target_link_libraries(net_probe PRIVATE frontend_net)
     multitap_set_project_flags(net_probe)
@@ -402,8 +409,6 @@ if(MULTITAP_BUILD_TESTS)
     set_tests_properties(frontend_settings PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    # The migration check needs a scratch folder that doesn't exist yet: a
-    # fixture empties it first.
     # The link scheme's hand-over between copies (app_links.h): sockets, so
     # not in the browser; Android has no hand-over.
     if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT WIN32)
@@ -416,6 +421,8 @@ if(MULTITAP_BUILD_TESTS)
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endif()
 
+    # The migration check needs a scratch folder that doesn't exist yet: a
+    # fixture empties it first.
     add_executable(frontend_app_paths_test tests/app_paths_test.cpp)
     target_link_libraries(frontend_app_paths_test PRIVATE frontend_common)
     multitap_set_project_flags(frontend_app_paths_test)
@@ -447,14 +454,14 @@ if(MULTITAP_BUILD_TESTS)
     target_link_libraries(frontend_input_test PRIVATE frontend_common)
     multitap_set_project_flags(frontend_input_test)
     add_test(NAME frontend_input COMMAND frontend_input_test)
+    set_tests_properties(frontend_input PROPERTIES
+                         PASS_REGULAR_EXPRESSION "input: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     add_executable(frontend_input_sdl_mapping_test tests/input_sdl_mapping_test.cpp)
     target_link_libraries(frontend_input_sdl_mapping_test PRIVATE frontend_common)
     multitap_set_project_flags(frontend_input_sdl_mapping_test)
     add_test(NAME frontend_input_sdl_mapping COMMAND frontend_input_sdl_mapping_test)
-    set_tests_properties(frontend_input PROPERTIES
-                         PASS_REGULAR_EXPRESSION "input: all checks passed"
-                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     add_executable(frontend_window_size_test tests/window_size_test.cpp)
     target_link_libraries(frontend_window_size_test PRIVATE frontend_common)

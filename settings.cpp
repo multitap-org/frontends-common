@@ -1,3 +1,5 @@
+// Settings: descriptors, and values in three layers (global, core, game) over one file (settings.h).
+
 #include "settings.h"
 
 #include <charconv>

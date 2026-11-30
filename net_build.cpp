@@ -1,3 +1,5 @@
+// Build identity and proofs: where the program is, its hash, the signed record (net_build.h).
+
 #include "net_build.h"
 
 #include <cstdio>

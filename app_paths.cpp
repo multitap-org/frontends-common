@@ -1,3 +1,5 @@
+// Where a program keeps its files, on each platform (app_paths.h).
+
 #include "app_paths.h"
 
 #include <cstring>

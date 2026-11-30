@@ -1,3 +1,5 @@
+// Where the frontend's folder lives in the browser (app_storage.h; the desktop's is app_storage.cpp).
+
 #include "app_storage.h"
 
 #include <string>

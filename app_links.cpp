@@ -1,3 +1,5 @@
+// The link scheme: parse a link, hand it to the running copy, register the scheme (app_links.h).
+
 #include "app_links.h"
 
 #include <cstdio>

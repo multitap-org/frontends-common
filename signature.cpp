@@ -1,3 +1,5 @@
+// The check of files signed with multitap's index_sign tool, over monocypher's EdDSA (signature.h).
+
 #include "signature.h"
 
 #include <cstring>

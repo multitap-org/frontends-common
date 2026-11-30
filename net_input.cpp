@@ -1,3 +1,5 @@
+// Remote input packets: a client's gamepad states, written and read as pure functions (net_input.h).
+
 #include "net_input.h"
 
 static void write_u32(uint8_t* out, uint32_t value)

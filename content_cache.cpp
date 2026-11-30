@@ -1,3 +1,5 @@
+// The cache of files extracted from archives, kept so loading a game again doesn't extract it again (content_cache.h).
+
 #include "content_cache.h"
 
 #include <algorithm>

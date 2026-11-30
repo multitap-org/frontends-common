@@ -1,3 +1,5 @@
+// SHA-256 of a file (file_hash.h).
+
 #include "file_hash.h"
 
 #include <SDL3/SDL.h>

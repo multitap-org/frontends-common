@@ -1,3 +1,5 @@
+// The rewind history: a ring of records and the cursor over it (rewind_buffer.h).
+
 #include "rewind_buffer.h"
 
 #include <cstring>
@@ -105,8 +107,8 @@ static bool reserve(RewindBuffer* buffer, size_t size, size_t* offset)
     }
 }
 
-// Writes a record of `size` bytes from `data` (and `extra` before it, for an
-// event's type) at the newest end.
+// Writes a record of `size` bytes from `data` (and the event's type byte
+// before it when `with_type`) at the newest end.
 static bool add_record(RewindBuffer* buffer, RewindRecordKind kind, uint8_t event, const uint8_t* data, size_t size,
                        bool with_type, uint64_t frame)
 {

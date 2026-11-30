@@ -1,3 +1,5 @@
+// The APK's assets copied out to a folder (app_assets.h).
+
 #include "app_assets.h"
 
 #include <cstring>

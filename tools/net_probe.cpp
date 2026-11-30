@@ -1,4 +1,6 @@
-// net_probe: checks LAN discovery on a real network, without piccolo.
+// net_probe: the network from the command line, without a frontend: discovery,
+// pairing, the beacon, pads, settings, remote play, piccolo-share. piccolino's
+// end-to-end test uses it as its client.
 //
 //   net_probe [--port N] [--seconds S]          ask the LAN who's there (broadcast)
 //   net_probe [--port N] --at ADDRESS           ask one machine

@@ -1,6 +1,6 @@
-#include "app_storage.h"
+// Where the frontend's folder lives on desktop and Android: the real filesystem (see app_storage.h; the browser's is app_storage_web.cpp).
 
-// Desktop and Android: the real filesystem (see app_storage.h).
+#include "app_storage.h"
 
 void app_storage_init(const char* folder_name)
 {

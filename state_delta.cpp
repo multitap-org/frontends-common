@@ -1,3 +1,5 @@
+// The XOR delta between two savestates, small enough to keep one per frame (state_delta.h).
+
 #include "state_delta.h"
 
 #include <cstring>

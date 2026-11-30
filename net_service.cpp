@@ -1,3 +1,5 @@
+// The host's network thread: polls the network, queues the events, starts and stops it, the lock (net_service.h).
+
 #include "net_service.h"
 
 #include <chrono>
@@ -120,7 +122,7 @@ static void stream_once(NetService* service)
     // The last stream_info handed over, even when this poll has no new frame:
     // audio goes out with its sample rate. A piece sent with rate 0 (audio
     // submitted before the frame, or a core repeating frames) is thrown away
-    // by the client (net_client_service.cpp), a dropout every time.
+    // by the client (net_client_service_audio.cpp), a dropout every time.
     info = stream->info;
     stream->work_audio.clear();
     stream->work_audio.swap(stream->audio);

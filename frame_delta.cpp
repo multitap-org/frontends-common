@@ -1,3 +1,5 @@
+// Remote play's frame codec: what changed between two frames, and back (frame_delta.h).
+
 #include "frame_delta.h"
 
 #include <cstring>

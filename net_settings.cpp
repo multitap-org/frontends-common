@@ -1,3 +1,5 @@
+// The settings, actions, controllers and devices messages: their codec, and the host's side over Settings and Localization (net_settings.h).
+
 #include "net_settings.h"
 
 #include <cstdio>

@@ -1,3 +1,5 @@
+// The client's network thread (piccoletto): polls, turns the stream's packets into pictures, queues the events, asks for keyframes (net_client_service.h).
+
 #include "net_client_service.h"
 
 #include <chrono>

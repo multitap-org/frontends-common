@@ -1,3 +1,5 @@
+// The host's game folders shown to a client as virtual paths, archives included (net_content_folders.h).
+
 #include "net_content_folders.h"
 
 #include <algorithm>

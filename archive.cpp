@@ -1,3 +1,5 @@
+// Zip and 7z: listing and extraction (archive.h).
+
 #include "archive.h"
 
 #include <cstdlib>

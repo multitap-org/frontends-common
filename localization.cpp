@@ -1,3 +1,5 @@
+// The string table and the .po reader (localization.h).
+
 #include "localization.h"
 
 #include <cstring>

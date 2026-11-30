@@ -1,11 +1,11 @@
 #pragma once
 
-// HTTP(S) downloads to a file, for the core downloader (and later anything
-// else a frontend fetches); and one small POST (net_http_post: a guest link's
-// card to the beacon). Backends (net_http_backend.h): libcurl, the
-// system's, on Linux; WinHTTP on Windows; Android (JNI) later, behind this
-// same API. Only GET to a file: no uploads, no cookies, nothing kept between
-// downloads.
+// HTTP(S) downloads to a file, for the core downloader and the build proof
+// (net_build.h); and one small POST (net_http_post: a guest link's card to
+// the beacon). Backends (net_http_backend.h): libcurl, the system's, on
+// Linux; WinHTTP on Windows; HttpURLConnection through JNI on Android, behind
+// this same API. Downloads are GET to a file; no cookies, nothing kept
+// between downloads.
 //
 // A download runs on its own thread (net_http_job_*) so the UI keeps
 // drawing; the frontend polls its state and progress once per frame. It

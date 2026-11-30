@@ -1,3 +1,5 @@
+// The worker thread that feeds the rewind ring (rewind_recorder.h).
+
 #include "rewind_recorder.h"
 
 #include <chrono>
