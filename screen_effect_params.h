@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+#include "video_capture.h"   // the GPU screenshots the pass makes
+
 struct ScreenEffectParams
 {
     float zoom        = 1.0f;   // >= 1: the picture zoomed in around its center
@@ -20,32 +22,3 @@ struct ScreenEffectParams
 
 // True when the knobs change nothing (the pass can be skipped).
 bool screen_effect_params_at_rest(const ScreenEffectParams* params);
-
-// A picture read back from the GPU (a GPU screenshot): rows top first, 4
-// bytes a pixel. Owned: free with video_capture_free().
-enum class VideoCaptureFormat
-{
-    bgra8,   // B, G, R, A bytes (Vulkan's B8G8R8A8)
-    rgba8,   // R, G, B, A bytes (OpenGL ES)
-};
-
-struct VideoCapture
-{
-    uint8_t*           pixels = nullptr;
-    uint32_t           width  = 0;
-    uint32_t           height = 0;
-    uint32_t           pitch  = 0;   // bytes a row
-    VideoCaptureFormat format = VideoCaptureFormat::rgba8;
-};
-
-void video_capture_free(VideoCapture* capture);
-
-// Where a capture is (both APIs).
-enum class ScreenEffectCaptureState
-{
-    none,
-    requested,   // the next record copies the image
-    recorded,    // copied in frame `capture_serial`; waiting for that frame's fence
-    ready,       // read: screen_effect_capture_take hands it out
-};
-

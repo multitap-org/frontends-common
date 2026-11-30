@@ -151,6 +151,7 @@ add_library(frontend_common STATIC
     rewind_recorder.cpp
     video_texture.cpp
     video_output.cpp
+    video_capture.cpp
     shown_image.cpp
     screenshot_writer.cpp
     gl_context.cpp

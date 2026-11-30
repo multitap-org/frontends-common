@@ -23,6 +23,7 @@
 #include "gl_context.h"
 #include "screen_effect_params.h"
 #include "shown_image.h"
+#include "video_capture.h"
 #include "viewport.h"
 
 
