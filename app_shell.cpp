@@ -122,7 +122,7 @@ constexpr bool GL_ES2_BUILD = false;
 #endif
 
 // OpenGL ES: window -> context -> ImGui.
-static bool create_gl(AppShell* shell, const AppShellConfig* config)
+static bool app_shell_gl_create(AppShell* shell, const AppShellConfig* config)
 {
     shell->api = GpuApi::gl;
     gl_context_set_attributes(GL_ES2_BUILD);
@@ -183,7 +183,7 @@ bool app_shell_create(AppShell* shell, const AppShellConfig* config)
     }
     if (!ready && !force_vulkan)
     {
-        ready = create_gl(shell, config);
+        ready = app_shell_gl_create(shell, config);
     }
     if (!ready)
     {
@@ -205,21 +205,26 @@ bool app_shell_create(AppShell* shell, const AppShellConfig* config)
     return true;
 }
 
+static void app_shell_gl_destroy(AppShell* shell)
+{
+    if (shell->debug_ui_ready)
+    {
+        debug_ui_shutdown();
+        shell->debug_ui_ready = false;
+    }
+    gl_context_destroy(&shell->gl);
+    if (shell->window != nullptr)
+    {
+        SDL_DestroyWindow(shell->window);
+        shell->window = nullptr;
+    }
+}
+
 void app_shell_destroy(AppShell* shell)
 {
     if (shell->api == GpuApi::gl)
     {
-        if (shell->debug_ui_ready)
-        {
-            debug_ui_shutdown();
-            shell->debug_ui_ready = false;
-        }
-        gl_context_destroy(&shell->gl);
-        if (shell->window != nullptr)
-        {
-            SDL_DestroyWindow(shell->window);
-            shell->window = nullptr;
-        }
+        app_shell_gl_destroy(shell);
     }
     else
     {
@@ -237,6 +242,18 @@ void app_shell_destroy(AppShell* shell)
 // Per frame
 // ---------------------------------------------------------------------------
 
+static void app_shell_gl_process_event(AppShell* shell, const SDL_Event* event)
+{
+    // SDL keeps the EGL surface in step with the window itself.
+    if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND)
+    {
+        shell->in_background = true;
+    }
+    else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+    {
+        shell->in_background = false;
+    }
+}
 
 bool app_shell_process_event(AppShell* shell, const SDL_Event* event)
 {
@@ -254,19 +271,24 @@ bool app_shell_process_event(AppShell* shell, const SDL_Event* event)
 
     if (shell->api == GpuApi::gl)
     {
-        // SDL keeps the EGL surface in step with the window itself.
-        if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND)
-        {
-            shell->in_background = true;
-        }
-        else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
-        {
-            shell->in_background = false;
-        }
-        return debug_ui_process_event(event);
+        app_shell_gl_process_event(shell, event);
     }
-    app_shell_vulkan_process_event(shell, event);
+    else
+    {
+        app_shell_vulkan_process_event(shell, event);
+    }
     return debug_ui_process_event(event);
+}
+
+// False: skip this frame (in the background, where there's nothing to draw on).
+static bool app_shell_gl_begin_frame(AppShell* shell)
+{
+    if (shell->in_background)
+    {
+        SDL_Delay(10);
+        return false;
+    }
+    return true;
 }
 
 bool app_shell_begin_frame(AppShell* shell)
@@ -283,19 +305,8 @@ bool app_shell_begin_frame(AppShell* shell)
         return false;
     }
 
-    if (shell->api == GpuApi::gl)
-    {
-        if (shell->in_background)
-        {
-            SDL_Delay(10);
-            return false;
-        }
-        debug_ui_begin_frame();
-        shell->frame_started = true;
-        return true;
-    }
-
-    if (!app_shell_vulkan_begin_frame(shell))
+    bool ready = shell->api == GpuApi::gl ? app_shell_gl_begin_frame(shell) : app_shell_vulkan_begin_frame(shell);
+    if (!ready)
     {
         return false;
     }
@@ -324,7 +335,7 @@ bool app_shell_acquire(AppShell* shell)
 
 // GL: clear, ImGui, swap. Uploads and picture copies already ran (GL calls
 // run as they're made, in the order made).
-static void present_gl(AppShell* shell, ClearColor clear_color)
+static void app_shell_gl_present(AppShell* shell, ClearColor clear_color)
 {
     GlFunctions* gl = &shell->gl.gl;
     uint32_t width = 0;
@@ -379,11 +390,22 @@ bool app_shell_present(AppShell* shell, ClearColor clear_color)
 
     if (shell->api == GpuApi::gl)
     {
-        present_gl(shell, clear_color);
+        app_shell_gl_present(shell, clear_color);
         return true;
     }
 
     return app_shell_vulkan_present(shell, clear_color, acquired);
+}
+
+// `vsync`: the value just stored in swapchain.vsync.
+static bool app_shell_gl_set_vsync(AppShell* shell, bool vsync)
+{
+    // Off may be refused (some drivers, every browser): then it stays on.
+    if (SDL_GL_SetSwapInterval(vsync ? 1 : 0))
+    {
+        shell->gl.swap_interval = vsync ? 1 : 0;
+    }
+    return true;
 }
 
 bool app_shell_set_vsync(AppShell* shell, bool vsync)
@@ -395,12 +417,7 @@ bool app_shell_set_vsync(AppShell* shell, bool vsync)
     shell->swapchain.vsync = vsync;
     if (shell->api == GpuApi::gl)
     {
-        // Off may be refused (some drivers, every browser): then it stays on.
-        if (SDL_GL_SetSwapInterval(vsync ? 1 : 0))
-        {
-            shell->gl.swap_interval = vsync ? 1 : 0;
-        }
-        return true;
+        return app_shell_gl_set_vsync(shell, vsync);
     }
     return app_shell_vulkan_set_vsync(shell);
 }
@@ -426,21 +443,31 @@ double app_shell_display_refresh_hz(const AppShell* shell)
 #endif
 }
 
+static bool app_shell_gl_vsync_forced(const AppShell* shell)
+{
+    return !shell->swapchain.vsync && shell->gl.swap_interval != 0;
+}
+
 bool app_shell_vsync_forced(const AppShell* shell)
 {
     if (shell->api == GpuApi::gl)
     {
-        return !shell->swapchain.vsync && shell->gl.swap_interval != 0;
+        return app_shell_gl_vsync_forced(shell);
     }
     return app_shell_vulkan_vsync_forced(shell);
+}
+
+static void app_shell_gl_set_frames_in_flight(AppShell* shell, uint32_t count)
+{
+    // The driver decides how far ahead GL runs; kept for the getter.
+    shell->renderer.frames_in_flight = count < 1 ? 1 : (count > FRAMES_IN_FLIGHT ? FRAMES_IN_FLIGHT : count);
 }
 
 void app_shell_set_frames_in_flight(AppShell* shell, uint32_t count)
 {
     if (shell->api == GpuApi::gl)
     {
-        // The driver decides how far ahead GL runs; kept for the getter.
-        shell->renderer.frames_in_flight = count < 1 ? 1 : (count > FRAMES_IN_FLIGHT ? FRAMES_IN_FLIGHT : count);
+        app_shell_gl_set_frames_in_flight(shell, count);
         return;
     }
     app_shell_vulkan_set_frames_in_flight(shell, count);
@@ -466,22 +493,27 @@ bool app_shell_waits_for_screen(const AppShell* shell)
     return shell->api == GpuApi::vulkan && app_shell_vulkan_waits_for_screen(shell);
 }
 
+static void app_shell_gl_gpu_info(const AppShell* shell, AppShellGpuInfo* info)
+{
+    uint32_t width = 0;
+    uint32_t height = 0;
+    app_shell_window_size_in_pixels(shell->window, &width, &height);
+    std::snprintf(info->device, sizeof(info->device), "%s", shell->gl.renderer);
+    std::snprintf(info->api, sizeof(info->api), "%s", shell->gl.version);
+    std::snprintf(info->swapchain, sizeof(info->swapchain), "%ux%u, swap interval %d", width, height,
+                  shell->gl.swap_interval);
+#if defined(NDEBUG)
+    std::snprintf(info->validation, sizeof(info->validation), "GL errors: not checked");
+#else
+    std::snprintf(info->validation, sizeof(info->validation), "GL errors: logged");
+#endif
+}
+
 void app_shell_gpu_info(const AppShell* shell, AppShellGpuInfo* info)
 {
     if (shell->api == GpuApi::gl)
     {
-        uint32_t width = 0;
-        uint32_t height = 0;
-        app_shell_window_size_in_pixels(shell->window, &width, &height);
-        std::snprintf(info->device, sizeof(info->device), "%s", shell->gl.renderer);
-        std::snprintf(info->api, sizeof(info->api), "%s", shell->gl.version);
-        std::snprintf(info->swapchain, sizeof(info->swapchain), "%ux%u, swap interval %d", width, height,
-                      shell->gl.swap_interval);
-#if defined(NDEBUG)
-        std::snprintf(info->validation, sizeof(info->validation), "GL errors: not checked");
-#else
-        std::snprintf(info->validation, sizeof(info->validation), "GL errors: logged");
-#endif
+        app_shell_gl_gpu_info(shell, info);
         return;
     }
     app_shell_vulkan_gpu_info(shell, info);
