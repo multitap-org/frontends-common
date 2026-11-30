@@ -52,21 +52,6 @@ static bool starts_with(const std::string& text, const char* prefix, std::string
     return !rest->empty();
 }
 
-static InputProfile* profile_for(InputSystem* system, const std::string& id)
-{
-    for (size_t p = 0; p < system->profiles.size(); p++)
-    {
-        if (system->profiles[p].id == id)
-        {
-            return &system->profiles[p];
-        }
-    }
-    InputProfile profile = {};
-    profile.id = id;
-    system->profiles.push_back(profile);
-    return &system->profiles.back();
-}
-
 // "button:east key:A" -> up to INPUT_SOURCES_PER_ACTION sources; "none" = none.
 static bool parse_sources(const std::string& text, InputSource* sources)
 {
@@ -359,7 +344,7 @@ void input_config_read(InputSystem* system, const SettingsFile* file)
         std::string id;
         if (starts_with(section->name, PREFIX_CONTROLLER, &id))
         {
-            InputProfile* profile = profile_for(system, id);
+            InputProfile* profile = input_profile_for(system, id);
             const char* name = settings_file_get(file, section->name.c_str(), "name");
             profile->name = name != nullptr ? name : "";
             const char* mode = settings_file_get(file, section->name.c_str(), "hotkey_mode");
@@ -399,11 +384,11 @@ void input_config_read(InputSystem* system, const SettingsFile* file)
         }
         else if (starts_with(section->name, PREFIX_RETROPAD, &id))
         {
-            read_bindings(profile_for(system, id), section, true);
+            read_bindings(input_profile_for(system, id), section, true);
         }
         else if (starts_with(section->name, PREFIX_UI, &id))
         {
-            read_bindings(profile_for(system, id), section, false);
+            read_bindings(input_profile_for(system, id), section, false);
         }
         else if (starts_with(section->name, PREFIX_CORE, &id))
         {
@@ -476,7 +461,7 @@ static void take_controllers(InputSystem* system)
         {
             continue;
         }
-        InputProfile* profile = profile_for(system, input_controller_profile_id(system, static_cast<uint32_t>(c)));
+        InputProfile* profile = input_profile_for(system, input_controller_profile_id(system, static_cast<uint32_t>(c)));
         profile->name = controller->name == device->name ? "" : controller->name;
         profile->ignore = device->ignore;
         profile->hotkey_mode = controller->hotkey_mode;
