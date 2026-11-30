@@ -291,33 +291,12 @@ static void read_combos(InputSystem* system, const SettingsFileSection* section,
         const SettingsFileEntry* entry = &section->entries[e];
         const std::string& value = entry->value;
         size_t bar = value.find('|');
-        std::string buttons_text = value.substr(0, bar);
+        std::string combo_buttons = value.substr(0, bar);
         std::string name = bar != std::string::npos ? value.substr(bar + 1) : std::string();
         size_t name_start = name.find_first_not_of(' ');
         name = name_start != std::string::npos ? name.substr(name_start) : std::string();
         uint16_t buttons = 0;
-        size_t at = 0;
-        bool understood = true;
-        while (at <= buttons_text.size())
-        {
-            size_t plus = buttons_text.find('+', at);
-            std::string part = buttons_text.substr(at, plus == std::string::npos ? std::string::npos : plus - at);
-            size_t first = part.find_first_not_of(' ');
-            size_t last = part.find_last_not_of(' ');
-            part = first != std::string::npos ? part.substr(first, last - first + 1) : std::string();
-            InputAction action = InputAction::count;
-            if (!input_action_parse(part.c_str(), &action) || static_cast<uint32_t>(action) >= INPUT_PAD_BUTTON_COUNT)
-            {
-                understood = false;
-                break;
-            }
-            buttons = static_cast<uint16_t>(buttons | (1u << static_cast<uint32_t>(action)));
-            if (plus == std::string::npos)
-            {
-                break;
-            }
-            at = plus + 1;
-        }
+        bool understood = parse_buttons(combo_buttons, &buttons);
         if (!understood || buttons == 0 || entry->key.empty())
         {
             std::fprintf(stderr, "input.cfg: [%s] %s: not understood, ignored\n", section->name.c_str(), entry->key.c_str());
