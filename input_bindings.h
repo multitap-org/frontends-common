@@ -141,24 +141,10 @@ constexpr uint32_t INPUT_PORT_COUNT = 4;
 constexpr uint32_t INPUT_SOURCES_PER_ACTION = 4;
 constexpr int32_t  INPUT_NO_PORT = -1;
 
-// "pad.b", "ui.accept", "hotkey.quick_menu"... (for settings files).
-const char* input_action_name(InputAction action);
-bool        input_action_parse(const char* name, InputAction* action);
-
-bool input_action_is_pad(InputAction action);
-bool input_action_is_hotkey(InputAction action);
-// A hotkey the router fires from the HOTKEY layer (all but hotkey_enable,
-// the modifier itself, and hotkey_remap, which the frontend watches).
-bool input_action_is_fired_hotkey(InputAction action);
-
 struct InputBindingSet
 {
     InputSource sources[INPUT_ACTION_COUNT][INPUT_SOURCES_PER_ACTION] = {};
 };
-
-// Adds `source` to the action (if it isn't there and a slot is free).
-bool input_bind(InputBindingSet* set, InputAction action, InputSource source);
-void input_unbind_all(InputBindingSet* set, InputAction action);
 
 // Two actions bound to one control that would fire together (Andrés,
 // 2026-11-21: "a system to detect conflicts"). Only in the same layer:
@@ -177,55 +163,12 @@ struct InputConflict
     InputSource source = {};                    // the control both use
 };
 
-// Every conflicting pair in a binding set, up to `max` (the count found,
-// which may be more than `max`). Nothing is allocated.
-uint32_t input_binding_conflicts(const InputBindingSet* set, InputConflict* out, uint32_t max);
-
-// The first action that conflicts with `action` in the set
-// (InputAction::count: none).
-InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction action);
-
-// One action's sources (INPUT_SOURCES_PER_ACTION of them) as rows, the way
-// the binding tables show them: one row per source, in order.
-uint32_t input_sources_count(const InputSource* sources);
-// Puts `source` on `row` (row == count: a new row, if there is room). The
-// same control on another row moves here.
-void input_sources_set(InputSource* sources, uint32_t row, InputSource source);
-void input_sources_remove(InputSource* sources, uint32_t row);
-bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source);
-
-// The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
-// Escape goes back in the UI (Backspace is kept for the rewind DVR), F10
-// opens the menu bar's first menu; the hotkey modifier is Left Shift:
-// Shift + F1 quick menu, F2 save, F3 ports, F4 load, Escape menu, Space fast
-// forward, Enter pause, F11 grab mouse, F8 screenshot, Backspace the DVR).
-void input_default_keyboard_bindings(InputBindingSet* set);
-
-// The defaults for a gamepad, by position (the RetroPad's SNES layout: B
-// bottom, A right, Y left, X top; triggers L2 / R2, stick clicks L3 / R3,
-// sticks analog). Interface: the d-pad only (the stick is added by hand),
-// accept = bottom, back = right, shoulders page, the left button (Y) opens
-// the menu bar's first menu. Hotkeys with HOTKEY ENABLE = Select: Start
-// quick menu, the left button menu, R save, L load, R2 fast forward, the top
-// button the ports board; REMAP = Start (held, watched by the frontend). The
-// cursor on the right stick, R2 its click / trigger, L2 the other button.
-void input_default_gamepad_bindings(InputBindingSet* set);
-
-// A mouse's: its buttons on the cursor's (left = click / trigger, right =
-// the other and the lightgun's reload, middle / X1 / X2 the lightgun's aux
-// buttons), its wheel.
-void input_default_mouse_bindings(InputBindingSet* set);
-
 enum class InputHotkeyMode
 {
     hold,
     one_hotkey,
     stays_on,
 };
-
-// "hold", "one_hotkey", "stays_on" (for settings files).
-const char* input_hotkey_mode_name(InputHotkeyMode mode);
-bool        input_hotkey_mode_parse(const char* name, InputHotkeyMode* mode);
 
 enum class InputLayer
 {
@@ -476,9 +419,74 @@ struct InputFrame
     bool     mouse_moved[INPUT_PORT_COUNT] = {};    // a mouse on the port moved (the frontend may grab it)
 };
 
-// The profile with this id, or nullptr; _for makes one.
-const InputProfile* input_profile(const InputSystem* system, const std::string& id);
-InputProfile*       input_profile_for(InputSystem* system, const std::string& id);
+// ---------------------------------------------------------------------------
+// Actions and hotkey modes (input_bindings.cpp)
+// ---------------------------------------------------------------------------
+
+// "pad.b", "ui.accept", "hotkey.quick_menu"... (for settings files).
+const char* input_action_name(InputAction action);
+bool        input_action_parse(const char* name, InputAction* action);
+
+bool input_action_is_pad(InputAction action);
+bool input_action_is_hotkey(InputAction action);
+// A hotkey the router fires from the HOTKEY layer (all but hotkey_enable,
+// the modifier itself, and hotkey_remap, which the frontend watches).
+bool input_action_is_fired_hotkey(InputAction action);
+
+// "hold", "one_hotkey", "stays_on" (for settings files).
+const char* input_hotkey_mode_name(InputHotkeyMode mode);
+bool        input_hotkey_mode_parse(const char* name, InputHotkeyMode* mode);
+
+// ---------------------------------------------------------------------------
+// Binding sets and conflicts (input_bindings.cpp)
+// ---------------------------------------------------------------------------
+
+// Adds `source` to the action (if it isn't there and a slot is free).
+bool input_bind(InputBindingSet* set, InputAction action, InputSource source);
+void input_unbind_all(InputBindingSet* set, InputAction action);
+
+// One action's sources (INPUT_SOURCES_PER_ACTION of them) as rows, the way
+// the binding tables show them: one row per source, in order.
+uint32_t input_sources_count(const InputSource* sources);
+// Puts `source` on `row` (row == count: a new row, if there is room). The
+// same control on another row moves here.
+void input_sources_set(InputSource* sources, uint32_t row, InputSource source);
+void input_sources_remove(InputSource* sources, uint32_t row);
+bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source);
+
+// Every conflicting pair in a binding set, up to `max` (the count found,
+// which may be more than `max`). Nothing is allocated.
+uint32_t input_binding_conflicts(const InputBindingSet* set, InputConflict* out, uint32_t max);
+
+// The first action that conflicts with `action` in the set
+// (InputAction::count: none).
+InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction action);
+
+// ---------------------------------------------------------------------------
+// Default bindings (input_defaults.cpp)
+// ---------------------------------------------------------------------------
+
+// The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
+// Escape goes back in the UI (Backspace is kept for the rewind DVR), F10
+// opens the menu bar's first menu; the hotkey modifier is Left Shift:
+// Shift + F1 quick menu, F2 save, F3 ports, F4 load, Escape menu, Space fast
+// forward, Enter pause, F11 grab mouse, F8 screenshot, Backspace the DVR).
+void input_default_keyboard_bindings(InputBindingSet* set);
+
+// The defaults for a gamepad, by position (the RetroPad's SNES layout: B
+// bottom, A right, Y left, X top; triggers L2 / R2, stick clicks L3 / R3,
+// sticks analog). Interface: the d-pad only (the stick is added by hand),
+// accept = bottom, back = right, shoulders page, the left button (Y) opens
+// the menu bar's first menu. Hotkeys with HOTKEY ENABLE = Select: Start
+// quick menu, the left button menu, R save, L load, R2 fast forward, the top
+// button the ports board; REMAP = Start (held, watched by the frontend). The
+// cursor on the right stick, R2 its click / trigger, L2 the other button.
+void input_default_gamepad_bindings(InputBindingSet* set);
+
+// A mouse's: its buttons on the cursor's (left = click / trigger, right =
+// the other and the lightgun's reload, middle / X1 / X2 the lightgun's aux
+// buttons), its wheel.
+void input_default_mouse_bindings(InputBindingSet* set);
 
 // The defaults for a device's kind (keyboard or gamepad).
 void input_default_bindings(InputDeviceKind kind, InputBindingSet* set);
@@ -486,6 +494,14 @@ void input_default_bindings(InputDeviceKind kind, InputBindingSet* set);
 // The defaults for this device: its kind's, and for a gamepad without d-pad
 // buttons (has_dpad false) the RetroPad's directions on the left stick.
 void input_default_bindings_for(const InputDevice* device, InputBindingSet* set);
+
+// ---------------------------------------------------------------------------
+// Profiles and controllers (input_controllers.cpp)
+// ---------------------------------------------------------------------------
+
+// The profile with this id, or nullptr; _for makes one.
+const InputProfile* input_profile(const InputSystem* system, const std::string& id);
+InputProfile*       input_profile_for(InputSystem* system, const std::string& id);
 
 // The controllers a device gets when it first appears: from its profiles
 // (every keyboard part, or the gamepad's GUID), else one with the defaults.
@@ -506,6 +522,13 @@ uint32_t input_add_controller(InputSystem* system, uint32_t device_id, const cha
 
 // The first controller on a device, or -1.
 int32_t input_first_controller(const InputSystem* system, uint32_t device_id);
+
+// Removes a controller (a keyboard part); ports after it are renumbered.
+void input_remove_controller(InputSystem* system, uint32_t controller);
+
+// ---------------------------------------------------------------------------
+// Ports (input_ports.cpp)
+// ---------------------------------------------------------------------------
 
 // The first port the controller is on, or INPUT_NO_PORT.
 int32_t input_controller_port(const InputSystem* system, uint32_t controller);
@@ -528,6 +551,13 @@ void input_leave(InputSystem* system, uint32_t controller);
 // Every port empty, nothing remembered for devices that come back (a new
 // game); the keyboard is put back on port 1 if it shares it.
 void input_leave_all(InputSystem* system);
+
+// Swaps two ports' members (reordering from the quick menu).
+void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b);
+
+// ---------------------------------------------------------------------------
+// Remaps: core profiles, combos, macros (input_remaps.cpp)
+// ---------------------------------------------------------------------------
 
 // The controller's profile for a core (and game: "" = the core's) and
 // device, or nullptr. _for makes one.
@@ -557,20 +587,14 @@ void              input_macro_remove(InputSystem* system, const char* core, cons
 // How many frames a macro lasts.
 uint32_t input_macro_frames(const InputMacro* macro);
 
-// The RetroPad buttons a controller holds now through its bindings for a
-// port (no layers, combos or macros): what a recording takes.
-uint16_t input_controller_pad_buttons(const InputSystem* system, uint32_t controller, uint32_t port);
-
 // The bindings a controller plays with on a port now: its own, with the
 // RetroPad changes of its custom profile for the running core and the
 // port's device.
 void input_effective_bindings(const InputSystem* system, uint32_t controller, uint32_t port, InputBindingSet* out);
 
-// Is this action held on this controller right now (its own bindings)?
-bool input_controller_action_held(const InputSystem* system, uint32_t controller, InputAction action);
-
-// Removes a controller (a keyboard part); ports after it are renumbered.
-void input_remove_controller(InputSystem* system, uint32_t controller);
+// ---------------------------------------------------------------------------
+// Binding by pressing (input_capture.cpp)
+// ---------------------------------------------------------------------------
 
 // Binding by pressing: start waiting on a device, then poll each frame until
 // it gives a source (a key or button that wasn't held when it started, or
@@ -588,8 +612,9 @@ void input_capture_cancel(InputSystem* system);
 bool  input_capture_candidate(const InputSystem* system, InputSource* source);
 float input_capture_hold_progress(const InputSystem* system, uint64_t now_ms);
 
-// Swaps two ports' members (reordering from the quick menu).
-void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b);
+// ---------------------------------------------------------------------------
+// One frame (input_update.cpp, input_game_layer.cpp)
+// ---------------------------------------------------------------------------
 
 // One frame: joins, ports of devices that left or came back, hotkey state,
 // and what every action says. Call once per frame, then
@@ -601,3 +626,10 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame);
 // held meanwhile, must not act in what comes next). A turned-on modifier
 // (ONE HOTKEY / STAYS ON) turns off too.
 void input_hold_until_released(InputSystem* system);
+
+// Is this action held on this controller right now (its own bindings)?
+bool input_controller_action_held(const InputSystem* system, uint32_t controller, InputAction action);
+
+// The RetroPad buttons a controller holds now through its bindings for a
+// port (no layers, combos or macros): what a recording takes.
+uint16_t input_controller_pad_buttons(const InputSystem* system, uint32_t controller, uint32_t port);
