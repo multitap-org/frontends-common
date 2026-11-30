@@ -8,7 +8,7 @@
 //   -> libsamplerate (sinc, medium quality) at core rate x speed -> device rate
 //   -> SDL stream, which only converts the sample format (same rate both sides).
 // libsamplerate was chosen by measurement over SDL3's own resampler, speexdsp
-// and libretro-common's sinc (tools/resampler_measure.cpp): clean high
+// and libretro-common's sinc (measured with a tool that git history keeps, tools/resampler_measure.cpp): clean high
 // frequencies, strong alias/image rejection, and built for a ratio that
 // changes all the time, which is what rate control does.
 //
@@ -74,7 +74,7 @@ constexpr uint32_t AUDIO_OUTPUT_WARMUP_PUSHES    = 30;   // ~0.5 s at 60 fps
 // (the compositor catching up): underruns are ignored this long too.
 constexpr uint64_t AUDIO_OUTPUT_FOREGROUND_GRACE_NS = 1000000000;   // 1 s
 
-// libsamplerate's sinc converters. Measured on the RK3588 (resampler_measure,
+// libsamplerate's sinc converters. Measured on the RK3588 (with that tool,
 // times real time for stereo): fastest ~95x but dulls the top of the band
 // (-20 dB at the edge); medium ~50x, clean; best ~11x, the cleanest.
 enum class AudioQuality
