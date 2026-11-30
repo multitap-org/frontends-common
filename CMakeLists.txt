@@ -125,74 +125,86 @@ endif()
 # libdatachannel, Mbed TLS on Android) is built by multitap-net, which also
 # tells us which transports it has (MULTITAP_HAVE_RTC, MULTITAP_HAVE_WEBRTC_JS).
 
+# The topic folders. Every target that exposes the library's headers exposes
+# all of them, so a header is still included by its bare name from anywhere
+# (the same as piccolo's PICCOLO_SOURCE_FOLDERS). File names are unique
+# across the folders.
+set(FRONTENDS_COMMON_FOLDERS
+    "${CMAKE_CURRENT_SOURCE_DIR}/shell" "${CMAKE_CURRENT_SOURCE_DIR}/video"
+    "${CMAKE_CURRENT_SOURCE_DIR}/vulkan" "${CMAKE_CURRENT_SOURCE_DIR}/gl"
+    "${CMAKE_CURRENT_SOURCE_DIR}/audio" "${CMAKE_CURRENT_SOURCE_DIR}/input"
+    "${CMAKE_CURRENT_SOURCE_DIR}/net" "${CMAKE_CURRENT_SOURCE_DIR}/download"
+    "${CMAKE_CURRENT_SOURCE_DIR}/settings" "${CMAKE_CURRENT_SOURCE_DIR}/rewind"
+    "${CMAKE_CURRENT_SOURCE_DIR}/content")
+
 # The settings model, the UI text and the screen effects' values, with no
 # GUI: built without ImGui's include path, so a frontend's logic (its view
 # state) can link this alone and a stray #include "imgui.h" there fails to
 # compile.
 add_library(frontend_settings STATIC
-    settings.cpp
-    localization.cpp
-    screen_effect_params.cpp
+    settings/settings.cpp
+    settings/localization.cpp
+    settings/screen_effect_params.cpp
 )
-target_include_directories(frontend_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(frontend_settings PUBLIC ${FRONTENDS_COMMON_FOLDERS})
 target_link_libraries(frontend_settings PUBLIC SDL3::SDL3 host_common)
 multitap_set_project_flags(frontend_settings)
 
 add_library(frontend_common STATIC
     # the app: window, shell, debug UI, where it keeps its files
-    app_shell.cpp
-    app_shell_gl.cpp
-    debug_ui.cpp
-    window_size.cpp
-    app_paths.cpp
-    app_links.cpp
-    app_assets.cpp
-    build_target.cpp
+    shell/app_shell.cpp
+    shell/app_shell_gl.cpp
+    shell/debug_ui.cpp
+    shell/window_size.cpp
+    shell/app_paths.cpp
+    shell/app_links.cpp
+    shell/app_assets.cpp
+    shell/build_target.cpp
 
     # timing and audio
-    audio_output.cpp
-    frame_timing.cpp
-    rate_control.cpp
-    frame_delay.cpp
+    audio/audio_output.cpp
+    shell/frame_timing.cpp
+    audio/rate_control.cpp
+    shell/frame_delay.cpp
 
     # video: textures, screenshots, the GL path, the shader check
-    viewport.cpp
-    video_texture.cpp
-    video_output.cpp
-    video_capture.cpp
-    shown_image.cpp
-    screenshot_writer.cpp
-    gl_context.cpp
-    gl_texture.cpp
-    gl_picture.cpp
-    gl_screen_effect.cpp
-    gl_shader_chain.cpp
-    shader_check.cpp
+    video/viewport.cpp
+    video/video_texture.cpp
+    video/video_output.cpp
+    video/video_capture.cpp
+    video/shown_image.cpp
+    video/screenshot_writer.cpp
+    gl/gl_context.cpp
+    gl/gl_texture.cpp
+    gl/gl_picture.cpp
+    gl/gl_screen_effect.cpp
+    gl/gl_shader_chain.cpp
+    video/shader_check.cpp
 
     # frames and savestates: remote play's codec, the rewind history
-    frame_delta.cpp
-    frame_pixel_format.cpp
-    state_delta.cpp
-    rewind_buffer.cpp
-    rewind_recorder.cpp
+    net/frame_delta.cpp
+    video/frame_pixel_format.cpp
+    rewind/state_delta.cpp
+    rewind/rewind_buffer.cpp
+    rewind/rewind_recorder.cpp
 
     # input: devices, ports, bindings, the router
-    text_input.cpp
-    input_hold.cpp
-    input_devices.cpp
-    input_sources.cpp
-    input_bindings.cpp
-    input_defaults.cpp
-    input_controllers.cpp
-    input_ports.cpp
-    input_remaps.cpp
-    input_capture.cpp
-    input_update.cpp
-    input_game_layer.cpp
-    input_sdl.cpp
-    input_config.cpp
-    input_sdl_mapping.cpp
-    input_layouts.cpp
+    input/text_input.cpp
+    input/input_hold.cpp
+    input/input_devices.cpp
+    input/input_sources.cpp
+    input/input_bindings.cpp
+    input/input_defaults.cpp
+    input/input_controllers.cpp
+    input/input_ports.cpp
+    input/input_remaps.cpp
+    input/input_capture.cpp
+    input/input_update.cpp
+    input/input_game_layer.cpp
+    input/input_sdl.cpp
+    input/input_config.cpp
+    input/input_sdl_mapping.cpp
+    input/input_layouts.cpp
 )
 
 # The platform as the release assets name it (build_target.h). Android: the
@@ -213,18 +225,18 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x8
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
     set(MULTITAP_BUILD_TARGET "linux-aarch64")
 endif()
-set_source_files_properties(build_target.cpp PROPERTIES COMPILE_DEFINITIONS "MULTITAP_BUILD_TARGET=\"${MULTITAP_BUILD_TARGET}\"")
+set_source_files_properties(shell/build_target.cpp PROPERTIES COMPILE_DEFINITIONS "MULTITAP_BUILD_TARGET=\"${MULTITAP_BUILD_TARGET}\"")
 message(STATUS "frontends-common: build target \"${MULTITAP_BUILD_TARGET}\"")
 # app_links: AF_UNIX sockets (Winsock) and the per-user scheme in the registry.
 if(WIN32)
     target_link_libraries(frontend_common PRIVATE ws2_32 advapi32)
 endif()
 if(MULTITAP_GPU_VULKAN)
-    target_sources(frontend_common PRIVATE vk_context.cpp vk_barrier.cpp vk_swapchain.cpp vk_renderer.cpp vk_texture.cpp
-                   vk_picture.cpp vk_screen_effect.cpp app_shell_vulkan.cpp debug_ui_vulkan.cpp)
+    target_sources(frontend_common PRIVATE vulkan/vk_context.cpp vulkan/vk_barrier.cpp vulkan/vk_swapchain.cpp vulkan/vk_renderer.cpp vulkan/vk_texture.cpp
+                   vulkan/vk_picture.cpp vulkan/vk_screen_effect.cpp shell/app_shell_vulkan.cpp shell/debug_ui_vulkan.cpp)
     target_link_libraries(frontend_common PUBLIC Vulkan::Vulkan)
 else()
-    target_sources(frontend_common PRIVATE vk_none.cpp app_shell_vulkan_none.cpp debug_ui_vulkan_none.cpp)
+    target_sources(frontend_common PRIVATE vulkan/vk_none.cpp shell/app_shell_vulkan_none.cpp shell/debug_ui_vulkan_none.cpp)
 endif()
 
 # Who drives the loop and where the frontend's folder lives (app_loop.h,
@@ -232,27 +244,27 @@ endif()
 # is in web/ (multitap-page.js, multitap-storage.js, sw.js), which a frontend's
 # web package copies next to its page.
 if(EMSCRIPTEN)
-    target_sources(frontend_common PRIVATE app_loop_web.cpp app_storage_web.cpp)
+    target_sources(frontend_common PRIVATE shell/app_loop_web.cpp shell/app_storage_web.cpp)
 else()
-    target_sources(frontend_common PRIVATE app_loop.cpp app_storage.cpp)
+    target_sources(frontend_common PRIVATE shell/app_loop.cpp shell/app_storage.cpp)
 endif()
 
 # The vibrator (haptics.h): SDL's haptic device on Android, the browser's
 # Vibration API under Emscripten, nothing elsewhere.
 if(ANDROID)
-    target_sources(frontend_common PRIVATE haptics_android.cpp)
+    target_sources(frontend_common PRIVATE input/haptics_android.cpp)
 elseif(EMSCRIPTEN)
-    target_sources(frontend_common PRIVATE haptics_web.cpp)
+    target_sources(frontend_common PRIVATE input/haptics_web.cpp)
 else()
-    target_sources(frontend_common PRIVATE haptics_none.cpp)
+    target_sources(frontend_common PRIVATE input/haptics_none.cpp)
 endif()
 
 # The APK's assets copied out (app_assets.h): the real copy on Android, nothing
 # to do elsewhere.
 if(ANDROID)
-    target_sources(frontend_common PRIVATE app_assets_android.cpp)
+    target_sources(frontend_common PRIVATE shell/app_assets_android.cpp)
 else()
-    target_sources(frontend_common PRIVATE app_assets_none.cpp)
+    target_sources(frontend_common PRIVATE shell/app_assets_none.cpp)
 endif()
 
 # GameMode (deps/gamemode, BSD-3-Clause): only its client header, which
@@ -260,11 +272,11 @@ endif()
 # stub, chosen here instead of #if in the code. (The Android build says
 # "Linux" to CMake, see hosts-common's cmake/android-toolchain.cmake: hence NOT ANDROID.)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    target_sources(frontend_common PRIVATE game_mode_linux.cpp)
+    target_sources(frontend_common PRIVATE shell/game_mode_linux.cpp)
     target_include_directories(frontend_common SYSTEM PRIVATE "${MULTITAP_DEPS_DIR}/gamemode/lib")
     target_link_libraries(frontend_common PRIVATE ${CMAKE_DL_LIBS})
 else()
-    target_sources(frontend_common PRIVATE game_mode_none.cpp)
+    target_sources(frontend_common PRIVATE shell/game_mode_none.cpp)
 endif()
 
 # Shader presets (shader_chain): only librashader's MIT C header from
@@ -273,7 +285,7 @@ endif()
 set(MULTITAP_LIBRASHADER_INCLUDE "${MULTITAP_DEPS_DIR}/librashader/include")
 if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
     if(MULTITAP_GPU_VULKAN)
-        target_sources(frontend_common PRIVATE vk_shader_chain.cpp shader_library.cpp)
+        target_sources(frontend_common PRIVATE vulkan/vk_shader_chain.cpp vulkan/shader_library.cpp)
     endif()
     target_include_directories(frontend_common SYSTEM PUBLIC "${MULTITAP_LIBRASHADER_INCLUDE}")
     target_compile_definitions(frontend_common PUBLIC LIBRA_RUNTIME_VULKAN
@@ -281,7 +293,7 @@ if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
     set(MULTITAP_HAS_SHADER_CHAIN ON PARENT_SCOPE)
 endif()
 
-target_include_directories(frontend_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(frontend_common PUBLIC ${FRONTENDS_COMMON_FOLDERS})
 # The GL path (gl_context.h) takes GLES 2's types and constants from SDL's own
 # copy of the Khronos headers, not the system's: the functions are looked up
 # at run time, so no GL library or header is needed to build (MSYS2's UCRT64
@@ -290,7 +302,7 @@ target_include_directories(frontend_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(frontend_common PUBLIC SDL_USE_BUILTIN_OPENGL_DEFINITIONS)
 target_link_libraries(frontend_common PUBLIC frontend_settings imgui SDL3::SDL3 host_common multitap_dep_libsamplerate)
 if(MULTITAP_ARCHIVES)
-    target_sources(frontend_common PRIVATE archive.cpp content_cache.cpp)
+    target_sources(frontend_common PRIVATE content/archive.cpp content/content_cache.cpp)
     target_link_libraries(frontend_common PRIVATE multitap_dep_miniz multitap_dep_7z)
 endif()
 
@@ -328,12 +340,12 @@ if(MULTITAP_HTTP_BACKEND)
     endif()
 
     add_library(frontend_download STATIC
-        signature.cpp
-        net_http.cpp
-        net_http_${MULTITAP_HTTP_BACKEND}.cpp
-        file_hash.cpp
+        download/signature.cpp
+        download/net_http.cpp
+        download/net_http_${MULTITAP_HTTP_BACKEND}.cpp
+        download/file_hash.cpp
     )
-    target_include_directories(frontend_download PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(frontend_download PUBLIC ${FRONTENDS_COMMON_FOLDERS})
     target_link_libraries(frontend_download PUBLIC host_common SDL3::SDL3
                           PRIVATE multitap_dep_monocypher ${MULTITAP_SHA256_LIBRARY})
     if(MULTITAP_HTTP_BACKEND STREQUAL "winhttp")
@@ -362,45 +374,45 @@ if(TARGET multitap_net)
     # folders with archives (net_content_folders), and the threads that run it
     # all (net_service for the host, net_client_service for piccoletto).
     add_library(frontend_net STATIC
-        net_settings.cpp
-        net_settings_host.cpp
-        net_service.cpp
-        net_service_stream.cpp
-        net_service_beacon.cpp
-        net_client_service.cpp
-        net_client_service_audio.cpp
-        net_stream.cpp
-        net_input.cpp
-        input_net.cpp
+        net/net_settings.cpp
+        net/net_settings_host.cpp
+        net/net_service.cpp
+        net/net_service_stream.cpp
+        net/net_service_beacon.cpp
+        net/net_client_service.cpp
+        net/net_client_service_audio.cpp
+        net/net_stream.cpp
+        net/net_input.cpp
+        input/input_net.cpp
     )
     if(MULTITAP_ARCHIVES)
-        target_sources(frontend_net PRIVATE net_content_folders.cpp)   # the host's game folders browse archives
+        target_sources(frontend_net PRIVATE net/net_content_folders.cpp)   # the host's game folders browse archives
     endif()
     # Where the program is (net_build.h): the native activity's library on Android,
     # the page's hash in the browser, the executable elsewhere.
     if(ANDROID)
-        target_sources(frontend_net PRIVATE net_build_program_android.cpp)
+        target_sources(frontend_net PRIVATE net/net_build_program_android.cpp)
     elseif(EMSCRIPTEN)
-        target_sources(frontend_net PRIVATE net_build_program_web.cpp)
+        target_sources(frontend_net PRIVATE net/net_build_program_web.cpp)
     else()
-        target_sources(frontend_net PRIVATE net_build_program.cpp)
+        target_sources(frontend_net PRIVATE net/net_build_program.cpp)
     endif()
-    target_include_directories(frontend_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(frontend_net PUBLIC ${FRONTENDS_COMMON_FOLDERS})
     find_package(Threads REQUIRED)   # net_service's and net_client_service's threads
     target_link_libraries(frontend_net PUBLIC multitap_net frontend_common Threads::Threads)
     if(TARGET frontend_download)
         # Build proofs (net_build.h): signature checks and the record's download.
         target_link_libraries(frontend_net PUBLIC frontend_download)
-        target_sources(frontend_net PRIVATE net_build_proof.cpp)
+        target_sources(frontend_net PRIVATE net/net_build_proof.cpp)
     elseif(EMSCRIPTEN AND TARGET multitap_dep_monocypher)
         # In the browser: signature checks only. The page hashes the program
         # and fetches the record (net_build_program_web.cpp, net_build_proof.cpp,
         # web/multitap-page.js).
-        target_sources(frontend_net PRIVATE signature.cpp net_build_proof.cpp)
+        target_sources(frontend_net PRIVATE download/signature.cpp net/net_build_proof.cpp)
         target_link_libraries(frontend_net PRIVATE multitap_dep_monocypher)
     else()
         # No downloads: no proofs, every build unsigned.
-        target_sources(frontend_net PRIVATE net_build_none.cpp)
+        target_sources(frontend_net PRIVATE net/net_build_none.cpp)
     endif()
     multitap_set_project_flags(frontend_net)
 
