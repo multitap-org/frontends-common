@@ -82,9 +82,6 @@ const std::string& video_output_stage_failed_preset(const VideoOutput* output, u
 // True when stage `stage` has a preset loaded.
 bool video_output_stage_loaded(const VideoOutput* output, uint32_t stage);
 
-// True when any stage has a preset.
-bool video_output_shaded_available(const VideoOutput* output);
-
 // Sets a preset parameter (#pragma parameter) of one stage. False if the
 // stage is empty or has no parameter by that name.
 bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t stage,

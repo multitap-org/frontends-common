@@ -280,11 +280,6 @@ bool gl_shader_chain_load(GlShaderChain* chain, GlContext* context, uint32_t sta
     return true;
 }
 
-bool gl_shader_chain_active(const GlShaderChain* chain)
-{
-    return chain->stages[0].pass_count > 0 || chain->stages[1].pass_count > 0;
-}
-
 bool gl_shader_chain_set_param(GlShaderChain* chain, GlContext* context, uint32_t stage, const char* name,
                                float value)
 {

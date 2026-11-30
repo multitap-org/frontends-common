@@ -132,9 +132,6 @@ void shader_chain_clear(ShaderChain* chain, const ShaderLibrary* library, const 
 // Frees everything. Waits for the GPU. Safe on an empty chain.
 void shader_chain_destroy(ShaderChain* chain, const ShaderLibrary* library, const VulkanContext* context);
 
-// True when any stage has a chain.
-bool shader_chain_active(const ShaderChain* chain);
-
 // Sets a preset parameter (#pragma parameter) of one stage. False if the
 // stage is empty or has no parameter by that name.
 bool shader_chain_set_param(ShaderChain* chain, const ShaderLibrary* library, uint32_t stage, const char* name,

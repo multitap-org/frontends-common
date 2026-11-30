@@ -56,10 +56,8 @@ struct StreamingTexture
     PFN_vkCmdPipelineBarrier2 barrier2 = nullptr;
 };
 
-bool streaming_texture_create(StreamingTexture* texture, const VulkanContext* context, uint32_t width, uint32_t height);
-
-// The same in `format` (one of the formats above; others fail). `opaque`:
-// the view reads alpha as 1.
+// A texture of width x height in `format` (one of the formats above; others
+// fail). `opaque`: the view reads alpha as 1.
 bool streaming_texture_create_format(StreamingTexture* texture, const VulkanContext* context, uint32_t width,
                                      uint32_t height, VkFormat format, bool opaque);
 
@@ -78,6 +76,3 @@ void streaming_texture_destroy(StreamingTexture* texture, const VulkanContext* c
 // Fails if the frame is bigger than the capacity.
 bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command_buffer, uint32_t frame_index,
                               const void* pixels, uint32_t width, uint32_t height);
-
-// Bottom-right texture coordinate of the uploaded region (top-left is 0,0).
-void streaming_texture_uv_max(const StreamingTexture* texture, float* u, float* v);

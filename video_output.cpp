@@ -44,11 +44,6 @@ bool video_output_stage_loaded(const VideoOutput* output, uint32_t stage)
     return output->on_gl ? output->gl_chain.stages[stage].pass_count > 0 : output->chain.stages[stage].chain != nullptr;
 }
 
-bool video_output_shaded_available(const VideoOutput* output)
-{
-    return output->on_gl ? gl_shader_chain_active(&output->gl_chain) : shader_chain_active(&output->chain);
-}
-
 bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t stage,
                             const char* name, float value)
 {

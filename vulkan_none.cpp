@@ -142,12 +142,6 @@ void shader_chain_destroy(ShaderChain* chain, const ShaderLibrary* library, cons
     *chain = ShaderChain{};
 }
 
-bool shader_chain_active(const ShaderChain* chain)
-{
-    static_cast<void>(chain);
-    return false;
-}
-
 bool shader_chain_set_param(ShaderChain* chain, const ShaderLibrary* library, uint32_t stage, const char* name,
                             float value)
 {

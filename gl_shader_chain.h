@@ -97,7 +97,6 @@ struct GlShaderChain
 // Loads a preset into stage `stage`, replacing what it had ("" empties it).
 // False (logged) if it fails; the stage is then empty with failed_path set.
 bool gl_shader_chain_load(GlShaderChain* chain, GlContext* context, uint32_t stage, const char* preset_path);
-bool gl_shader_chain_active(const GlShaderChain* chain);
 
 // Sets a float uniform called `name` in every pass of the stage that has one.
 // False if none has it.

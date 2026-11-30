@@ -245,7 +245,8 @@ static bool create_image(ShaderChainImage* image, const VulkanContext* context, 
 // The stages
 // ---------------------------------------------------------------------------
 
-bool shader_chain_active(const ShaderChain* chain)
+// True when any stage has a chain.
+static bool shader_chain_active(const ShaderChain* chain)
 {
     for (uint32_t i = 0; i < SHADER_CHAIN_STAGES; i++)
     {

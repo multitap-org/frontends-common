@@ -133,11 +133,6 @@ static bool create_staging_buffer(StreamingTexture* texture, const VulkanContext
                         "vkMapMemory (staging)");
 }
 
-bool streaming_texture_create(StreamingTexture* texture, const VulkanContext* context, uint32_t width, uint32_t height)
-{
-    return streaming_texture_create_format(texture, context, width, height, STREAMING_TEXTURE_FORMAT, false);
-}
-
 bool streaming_texture_create_format(StreamingTexture* texture, const VulkanContext* context, uint32_t width,
                                      uint32_t height, VkFormat format, bool opaque)
 {
@@ -281,10 +276,4 @@ bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command
     texture->content_height = height;
     texture->has_content = true;
     return true;
-}
-
-void streaming_texture_uv_max(const StreamingTexture* texture, float* u, float* v)
-{
-    *u = texture->capacity_width > 0 ? static_cast<float>(texture->content_width) / static_cast<float>(texture->capacity_width) : 0.0f;
-    *v = texture->capacity_height > 0 ? static_cast<float>(texture->content_height) / static_cast<float>(texture->capacity_height) : 0.0f;
 }
