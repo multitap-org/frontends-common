@@ -238,6 +238,14 @@ else()
     target_sources(frontend_common PRIVATE haptics_none.cpp)
 endif()
 
+# The APK's assets copied out (app_assets.h): the real copy on Android, nothing
+# to do elsewhere.
+if(ANDROID)
+    target_sources(frontend_common PRIVATE app_assets_android.cpp)
+else()
+    target_sources(frontend_common PRIVATE app_assets_none.cpp)
+endif()
+
 # GameMode (deps/gamemode, BSD-3-Clause): only its client header, which
 # loads libgamemode at run time (nothing linked). Linux only; elsewhere a
 # stub, chosen here instead of #if in the code. (The Android build says
