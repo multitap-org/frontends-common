@@ -248,7 +248,7 @@ endif()
 set(MULTITAP_LIBRASHADER_INCLUDE "${MULTITAP_DEPS_DIR}/librashader/include")
 if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
     if(MULTITAP_GPU_VULKAN)
-        target_sources(frontend_common PRIVATE shader_chain.cpp)
+        target_sources(frontend_common PRIVATE shader_chain.cpp shader_library.cpp)
     endif()
     target_include_directories(frontend_common SYSTEM PUBLIC "${MULTITAP_LIBRASHADER_INCLUDE}")
     target_compile_definitions(frontend_common PUBLIC LIBRA_RUNTIME_VULKAN

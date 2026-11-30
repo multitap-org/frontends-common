@@ -12,11 +12,12 @@
 #include "renderer.h"
 #include "screen_effect.h"
 #include "shader_chain.h"
+#include "shader_library.h"
 #include "vk_context.h"
 #include "vk_texture.h"
 
 // ---------------------------------------------------------------------------
-// The shader library (shader_chain.h)
+// shader_library.h
 // ---------------------------------------------------------------------------
 
 bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>& folders)
