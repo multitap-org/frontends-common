@@ -1,4 +1,4 @@
-// The screen effect pass (screen_effect.h, gl_screen_effect.h) through
+// The screen effect pass (vk_screen_effect.h, gl_screen_effect.h) through
 // video_output, on a real window: GPU captures of a known 2x2 picture come
 // out exact (nearest from the core's texture, and from the picture's sharp
 // bilinear copy), a new picture size remakes the target, frames with every

@@ -22,7 +22,7 @@
 #include <vulkan/vulkan.h>
 
 #include "gl_context.h"
-#include "renderer.h"
+#include "vk_renderer.h"
 #include "text_input.h"
 #include "vk_context.h"
 #include "vk_swapchain.h"
@@ -132,7 +132,7 @@ bool app_shell_vsync_forced(const AppShell* shell);
 // if SDL doesn't know it.
 double app_shell_display_refresh_hz(const AppShell* shell);
 
-// 1 or 2 frames the CPU may prepare ahead of the GPU (renderer.h: 1 is lower
+// 1 or 2 frames the CPU may prepare ahead of the GPU (vk_renderer.h: 1 is lower
 // latency, 2 smoother). Changing it waits for the GPU; call between frames.
 void app_shell_set_frames_in_flight(AppShell* shell, uint32_t count);
 uint32_t app_shell_frames_in_flight(const AppShell* shell);

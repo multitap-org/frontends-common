@@ -3,7 +3,7 @@
 // RetroArch slang shader presets (.slangp) on the core's picture, through
 // librashader (deps/librashader: its MIT C header; the library itself is
 // MPL-2.0 / GPL-3.0 and is loaded at run time, never linked). Without the
-// library there is no chain and the picture is drawn as before (picture.h).
+// library there is no chain and the picture is drawn as before (vk_picture.h).
 //
 // A chain has two stages, each a librashader filter chain from its own
 // preset; either may be empty. The frontend decides what they are (piccolo:
@@ -18,12 +18,12 @@
 //     -> stage 0 -> middle: the input's size (only when both stages are used)
 //     -> stage 1
 //     -> output: the picture's size in window pixels, B8G8R8A8
-//     -> drawn 1:1 by the GUI, like picture.h (behind the UI or in a window)
+//     -> drawn 1:1 by the GUI, like vk_picture.h (behind the UI or in a window)
 //
 // Stage 1's presets see stage 0's output as their Original (and its history),
 // which is what they should shade: the picture with its colors corrected.
 //
-// Each frame, in this order (same places as picture.h's):
+// Each frame, in this order (same places as vk_picture.h's):
 //   shader_chain_prepare()   while building the UI (may recreate the images,
 //                            which waits for the GPU; only when sizes change)
 //   shader_chain_shown_image()  what the GUI draws (shown_image.h)
@@ -104,7 +104,7 @@ void shader_chain_destroy(ShaderChain* chain, const ShaderLibrary* library, cons
 bool shader_chain_set_param(ShaderChain* chain, const ShaderLibrary* library, uint32_t stage, const char* name,
                             float value);
 
-// Decides what this frame draws. False: draw with picture.h instead (no
+// Decides what this frame draws. False: draw with vk_picture.h instead (no
 // chain, no picture yet, or the images couldn't be made).
 bool shader_chain_prepare(ShaderChain* chain, const VulkanContext* context, const StreamingTexture* source,
                           const ViewportResult* viewport);

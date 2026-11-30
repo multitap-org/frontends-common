@@ -147,7 +147,7 @@ static void destroy_per_image_resources(VulkanSwapchain* swapchain, const Vulkan
 }
 
 // Vulkan 1.1 path: the render pass that draws one frame into a swapchain image.
-// It does the work the 1.3 path does with two barriers (renderer.cpp):
+// It does the work the 1.3 path does with two barriers (vk_renderer.cpp):
 //   - initialLayout UNDEFINED + loadOp CLEAR: the old contents don't matter.
 //   - finalLayout PRESENT_SRC: ready to present when the pass ends.
 // The dependency from outside the pass waits at COLOR_ATTACHMENT_OUTPUT, the

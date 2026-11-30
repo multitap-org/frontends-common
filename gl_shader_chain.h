@@ -1,7 +1,7 @@
 #pragma once
 
 // Shader presets on OpenGL ES (piccolo's docs/gl.md): our own small format,
-// the GL path's counterpart of shader_chain.h (librashader, Vulkan). For old
+// the GL path's counterpart of vk_shader_chain.h (librashader, Vulkan). For old
 // devices and the browser: a short list of simple shaders, no parameters
 // (frontends set their own uniforms, e.g. pass 0's picture controls, with
 // gl_shader_chain_set_param).
@@ -29,7 +29,7 @@
 // and the shader writes gl_FragColor. mediump: the Tegra 4 computes in fp20
 // whatever the shader asks for.
 //
-// A chain has two stages, as shader_chain.h: stage 0 (the frontend's pass 0,
+// A chain has two stages, as vk_shader_chain.h: stage 0 (the frontend's pass 0,
 // at the picture's own size) and stage 1 (the chosen preset). Per frame:
 //
 //   the source texture's shown part -> input (exact size, nearest copy)

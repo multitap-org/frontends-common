@@ -1,7 +1,7 @@
-// The core's picture on Vulkan (picture.h): the scaled copy and the
+// The core's picture on Vulkan (vk_picture.h): the scaled copy and the
 // ShownImage the GUI draws.
 
-#include "picture.h"
+#include "vk_picture.h"
 
 #include <SDL3/SDL_log.h>
 

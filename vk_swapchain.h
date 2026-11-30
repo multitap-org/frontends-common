@@ -3,7 +3,7 @@
 // Swapchain for the main window.
 //
 // Synchronization rule (the reason we don't use ImGui_ImplVulkanH_Window):
-//   - "image acquired" semaphores belong to the frame in flight (see renderer.h).
+//   - "image acquired" semaphores belong to the frame in flight (see vk_renderer.h).
 //   - "render finished" semaphores belong to the SWAPCHAIN IMAGE, stored here.
 // A render-finished semaphore is waited on by vkQueuePresentKHR, and we only
 // know that wait is over when the same image is acquired again. Indexing it
@@ -37,7 +37,7 @@ struct VulkanSwapchain
     // The display is turned (Android, a phone on its side) and the swapchain
     // was made upright (IDENTITY) for the compositor to turn: Android then
     // reports VK_SUBOPTIMAL_KHR on every present, which isn't a reason to
-    // recreate (renderer.cpp). See create_swapchain_resources.
+    // recreate (vk_renderer.cpp). See create_swapchain_resources.
     bool               compositor_rotates = false;
 
     uint32_t    min_image_count = 0;   // what we asked for

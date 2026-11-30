@@ -1,7 +1,7 @@
 #pragma once
 
 // A picture read back from the GPU (a GPU screenshot), and where one is on
-// its way: the screen effect pass makes them on both APIs (screen_effect.h,
+// its way: the screen effect pass makes them on both APIs (vk_screen_effect.h,
 // gl_screen_effect.h), video_output.h hands them to the frontend.
 // video_capture.cpp.
 

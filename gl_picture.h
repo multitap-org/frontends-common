@@ -1,6 +1,6 @@
 #pragma once
 
-// picture.h on OpenGL ES: the core's picture where viewport.h says, as a
+// vk_picture.h on OpenGL ES: the core's picture where viewport.h says, as a
 // ShownImage for the GUI, with the viewport's filter.
 //
 //   nearest         the texture's shown part as is, nearest sampling.

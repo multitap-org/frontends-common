@@ -27,7 +27,7 @@
 
 #include <vulkan/vulkan.h>
 
-#include "renderer.h"   // FRAMES_IN_FLIGHT
+#include "vk_renderer.h"   // FRAMES_IN_FLIGHT
 #include "screen_effect_params.h"
 #include "shown_image.h"
 #include "video_capture.h"

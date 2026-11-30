@@ -20,7 +20,7 @@
 # Vulkan in the build (default): the window tries it first, OpenGL ES after.
 # OFF: OpenGL ES only, nothing links libvulkan (the Android 5 APK: Android 5
 # has no libvulkan.so). The Vulkan modules' entry points are then stubs
-# (vulkan_none.cpp, app_shell_vulkan_none.cpp, debug_ui_vulkan_none.cpp);
+# (vk_none.cpp, app_shell_vulkan_none.cpp, debug_ui_vulkan_none.cpp);
 # their headers stay (vulkan.h comes with the NDK and the system).
 if(NOT DEFINED MULTITAP_GPU_VULKAN)
     set(MULTITAP_GPU_VULKAN ON)
@@ -220,11 +220,11 @@ if(WIN32)
     target_link_libraries(frontend_common PRIVATE ws2_32 advapi32)
 endif()
 if(MULTITAP_GPU_VULKAN)
-    target_sources(frontend_common PRIVATE vk_context.cpp vk_barrier.cpp vk_swapchain.cpp renderer.cpp vk_texture.cpp
-                   picture.cpp screen_effect.cpp app_shell_vulkan.cpp debug_ui_vulkan.cpp)
+    target_sources(frontend_common PRIVATE vk_context.cpp vk_barrier.cpp vk_swapchain.cpp vk_renderer.cpp vk_texture.cpp
+                   vk_picture.cpp vk_screen_effect.cpp app_shell_vulkan.cpp debug_ui_vulkan.cpp)
     target_link_libraries(frontend_common PUBLIC Vulkan::Vulkan)
 else()
-    target_sources(frontend_common PRIVATE vulkan_none.cpp app_shell_vulkan_none.cpp debug_ui_vulkan_none.cpp)
+    target_sources(frontend_common PRIVATE vk_none.cpp app_shell_vulkan_none.cpp debug_ui_vulkan_none.cpp)
 endif()
 
 # Who drives the loop and where the frontend's folder lives (app_loop.h,
@@ -273,7 +273,7 @@ endif()
 set(MULTITAP_LIBRASHADER_INCLUDE "${MULTITAP_DEPS_DIR}/librashader/include")
 if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
     if(MULTITAP_GPU_VULKAN)
-        target_sources(frontend_common PRIVATE shader_chain.cpp shader_library.cpp)
+        target_sources(frontend_common PRIVATE vk_shader_chain.cpp shader_library.cpp)
     endif()
     target_include_directories(frontend_common SYSTEM PUBLIC "${MULTITAP_LIBRASHADER_INCLUDE}")
     target_compile_definitions(frontend_common PUBLIC LIBRA_RUNTIME_VULKAN

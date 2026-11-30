@@ -1,8 +1,8 @@
 #pragma once
 
 // What a GUI draws to show a picture: part of a texture over a rectangle,
-// with a filter. The renderer side (picture.h, shader_chain.h,
-// screen_effect.h, their GL versions, video_output.h) fills one in and knows
+// with a filter. The renderer side (vk_picture.h, vk_shader_chain.h,
+// vk_screen_effect.h, their GL versions, video_output.h) fills one in and knows
 // no GUI; the frontend's game view widget draws it (piccolo: retroui's
 // game_view_draw). Another GUI only needs a way to draw a texture.
 

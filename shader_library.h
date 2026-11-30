@@ -1,7 +1,7 @@
 #pragma once
 
 // librashader's runtime, loaded at run time (shader_library.cpp): what
-// shader_chain.h runs presets with.
+// vk_shader_chain.h runs presets with.
 //
 // The library: librashader.so / .dll / .dylib, looked for in the folders the
 // frontend gives (e.g. next to the program, the program's data folder), then

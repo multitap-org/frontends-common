@@ -1,7 +1,7 @@
 // The screen effect pass on Vulkan and the GPU captures it makes
-// (screen_effect.h).
+// (vk_screen_effect.h).
 
-#include "screen_effect.h"
+#include "vk_screen_effect.h"
 
 #include <cstring>
 

@@ -23,7 +23,7 @@
 #include <cstdint>
 #include <vulkan/vulkan.h>
 
-#include "renderer.h"   // FRAMES_IN_FLIGHT
+#include "vk_renderer.h"   // FRAMES_IN_FLIGHT
 #include "vk_context.h"   // VulkanPath
 
 struct VulkanContext;

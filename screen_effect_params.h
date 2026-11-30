@@ -1,6 +1,6 @@
 #pragma once
 
-// The knobs of the screen effect pass (screen_effect.h on Vulkan,
+// The knobs of the screen effect pass (vk_screen_effect.h on Vulkan,
 // gl_screen_effect.h on OpenGL ES): what a frontend sets each frame to play an
 // effect on the game picture. All at rest (the defaults): no pass at all.
 // A new effect adds a knob here and to both shaders.

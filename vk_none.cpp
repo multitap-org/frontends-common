@@ -8,10 +8,10 @@
 
 #include <SDL3/SDL_log.h>
 
-#include "picture.h"
-#include "renderer.h"
-#include "screen_effect.h"
-#include "shader_chain.h"
+#include "vk_picture.h"
+#include "vk_renderer.h"
+#include "vk_screen_effect.h"
+#include "vk_shader_chain.h"
 #include "shader_library.h"
 #include "vk_context.h"
 #include "vk_texture.h"
@@ -84,7 +84,7 @@ bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command
 }
 
 // ---------------------------------------------------------------------------
-// renderer.h
+// vk_renderer.h
 // ---------------------------------------------------------------------------
 
 VkCommandBuffer renderer_command_buffer(const Renderer* renderer)
@@ -100,7 +100,7 @@ uint32_t renderer_frame_index(const Renderer* renderer)
 }
 
 // ---------------------------------------------------------------------------
-// picture.h
+// vk_picture.h
 // ---------------------------------------------------------------------------
 
 void picture_destroy(Picture* picture, const VulkanContext* context)
@@ -139,7 +139,7 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
 }
 
 // ---------------------------------------------------------------------------
-// The chain (shader_chain.h)
+// The chain (vk_shader_chain.h)
 // ---------------------------------------------------------------------------
 
 bool shader_chain_load(ShaderChain* chain, const ShaderLibrary* library, const VulkanContext* context, uint32_t stage,
@@ -207,7 +207,7 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
 }
 
 // ---------------------------------------------------------------------------
-// screen_effect.h
+// vk_screen_effect.h
 // ---------------------------------------------------------------------------
 
 void screen_effect_destroy(ScreenEffect* effect, const VulkanContext* context)

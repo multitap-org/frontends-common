@@ -1,13 +1,13 @@
 // The two-stage librashader preset chain on the core's picture, on Vulkan
-// (shader_chain.h). Loading the library is shader_library.cpp.
+// (vk_shader_chain.h). Loading the library is shader_library.cpp.
 
-#include "shader_chain.h"
+#include "vk_shader_chain.h"
 
 #include <SDL3/SDL_log.h>
 
 
 #include "ui_texture.h"
-#include "renderer.h"
+#include "vk_renderer.h"
 #include "vk_barrier.h"
 #include "vk_context.h"
 

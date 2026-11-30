@@ -6,8 +6,8 @@
 // filter. Handed to the GUI as a ShownImage (shown_image.h), so it can sit
 // behind the UI or inside a window; nothing here knows the GUI.
 // Frontends use this instead of the API's own modules, so they don't depend on
-// which API the shell runs on. Vulkan: shader_chain.h (librashader, .slangp)
-// and, without a chain, picture.h underneath. OpenGL ES: gl_shader_chain.h
+// which API the shell runs on. Vulkan: vk_shader_chain.h (librashader, .slangp)
+// and, without a chain, vk_picture.h underneath. OpenGL ES: gl_shader_chain.h
 // (our own .glpreset) and gl_picture.h. Which presets a stage takes depends
 // on the API: the frontend picks the files.
 //
@@ -24,7 +24,7 @@
 // Screen effects (screen_effect_params.h): the frontend sets this frame's
 // knobs with video_output_set_effect() before video_output_prepare(); when
 // they aren't at rest the picture goes through the screen effect pass
-// (screen_effect.h / gl_screen_effect.h) after the stages, before the UI.
+// (vk_screen_effect.h / gl_screen_effect.h) after the stages, before the UI.
 // The same pass makes GPU screenshots: video_output_request_capture(), then
 // video_output_take_capture() a few frames later.
 
@@ -34,10 +34,10 @@
 #include "gl_picture.h"
 #include "gl_screen_effect.h"
 #include "gl_shader_chain.h"
-#include "picture.h"
-#include "screen_effect.h"
+#include "vk_picture.h"
+#include "vk_screen_effect.h"
 #include "screen_effect_params.h"
-#include "shader_chain.h"
+#include "vk_shader_chain.h"
 #include "shown_image.h"
 #include "viewport.h"
 

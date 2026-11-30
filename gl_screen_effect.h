@@ -1,6 +1,6 @@
 #pragma once
 
-// screen_effect.h on OpenGL ES: the picture as it would be drawn (the
+// vk_screen_effect.h on OpenGL ES: the picture as it would be drawn (the
 // chain's output, the picture's copy or the core's texture, sampled the same
 // way) drawn again with the effect's knobs into a render target of the
 // picture's size on screen, which the GUI draws 1:1 instead. Only on frames
@@ -14,7 +14,7 @@
 //   the browser (one frame's stall, only when a screenshot is taken). GLES 2
 //               has no pixel-pack buffers; WebGL 2 has no glMapBufferRange.
 //
-// Each frame, in video_output's order (the same as screen_effect.h's):
+// Each frame, in video_output's order (the same as vk_screen_effect.h's):
 //   gl_screen_effect_prepare(), gl_screen_effect_shown_image(),
 //   gl_screen_effect_collect() (every frame), gl_screen_effect_record().
 
