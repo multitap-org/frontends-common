@@ -15,6 +15,10 @@
 #include "vk_context.h"
 #include "vk_texture.h"
 
+// ---------------------------------------------------------------------------
+// The shader library (shader_chain.h)
+// ---------------------------------------------------------------------------
+
 bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>& folders)
 {
     static_cast<void>(folders);
@@ -28,10 +32,18 @@ void shader_library_unload(ShaderLibrary* library)
     *library = ShaderLibrary{};
 }
 
+// ---------------------------------------------------------------------------
+// vk_context.h
+// ---------------------------------------------------------------------------
+
 void vulkan_context_wait_idle(const VulkanContext* context)
 {
     static_cast<void>(context);
 }
+
+// ---------------------------------------------------------------------------
+// vk_texture.h
+// ---------------------------------------------------------------------------
 
 bool streaming_texture_format_supported(const VulkanContext* context, VkFormat format)
 {
@@ -70,6 +82,10 @@ bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command
     return false;
 }
 
+// ---------------------------------------------------------------------------
+// renderer.h
+// ---------------------------------------------------------------------------
+
 VkCommandBuffer renderer_command_buffer(const Renderer* renderer)
 {
     static_cast<void>(renderer);
@@ -81,6 +97,10 @@ uint32_t renderer_frame_index(const Renderer* renderer)
     static_cast<void>(renderer);
     return 0;
 }
+
+// ---------------------------------------------------------------------------
+// picture.h
+// ---------------------------------------------------------------------------
 
 void picture_destroy(Picture* picture, const VulkanContext* context)
 {
@@ -116,6 +136,10 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
     static_cast<void>(command_buffer);
     static_cast<void>(source);
 }
+
+// ---------------------------------------------------------------------------
+// The chain (shader_chain.h)
+// ---------------------------------------------------------------------------
 
 bool shader_chain_load(ShaderChain* chain, const ShaderLibrary* library, const VulkanContext* context, uint32_t stage,
                        const char* preset_path)
@@ -180,6 +204,10 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
     static_cast<void>(command_buffer);
     static_cast<void>(source);
 }
+
+// ---------------------------------------------------------------------------
+// screen_effect.h
+// ---------------------------------------------------------------------------
 
 void screen_effect_destroy(ScreenEffect* effect, const VulkanContext* context)
 {
