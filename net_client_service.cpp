@@ -106,7 +106,7 @@ static void remember_audio(NetClientServiceStream* stream, const int16_t* sample
 
 // Audio as it comes: the device opens on the first piece (at the stream's
 // rate), the rate follows the pieces.
-static void stream_audio(NetClientServiceStream* stream, const NetStreamAudio* audio)
+void net_client_service_audio_play(NetClientServiceStream* stream, const NetStreamAudio* audio)
 {
     stream->stats.audio_samples += audio->count;
     // What went missing before this piece.
@@ -156,7 +156,7 @@ static void stream_audio(NetClientServiceStream* stream, const NetStreamAudio* a
     stream->stats.audio_underruns = static_cast<uint32_t>(stream->audio.underruns);
 }
 
-static void stream_close_audio(NetClientServiceStream* stream)
+void net_client_service_audio_close(NetClientServiceStream* stream)
 {
     if (stream->audio_open)
     {
@@ -188,7 +188,7 @@ static void stream_reset(NetClientService* service)
     stream->last_request = -1.0;
     stream->has_info = false;
     stream->stats = NetClientStreamStats{};
-    stream_close_audio(stream);
+    net_client_service_audio_close(stream);
     service->frame_lock.lock();
     stream->first = 0;
     stream->count = 0;
@@ -215,7 +215,7 @@ static void stream_packet(NetClientService* service, const uint8_t* data, size_t
     NetStreamAudio audio;
     if (net_stream_read_audio(data, size, &audio, &stream->audio_storage))
     {
-        stream_audio(stream, &audio);
+        net_client_service_audio_play(stream, &audio);
         return;
     }
     NetStreamResult result = net_stream_receive_video(&stream->receiver, data, size);
@@ -385,7 +385,7 @@ void net_client_service_stop(NetClientService* service)
         service->lock.unlock();
         service->thread.join();
     }
-    stream_close_audio(&service->stream);
+    net_client_service_audio_close(&service->stream);
     net_client_destroy(&service->client);
     service->count = 0;
 }

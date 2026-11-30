@@ -192,3 +192,11 @@ void net_client_service_set_frame_queue(NetClientService* service, uint32_t dept
 // nothing new.
 bool net_client_service_take_frame(NetClientService* service, std::vector<uint8_t>* pixels, uint32_t* width,
                                    uint32_t* height, FramePixelFormat* format, uint32_t* frame, NetStreamInfo* info);
+
+// --- between net_client_service*.cpp (not for piccoletto) ---------------------
+
+// net_client_service_audio.cpp: with the service's `lock` held, from the
+// thread: plays a piece of the stream's audio (opening the device on the
+// first one, filling the gaps), and closes the device and forgets the history.
+void net_client_service_audio_play(NetClientServiceStream* stream, const NetStreamAudio* audio);
+void net_client_service_audio_close(NetClientServiceStream* stream);
