@@ -139,21 +139,6 @@ void input_layouts_load_directory(InputLayouts* layouts, const char* directory)
     SDL_free(files);
 }
 
-void input_layouts_ensure_generic(InputLayouts* layouts)
-{
-    if (input_layouts_find(layouts, "Generic/generic") != nullptr)
-    {
-        return;
-    }
-    static const char TEXT[] =
-        "[layout]\nname = GENERIC\norder = 0\n"
-        "[labels]\na = BOTTOM\nb = RIGHT\nx = LEFT\ny = TOP\nleftshoulder = L\nrightshoulder = R\n"
-        "lefttrigger = L2\nrighttrigger = R2\nback = SELECT\nstart = START\nguide = HOME\nleftstick = L3\nrightstick = R3\n";
-    SettingsFile file = {};
-    settings_file_parse(&file, TEXT, sizeof(TEXT) - 1, "built-in generic layout");
-    input_layouts_add(layouts, "Generic", "generic", &file);
-}
-
 void input_layouts_makers(const InputLayouts* layouts, std::vector<std::string>* makers)
 {
     makers->clear();
@@ -181,6 +166,21 @@ const InputLayout* input_layouts_find(const InputLayouts* layouts, const char* i
         }
     }
     return nullptr;
+}
+
+void input_layouts_ensure_generic(InputLayouts* layouts)
+{
+    if (input_layouts_find(layouts, "Generic/generic") != nullptr)
+    {
+        return;
+    }
+    static const char TEXT[] =
+        "[layout]\nname = GENERIC\norder = 0\n"
+        "[labels]\na = BOTTOM\nb = RIGHT\nx = LEFT\ny = TOP\nleftshoulder = L\nrightshoulder = R\n"
+        "lefttrigger = L2\nrighttrigger = R2\nback = SELECT\nstart = START\nguide = HOME\nleftstick = L3\nrightstick = R3\n";
+    SettingsFile file = {};
+    settings_file_parse(&file, TEXT, sizeof(TEXT) - 1, "built-in generic layout");
+    input_layouts_add(layouts, "Generic", "generic", &file);
 }
 
 const InputLayout* input_layouts_for_extension(const InputLayouts* layouts, const char* extension)
