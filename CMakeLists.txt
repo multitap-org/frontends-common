@@ -163,6 +163,7 @@ add_library(frontend_common STATIC
     rate_control.cpp
     frame_delay.cpp
     input_devices.cpp
+    input_sources.cpp
     input_bindings.cpp
     input_defaults.cpp
     input_controllers.cpp

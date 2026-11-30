@@ -200,6 +200,7 @@ bool input_devices_ignored(const InputDevice* device);
 
 // ---------------------------------------------------------------------------
 // Sources: one physical control, and its text form for settings files
+// (input_sources.cpp)
 // ---------------------------------------------------------------------------
 
 enum class InputSourceType
