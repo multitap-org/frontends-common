@@ -7,7 +7,6 @@
 
 #include <SDL3/SDL_log.h>
 
-
 #include "ui_texture.h"
 #include "screen_effect_spirv.h"
 #include "vk_barrier.h"
@@ -24,7 +23,7 @@ struct ScreenEffectPush
 };
 
 // ---------------------------------------------------------------------------
-// Making and freeing
+// Freeing
 // ---------------------------------------------------------------------------
 
 static void destroy_target(ScreenEffect* effect, const VulkanContext* context)
@@ -119,6 +118,10 @@ void screen_effect_destroy(ScreenEffect* effect, const VulkanContext* context)
     }
     *effect = ScreenEffect{};
 }
+
+// ---------------------------------------------------------------------------
+// Making
+// ---------------------------------------------------------------------------
 
 static bool create_shader_module(const VulkanContext* context, const uint32_t* code, size_t size, VkShaderModule* module)
 {
@@ -572,18 +575,6 @@ void screen_effect_collect(ScreenEffect* effect, const VulkanContext* context)
     effect->capture_state = ScreenEffectCaptureState::ready;
 }
 
-bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture)
-{
-    if (effect->capture_state != ScreenEffectCaptureState::ready)
-    {
-        return false;
-    }
-    *capture = effect->captured;
-    effect->captured = VideoCapture{};
-    effect->capture_state = ScreenEffectCaptureState::none;
-    return true;
-}
-
 // Copies the target (just drawn, still COLOR_ATTACHMENT_OPTIMAL) into the
 // capture buffer and leaves the target ready to be sampled.
 static void record_capture(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer)
@@ -790,4 +781,16 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
     };
     vk_cmd_image_barriers(command_buffer, effect->path, effect->barrier2, &to_sampled, 1);
     effect->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+
+bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture)
+{
+    if (effect->capture_state != ScreenEffectCaptureState::ready)
+    {
+        return false;
+    }
+    *capture = effect->captured;
+    effect->captured = VideoCapture{};
+    effect->capture_state = ScreenEffectCaptureState::none;
+    return true;
 }
