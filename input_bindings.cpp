@@ -1260,16 +1260,21 @@ void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b)
 // One frame
 // ---------------------------------------------------------------------------
 
-static float set_value(const InputBindingSet* set, const InputDevice* device, InputAction action)
+// The highest value of an action's sources (INPUT_SOURCES_PER_ACTION of them).
+static float input_sources_value(const InputSource* sources, const InputDevice* device)
 {
     float value = 0.0f;
-    const InputSource* slots = set->sources[index_of(action)];
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
-        float v = input_source_value(device, slots[s]);
+        float v = input_source_value(device, sources[s]);
         value = v > value ? v : value;
     }
     return value;
+}
+
+static float set_value(const InputBindingSet* set, const InputDevice* device, InputAction action)
+{
+    return input_sources_value(set->sources[index_of(action)], device);
 }
 
 // A RetroPad device's interface: the default bindings' buttons (the D-pad
@@ -1305,14 +1310,7 @@ static float action_value(const InputController* controller, const InputDevice* 
         uint16_t mask = index < INPUT_PAD_BUTTON_COUNT ? static_cast<uint16_t>(1u << index) : retropad_ui_mask(action);
         return (buttons & mask) != 0 ? 1.0f : 0.0f;
     }
-    float value = 0.0f;
-    const InputSource* slots = controller->bindings.sources[index_of(action)];
-    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
-    {
-        float v = input_source_value(device, slots[s]);
-        value = v > value ? v : value;
-    }
-    return value;
+    return set_value(&controller->bindings, device, action);
 }
 
 static int16_t to_axis(float value)
@@ -2055,12 +2053,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
                     const InputComboBinding* binding = &profile->combos[k];
                     const InputCombo* combo = input_combo(system, system->core_name.c_str(), binding->combo);
                     const InputMacro* macro = input_macro(system, system->core_name.c_str(), binding->combo);
-                    float value = 0.0f;
-                    for (uint32_t s = 0; (combo != nullptr || macro != nullptr) && s < INPUT_SOURCES_PER_ACTION; s++)
-                    {
-                        float v = input_source_value(device, binding->sources[s]);
-                        value = v > value ? v : value;
-                    }
+                    float value = combo != nullptr || macro != nullptr ? input_sources_value(binding->sources, device) : 0.0f;
                     bool down = value >= PRESSED_THRESHOLD;
                     uint16_t adds = 0;
                     if (combo != nullptr && down)
