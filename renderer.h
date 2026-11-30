@@ -87,6 +87,15 @@ struct ClearColor
 bool renderer_create(Renderer* renderer, const VulkanContext* context);
 void renderer_destroy(Renderer* renderer, const VulkanContext* context);
 
+// 1 or 2 (clamped). Changing it waits for the GPU; call between frames.
+void renderer_set_frames_in_flight(Renderer* renderer, const VulkanContext* context, uint32_t count);
+
+VkCommandBuffer renderer_command_buffer(const Renderer* renderer);
+
+// Which FrameResources slot (0..frames_in_flight-1) is recording. Per-frame
+// resources elsewhere (e.g. staging buffers) are indexed with this.
+uint32_t renderer_frame_index(const Renderer* renderer);
+
 // Waits for this frame slot, acquires a swapchain image, starts recording.
 RenderFrameResult renderer_begin_frame(Renderer* renderer, const VulkanContext* context,
                                        const VulkanSwapchain* swapchain);
@@ -95,12 +104,3 @@ RenderFrameResult renderer_begin_frame(Renderer* renderer, const VulkanContext* 
 void renderer_begin_rendering(Renderer* renderer, const VulkanSwapchain* swapchain, ClearColor clear_color);
 RenderFrameResult renderer_end_frame(Renderer* renderer, const VulkanContext* context,
                                      const VulkanSwapchain* swapchain);
-
-VkCommandBuffer renderer_command_buffer(const Renderer* renderer);
-
-// 1 or 2 (clamped). Changing it waits for the GPU; call between frames.
-void renderer_set_frames_in_flight(Renderer* renderer, const VulkanContext* context, uint32_t count);
-
-// Which FrameResources slot (0..frames_in_flight-1) is recording. Per-frame
-// resources elsewhere (e.g. staging buffers) are indexed with this.
-uint32_t renderer_frame_index(const Renderer* renderer);

@@ -103,6 +103,25 @@ void renderer_destroy(Renderer* renderer, const VulkanContext* context)
     }
 }
 
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+void renderer_set_frames_in_flight(Renderer* renderer, const VulkanContext* context, uint32_t count)
+{
+    count = count < 1 ? 1 : (count > FRAMES_IN_FLIGHT ? FRAMES_IN_FLIGHT : count);
+    if (count == renderer->frames_in_flight)
+    {
+        return;
+    }
+    // Every slot idle, then restart at slot 0 (its fence is signaled: the
+    // next begin_frame won't wait on a fence that will never come).
+    vkDeviceWaitIdle(context->device);
+    renderer->frames_in_flight = count;
+    renderer->frame_index = 0;
+    SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "Frames in flight: %u", count);
+}
+
 VkCommandBuffer renderer_command_buffer(const Renderer* renderer)
 {
     return renderer->frames[renderer->frame_index].command_buffer;
@@ -155,6 +174,72 @@ static void transition_to_present(const Renderer* renderer, VkCommandBuffer comm
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, renderer->path, renderer->cmd_pipeline_barrier2, &barrier, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Present wait
+// ---------------------------------------------------------------------------
+
+// Low latency: wait until the frame is on screen (present wait) or, without
+// present wait, until the GPU has finished it (the frame's fence; like a
+// "hard GPU sync"). Never longer than 100 ms, so a hidden or stalled window
+// can't hang the loop. A failed wait only costs latency, not correctness.
+constexpr uint64_t PRESENT_WAIT_TIMEOUT_NS = 100000000u;
+
+// Present wait timeouts in a row before it counts as unreliable (each costs
+// a 100 ms frame, so few; a working present wait never times out on a
+// visible window).
+constexpr uint32_t PRESENT_WAIT_MAX_TIMEOUTS = 3;
+
+// The present wait call; VK_ERROR_FEATURE_NOT_PRESENT when there's none.
+static VkResult present_wait(const VulkanContext* context, const VulkanSwapchain* swapchain, uint64_t present_id)
+{
+    if (context->present_wait_version == 1 && context->wait_for_present != nullptr)
+    {
+        return context->wait_for_present(context->device, swapchain->swapchain, present_id, PRESENT_WAIT_TIMEOUT_NS);
+    }
+#if defined(VK_KHR_present_wait2)
+    if (context->present_wait_version == 2 && context->wait_for_present2 != nullptr)
+    {
+        VkPresentWait2InfoKHR wait_info = {
+            .sType     = VK_STRUCTURE_TYPE_PRESENT_WAIT_2_INFO_KHR,
+            .presentId = present_id,
+            .timeout   = PRESENT_WAIT_TIMEOUT_NS,
+        };
+        return context->wait_for_present2(context->device, swapchain->swapchain, &wait_info);
+    }
+#endif
+    return VK_ERROR_FEATURE_NOT_PRESENT;
+}
+
+static void wait_after_present(Renderer* renderer, const VulkanContext* context, const VulkanSwapchain* swapchain,
+                               const FrameResources* frame, uint64_t present_id)
+{
+    if (renderer->present_wait_swapchain != swapchain->swapchain)
+    {
+        // A new swapchain (resize, vsync switched...): present wait gets another chance.
+        renderer->present_wait_swapchain = swapchain->swapchain;
+        renderer->present_wait_timeouts = 0;
+        renderer->present_wait_unreliable = false;
+    }
+    if (!renderer->present_wait_unreliable)
+    {
+        VkResult result = present_wait(context, swapchain, present_id);
+        if (result != VK_ERROR_FEATURE_NOT_PRESENT)
+        {
+            renderer->present_wait_timeouts = result == VK_TIMEOUT ? renderer->present_wait_timeouts + 1 : 0;
+            if (renderer->present_wait_timeouts >= PRESENT_WAIT_MAX_TIMEOUTS)
+            {
+                renderer->present_wait_unreliable = true;
+                SDL_LogWarn(SDL_LOG_CATEGORY_GPU,
+                            "Present wait timed out %u times in a row (a driver setting such as NVIDIA's \"Fast\" "
+                            "vertical sync?): waiting for the GPU instead",
+                            renderer->present_wait_timeouts);
+            }
+            return;
+        }
+    }
+    vkWaitForFences(context->device, 1, &frame->in_flight_fence, VK_TRUE, PRESENT_WAIT_TIMEOUT_NS);
 }
 
 // ---------------------------------------------------------------------------
@@ -268,83 +353,6 @@ void renderer_begin_rendering(Renderer* renderer, const VulkanSwapchain* swapcha
         .pColorAttachments    = &color_attachment,
     };
     renderer->cmd_begin_rendering(frame->command_buffer, &rendering_info);
-}
-
-// Low latency: wait until the frame is on screen (present wait) or, without
-// present wait, until the GPU has finished it (the frame's fence; like a
-// "hard GPU sync"). Never longer than 100 ms, so a hidden or stalled window
-// can't hang the loop. A failed wait only costs latency, not correctness.
-constexpr uint64_t PRESENT_WAIT_TIMEOUT_NS = 100000000u;
-
-// Present wait timeouts in a row before it counts as unreliable (each costs
-// a 100 ms frame, so few; a working present wait never times out on a
-// visible window).
-constexpr uint32_t PRESENT_WAIT_MAX_TIMEOUTS = 3;
-
-// The present wait call; VK_ERROR_FEATURE_NOT_PRESENT when there's none.
-static VkResult present_wait(const VulkanContext* context, const VulkanSwapchain* swapchain, uint64_t present_id)
-{
-    if (context->present_wait_version == 1 && context->wait_for_present != nullptr)
-    {
-        return context->wait_for_present(context->device, swapchain->swapchain, present_id, PRESENT_WAIT_TIMEOUT_NS);
-    }
-#if defined(VK_KHR_present_wait2)
-    if (context->present_wait_version == 2 && context->wait_for_present2 != nullptr)
-    {
-        VkPresentWait2InfoKHR wait_info = {
-            .sType     = VK_STRUCTURE_TYPE_PRESENT_WAIT_2_INFO_KHR,
-            .presentId = present_id,
-            .timeout   = PRESENT_WAIT_TIMEOUT_NS,
-        };
-        return context->wait_for_present2(context->device, swapchain->swapchain, &wait_info);
-    }
-#endif
-    return VK_ERROR_FEATURE_NOT_PRESENT;
-}
-
-static void wait_after_present(Renderer* renderer, const VulkanContext* context, const VulkanSwapchain* swapchain,
-                               const FrameResources* frame, uint64_t present_id)
-{
-    if (renderer->present_wait_swapchain != swapchain->swapchain)
-    {
-        // A new swapchain (resize, vsync switched...): present wait gets another chance.
-        renderer->present_wait_swapchain = swapchain->swapchain;
-        renderer->present_wait_timeouts = 0;
-        renderer->present_wait_unreliable = false;
-    }
-    if (!renderer->present_wait_unreliable)
-    {
-        VkResult result = present_wait(context, swapchain, present_id);
-        if (result != VK_ERROR_FEATURE_NOT_PRESENT)
-        {
-            renderer->present_wait_timeouts = result == VK_TIMEOUT ? renderer->present_wait_timeouts + 1 : 0;
-            if (renderer->present_wait_timeouts >= PRESENT_WAIT_MAX_TIMEOUTS)
-            {
-                renderer->present_wait_unreliable = true;
-                SDL_LogWarn(SDL_LOG_CATEGORY_GPU,
-                            "Present wait timed out %u times in a row (a driver setting such as NVIDIA's \"Fast\" "
-                            "vertical sync?): waiting for the GPU instead",
-                            renderer->present_wait_timeouts);
-            }
-            return;
-        }
-    }
-    vkWaitForFences(context->device, 1, &frame->in_flight_fence, VK_TRUE, PRESENT_WAIT_TIMEOUT_NS);
-}
-
-void renderer_set_frames_in_flight(Renderer* renderer, const VulkanContext* context, uint32_t count)
-{
-    count = count < 1 ? 1 : (count > FRAMES_IN_FLIGHT ? FRAMES_IN_FLIGHT : count);
-    if (count == renderer->frames_in_flight)
-    {
-        return;
-    }
-    // Every slot idle, then restart at slot 0 (its fence is signaled: the
-    // next begin_frame won't wait on a fence that will never come).
-    vkDeviceWaitIdle(context->device);
-    renderer->frames_in_flight = count;
-    renderer->frame_index = 0;
-    SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "Frames in flight: %u", count);
 }
 
 // Vulkan 1.3 path: the same submit as the 1.1 path's vkQueueSubmit, with
