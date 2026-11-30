@@ -410,6 +410,11 @@ if(TARGET multitap_net)
     )
     target_link_libraries(net_probe PRIVATE frontend_net)
     multitap_set_project_flags(net_probe)
+    if(NOT MULTITAP_BUILD_TESTS)
+        # Not part of a default build without tests (a frontend's own build);
+        # piccolino's CI asks for it with --target net_probe.
+        set_target_properties(net_probe PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    endif()
 endif()
 
 # Build-time tool: a frontend's strings.txt -> its string IDs, English table
@@ -433,10 +438,17 @@ else()
     multitap_set_project_flags(multitap_strings_generator)
 endif()
 
+# One test program of this library: tests/<name>_test.cpp as frontend_<name>_test,
+# linked PRIVATE to what follows the name, with the project's flags. The
+# add_test and its properties stay with each test, as each differs.
+function(frontends_common_test name)
+    add_executable(frontend_${name}_test tests/${name}_test.cpp)
+    target_link_libraries(frontend_${name}_test PRIVATE ${ARGN})
+    multitap_set_project_flags(frontend_${name}_test)
+endfunction()
+
 if(MULTITAP_BUILD_TESTS)
-    add_executable(frontend_settings_test tests/settings_test.cpp)
-    target_link_libraries(frontend_settings_test PRIVATE frontend_settings)
-    multitap_set_project_flags(frontend_settings_test)
+    frontends_common_test(settings frontend_settings)
 
     add_test(NAME frontend_settings
              COMMAND frontend_settings_test "${CMAKE_CURRENT_BINARY_DIR}/settings_test")
@@ -446,9 +458,7 @@ if(MULTITAP_BUILD_TESTS)
     # The link scheme's hand-over between copies (app_links.h): sockets, so
     # not in the browser; Android has no hand-over.
     if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT WIN32)
-        add_executable(frontend_app_links_test tests/app_links_test.cpp)
-        target_link_libraries(frontend_app_links_test PRIVATE frontend_common)
-        multitap_set_project_flags(frontend_app_links_test)
+        frontends_common_test(app_links frontend_common)
         add_test(NAME frontend_app_links COMMAND frontend_app_links_test)
         set_tests_properties(frontend_app_links PROPERTIES
                              PASS_REGULAR_EXPRESSION "app links: all checks passed"
@@ -457,9 +467,7 @@ if(MULTITAP_BUILD_TESTS)
 
     # The migration check needs a scratch folder that doesn't exist yet: a
     # fixture empties it first.
-    add_executable(frontend_app_paths_test tests/app_paths_test.cpp)
-    target_link_libraries(frontend_app_paths_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_app_paths_test)
+    frontends_common_test(app_paths frontend_common)
 
     set(APP_PATHS_SCRATCH "${CMAKE_CURRENT_BINARY_DIR}/app_paths_test")
     add_test(NAME frontend_app_paths_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${APP_PATHS_SCRATCH}")
@@ -469,68 +477,50 @@ if(MULTITAP_BUILD_TESTS)
                          FIXTURES_REQUIRED app_paths_scratch
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_viewport_test tests/viewport_test.cpp)
-    target_link_libraries(frontend_viewport_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_viewport_test)
+    frontends_common_test(viewport frontend_common)
     add_test(NAME frontend_viewport COMMAND frontend_viewport_test)
     set_tests_properties(frontend_viewport PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The slow shader check: a fast preset goes back to idle, a slow one asks.
-    add_executable(frontend_shader_check_test tests/shader_check_test.cpp)
-    target_link_libraries(frontend_shader_check_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_shader_check_test)
+    frontends_common_test(shader_check frontend_common)
     add_test(NAME frontend_shader_check COMMAND frontend_shader_check_test)
     set_tests_properties(frontend_shader_check PROPERTIES
         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_input_test tests/input_test.cpp)
-    target_link_libraries(frontend_input_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_input_test)
+    frontends_common_test(input frontend_common)
     add_test(NAME frontend_input COMMAND frontend_input_test)
     set_tests_properties(frontend_input PROPERTIES
                          PASS_REGULAR_EXPRESSION "input: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_input_sdl_mapping_test tests/input_sdl_mapping_test.cpp)
-    target_link_libraries(frontend_input_sdl_mapping_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_input_sdl_mapping_test)
+    frontends_common_test(input_sdl_mapping frontend_common)
     add_test(NAME frontend_input_sdl_mapping COMMAND frontend_input_sdl_mapping_test)
 
-    add_executable(frontend_window_size_test tests/window_size_test.cpp)
-    target_link_libraries(frontend_window_size_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_window_size_test)
+    frontends_common_test(window_size frontend_common)
     add_test(NAME frontend_window_size COMMAND frontend_window_size_test)
     set_tests_properties(frontend_window_size PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_localization_test tests/localization_test.cpp)
-    target_link_libraries(frontend_localization_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_localization_test)
+    frontends_common_test(localization frontend_common)
     add_test(NAME frontend_localization
              COMMAND frontend_localization_test "${CMAKE_CURRENT_BINARY_DIR}/localization_test")
     set_tests_properties(frontend_localization PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_frame_delay_test tests/frame_delay_test.cpp)
-    target_link_libraries(frontend_frame_delay_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_frame_delay_test)
+    frontends_common_test(frame_delay frontend_common)
     add_test(NAME frontend_frame_delay COMMAND frontend_frame_delay_test)
     set_tests_properties(frontend_frame_delay PROPERTIES PASS_REGULAR_EXPRESSION "frame delay: all checks passed")
 
     # Needs a display and OpenGL ES; skipped (77) without them.
-    add_executable(frontend_gl_video_test tests/gl_video_test.cpp)
-    target_link_libraries(frontend_gl_video_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_gl_video_test)
+    frontends_common_test(gl_video frontend_common)
     add_test(NAME frontend_gl_video COMMAND frontend_gl_video_test "${CMAKE_CURRENT_BINARY_DIR}/gl_video_test")
     set_tests_properties(frontend_gl_video PROPERTIES
                          SKIP_RETURN_CODE 77
                          PASS_REGULAR_EXPRESSION "gl video: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_screen_effect_test tests/screen_effect_test.cpp)
-    target_link_libraries(frontend_screen_effect_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_screen_effect_test)
+    frontends_common_test(screen_effect frontend_common)
     foreach(api IN ITEMS vulkan vulkan11 gl)
         add_test(NAME frontend_screen_effect_${api} COMMAND frontend_screen_effect_test ${api})
         set_tests_properties(frontend_screen_effect_${api} PROPERTIES
@@ -539,76 +529,58 @@ if(MULTITAP_BUILD_TESTS)
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endforeach()
 
-    add_executable(frontend_video_output_capture_test tests/video_output_capture_test.cpp)
-    target_link_libraries(frontend_video_output_capture_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_video_output_capture_test)
+    frontends_common_test(video_output_capture frontend_common)
     add_test(NAME frontend_video_output_capture COMMAND frontend_video_output_capture_test)
     set_tests_properties(frontend_video_output_capture PROPERTIES
                          PASS_REGULAR_EXPRESSION "video output capture: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_frame_delta_test tests/frame_delta_test.cpp)
-    target_link_libraries(frontend_frame_delta_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_frame_delta_test)
+    frontends_common_test(frame_delta frontend_common)
     add_test(NAME frontend_frame_delta COMMAND frontend_frame_delta_test)
     set_tests_properties(frontend_frame_delta PROPERTIES
                          PASS_REGULAR_EXPRESSION "frame delta: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_state_delta_test tests/state_delta_test.cpp)
-    target_link_libraries(frontend_state_delta_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_state_delta_test)
+    frontends_common_test(state_delta frontend_common)
     add_test(NAME frontend_state_delta COMMAND frontend_state_delta_test)
     set_tests_properties(frontend_state_delta PROPERTIES
                          PASS_REGULAR_EXPRESSION "state delta: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_screenshot_writer_test tests/screenshot_writer_test.cpp)
-    target_link_libraries(frontend_screenshot_writer_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_screenshot_writer_test)
+    frontends_common_test(screenshot_writer frontend_common)
     add_test(NAME frontend_screenshot_writer COMMAND frontend_screenshot_writer_test
              "${CMAKE_CURRENT_BINARY_DIR}/screenshot_writer_test")
     set_tests_properties(frontend_screenshot_writer PROPERTIES
                          PASS_REGULAR_EXPRESSION "screenshot writer: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_rewind_buffer_test tests/rewind_buffer_test.cpp)
-    target_link_libraries(frontend_rewind_buffer_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_rewind_buffer_test)
+    frontends_common_test(rewind_buffer frontend_common)
     add_test(NAME frontend_rewind_buffer COMMAND frontend_rewind_buffer_test)
     set_tests_properties(frontend_rewind_buffer PROPERTIES
                          PASS_REGULAR_EXPRESSION "rewind buffer: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-    add_executable(frontend_rewind_recorder_test tests/rewind_recorder_test.cpp)
-    target_link_libraries(frontend_rewind_recorder_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_rewind_recorder_test)
+    frontends_common_test(rewind_recorder frontend_common)
     add_test(NAME frontend_rewind_recorder COMMAND frontend_rewind_recorder_test)
     set_tests_properties(frontend_rewind_recorder PROPERTIES
                          PASS_REGULAR_EXPRESSION "rewind recorder: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:|ThreadSanitizer")
 
-    add_executable(frontend_rate_control_test tests/rate_control_test.cpp)
-    target_link_libraries(frontend_rate_control_test PRIVATE frontend_common)
-    multitap_set_project_flags(frontend_rate_control_test)
+    frontends_common_test(rate_control frontend_common)
     add_test(NAME frontend_rate_control COMMAND frontend_rate_control_test)
     set_tests_properties(frontend_rate_control PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     if(MULTITAP_ARCHIVES)
         # Zip and 7z files in tests/data (README.md there says how they were made).
-        add_executable(frontend_archive_test tests/archive_test.cpp)
-        target_link_libraries(frontend_archive_test PRIVATE frontend_common multitap_dep_miniz)
-        multitap_set_project_flags(frontend_archive_test)
+        frontends_common_test(archive frontend_common multitap_dep_miniz)
         add_test(NAME frontend_archive
                  COMMAND frontend_archive_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/data" "${CMAKE_CURRENT_BINARY_DIR}/archive_test")
         set_tests_properties(frontend_archive PROPERTIES
                              PASS_REGULAR_EXPRESSION "archive: all checks passed"
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-        add_executable(frontend_content_cache_test tests/content_cache_test.cpp)
-        target_link_libraries(frontend_content_cache_test PRIVATE frontend_common)
-        multitap_set_project_flags(frontend_content_cache_test)
+        frontends_common_test(content_cache frontend_common)
         set(CONTENT_CACHE_SCRATCH "${CMAKE_CURRENT_BINARY_DIR}/content_cache_test")
         add_test(NAME frontend_content_cache_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${CONTENT_CACHE_SCRATCH}")
         set_tests_properties(frontend_content_cache_clean PROPERTIES FIXTURES_SETUP content_cache_scratch)
@@ -621,17 +593,13 @@ if(MULTITAP_BUILD_TESTS)
     endif()
 
     if(MULTITAP_DOWNLOADS)
-        add_executable(frontend_signature_test tests/signature_test.cpp)
-        target_link_libraries(frontend_signature_test PRIVATE frontend_download)
-        multitap_set_project_flags(frontend_signature_test)
+        frontends_common_test(signature frontend_download)
         add_test(NAME frontend_signature COMMAND frontend_signature_test)
         set_tests_properties(frontend_signature PROPERTIES
                              PASS_REGULAR_EXPRESSION "signature: all checks passed"
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
-        add_executable(frontend_net_http_test tests/net_http_test.cpp)
-        target_link_libraries(frontend_net_http_test PRIVATE frontend_download)
-        multitap_set_project_flags(frontend_net_http_test)
+        frontends_common_test(net_http frontend_download)
         set(NET_HTTP_SCRATCH "${CMAKE_CURRENT_BINARY_DIR}/net_http_test")
         add_test(NAME frontend_net_http_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${NET_HTTP_SCRATCH}")
         set_tests_properties(frontend_net_http_clean PROPERTIES FIXTURES_SETUP net_http_scratch)
@@ -659,17 +627,13 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # SHARE through net_service (multitap-net checks the protocol and the engine).
-    add_executable(frontend_net_share_service_test tests/net_share_service_test.cpp)
-    target_link_libraries(frontend_net_share_service_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_net_share_service_test)
+    frontends_common_test(net_share_service frontend_net)
     add_test(NAME frontend_net_share_service
              COMMAND frontend_net_share_service_test "${CMAKE_CURRENT_BINARY_DIR}/net_share_service_test")
     set_tests_properties(frontend_net_share_service PROPERTIES
                          PASS_REGULAR_EXPRESSION "net share service: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
-    add_executable(frontend_net_share_link_test tests/net_share_link_test.cpp)
-    target_link_libraries(frontend_net_share_link_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_net_share_link_test)
+    frontends_common_test(net_share_link frontend_net)
     add_test(NAME frontend_net_share_link
              COMMAND frontend_net_share_link_test "${CMAKE_CURRENT_BINARY_DIR}/net_share_link_test")
     set_tests_properties(frontend_net_share_link PROPERTIES
@@ -696,9 +660,7 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
     # SHARE across the internet: against the real beacon server code (Linux
     # only, like the server and multitap-net's multitap_net_beacon).
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_executable(frontend_net_share_link_beacon_test tests/net_share_link_beacon_test.cpp)
-        target_link_libraries(frontend_net_share_link_beacon_test PRIVATE frontend_net beacon_core)
-        multitap_set_project_flags(frontend_net_share_link_beacon_test)
+        frontends_common_test(net_share_link_beacon frontend_net beacon_core)
         add_test(NAME frontend_net_share_link_beacon
                  COMMAND frontend_net_share_link_beacon_test "${CMAKE_CURRENT_BINARY_DIR}/net_share_link_beacon_test")
         set_tests_properties(frontend_net_share_link_beacon PROPERTIES
@@ -706,18 +668,14 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endif()
     # Settings and actions from a client: messages, pages, the host's side.
-    add_executable(frontend_net_settings_test tests/net_settings_test.cpp)
-    target_link_libraries(frontend_net_settings_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_net_settings_test)
+    frontends_common_test(net_settings frontend_net)
     add_test(NAME frontend_net_settings COMMAND frontend_net_settings_test)
     set_tests_properties(frontend_net_settings PROPERTIES
                          PASS_REGULAR_EXPRESSION "net settings: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The network on its own thread: events through the queue, sending under the lock.
-    add_executable(frontend_net_service_test tests/net_service_test.cpp)
-    target_link_libraries(frontend_net_service_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_net_service_test)
+    frontends_common_test(net_service frontend_net)
     add_test(NAME frontend_net_service
              COMMAND frontend_net_service_test "${CMAKE_CURRENT_BINARY_DIR}/net_service_test")
     set_tests_properties(frontend_net_service PROPERTIES
@@ -725,9 +683,7 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The client's network on its own thread, with remote play against a net_service host.
-    add_executable(frontend_net_client_service_test tests/net_client_service_test.cpp)
-    target_link_libraries(frontend_net_client_service_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_net_client_service_test)
+    frontends_common_test(net_client_service frontend_net)
     add_test(NAME frontend_net_client_service
              COMMAND frontend_net_client_service_test "${CMAKE_CURRENT_BINARY_DIR}/net_client_service_test")
     set_tests_properties(frontend_net_client_service PROPERTIES
@@ -735,18 +691,14 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # Remote play's stream: chunks, reassembly, loss and keyframes, audio.
-    add_executable(frontend_net_stream_test tests/net_stream_test.cpp)
-    target_link_libraries(frontend_net_stream_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_net_stream_test)
+    frontends_common_test(net_stream frontend_net)
     add_test(NAME frontend_net_stream COMMAND frontend_net_stream_test)
     set_tests_properties(frontend_net_stream PROPERTIES
                          PASS_REGULAR_EXPRESSION "net stream: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # Remote pads: packets, then into the router.
-    add_executable(frontend_input_net_test tests/input_net_test.cpp)
-    target_link_libraries(frontend_input_net_test PRIVATE frontend_net)
-    multitap_set_project_flags(frontend_input_net_test)
+    frontends_common_test(input_net frontend_net)
     add_test(NAME frontend_input_net COMMAND frontend_input_net_test)
     set_tests_properties(frontend_input_net PROPERTIES
                          PASS_REGULAR_EXPRESSION "all input_net checks passed"
