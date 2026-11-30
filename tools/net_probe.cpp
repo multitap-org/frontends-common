@@ -303,6 +303,9 @@ static int run_listener(uint16_t port, const char* name, const std::string* dir,
             case NetAccessEventType::code_expired:
                 std::printf("the pairing code expired\n");
                 break;
+            case NetAccessEventType::code_ended:
+                std::printf("the pairing code was ended: too many wrong attempts\n");
+                break;
             case NetAccessEventType::message:
                 print_message(event.channel, event.data, event.size);
                 break;
