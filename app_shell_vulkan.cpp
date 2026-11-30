@@ -1,7 +1,7 @@
-// app_shell's Vulkan side (app_shell_vulkan.h). Built when MULTITAP_GPU_VULKAN
+// app_shell's Vulkan side (app_shell_gpu.h). Built when MULTITAP_GPU_VULKAN
 // is on; app_shell_vulkan_none.cpp stands in for it when it's off.
 
-#include "app_shell_vulkan.h"
+#include "app_shell_gpu.h"
 
 #include <cstdio>
 

@@ -136,6 +136,7 @@ add_library(frontend_common STATIC
     debug_ui.cpp
     text_input.cpp
     app_shell.cpp
+    app_shell_gl.cpp
     app_links.cpp
     audio_output.cpp
     frame_timing.cpp

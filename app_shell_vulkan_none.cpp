@@ -2,7 +2,7 @@
 // the Android 5 APK). Creating says no, so the shell goes on to OpenGL ES;
 // the rest is never called.
 
-#include "app_shell_vulkan.h"
+#include "app_shell_gpu.h"
 
 #include <SDL3/SDL_log.h>
 
