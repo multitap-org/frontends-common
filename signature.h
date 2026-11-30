@@ -43,6 +43,3 @@ SignatureResult signature_verify(const SignatureKey* keys, int32_t key_count,
 
 // "ok", "malformed", ... for logs.
 const char* signature_result_name(SignatureResult result);
-
-// The key_id as 16 hex characters + NUL (for logs and screens).
-void signature_key_id_hex(const SignatureKey* key, char out[SIGNATURE_KEY_ID_SIZE * 2 + 1]);

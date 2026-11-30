@@ -128,14 +128,3 @@ const char* signature_result_name(SignatureResult result)
     }
     return "?";
 }
-
-void signature_key_id_hex(const SignatureKey* key, char out[SIGNATURE_KEY_ID_SIZE * 2 + 1])
-{
-    static const char digits[] = "0123456789abcdef";
-    for (size_t i = 0; i < SIGNATURE_KEY_ID_SIZE; i++)
-    {
-        out[i * 2]     = digits[key->key_id[i] >> 4];
-        out[i * 2 + 1] = digits[key->key_id[i] & 0x0f];
-    }
-    out[SIGNATURE_KEY_ID_SIZE * 2] = '\0';
-}

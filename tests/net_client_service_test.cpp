@@ -271,13 +271,10 @@ int main(int argc, char** argv)
     check(exact >= 55, "they arrived exact, with their stream_info");
     check(last_frame == 60, "the last one too");
 
-    NetStreamInfo client_info;
     NetClientStreamStats stats;
     net_client_service_lock(client);
-    bool has_info = net_client_service_stream_info(client, &client_info);
     net_client_service_stream_stats(client, &stats);
     net_client_service_unlock(client);
-    check(has_info && client_info.width == WIDTH && client_info.fps == 60.0, "stream_info taken by the thread");
     check(stats.frames >= 55 && stats.lost == 0, "counted, none lost");
     check(stats.audio_samples >= 50ull * SAMPLES, "audio arrived");
     check(stats.bytes > 0, "bytes counted");

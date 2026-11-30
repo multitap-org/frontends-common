@@ -20,7 +20,6 @@ static void check(bool condition, const char* what)
 
 // index_sign keygen / sign of "multitap signature test\n".
 static const char* const TEST_PUBLIC = "66ed9135cc62c8225c4e459dd0f48665bd73e05e673deaa0c500068a222dd032";
-static const char* const TEST_KEY_ID = "72a7c22ac80946a2";
 static const char* const TEST_SIGNATURE =
     "key_id=72a7c22ac80946a2\n"
     "signature=a16ceeb74d04875b2817d093b36756217b3103a3a5c65eef03333fabe09df9b0"
@@ -40,12 +39,6 @@ int main()
     SignatureKey keys[2];
     check(signature_key_from_hex(LIVE_PUBLIC, &keys[0]), "live key parses");
     check(signature_key_from_hex(TEST_PUBLIC, &keys[1]), "test key parses");
-
-    char id[SIGNATURE_KEY_ID_SIZE * 2 + 1];
-    signature_key_id_hex(&keys[1], id);
-    check(std::strcmp(id, TEST_KEY_ID) == 0, "key_id = index_sign's");
-    signature_key_id_hex(&keys[0], id);
-    check(std::strcmp(id, "20ad1a6e8a2bfdca") == 0, "live key_id");
 
     check(verify(keys, 2, message, TEST_SIGNATURE) == SignatureResult::ok, "good signature, second key");
     check(verify(&keys[1], 1, message, TEST_SIGNATURE) == SignatureResult::ok, "good signature, one key");

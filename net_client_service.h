@@ -176,8 +176,7 @@ bool net_client_service_next(NetClientService* service, NetClientEvent* event);
 // audio start over. False when the client isn't ready.
 bool net_client_service_set_stream(NetClientService* service, uint8_t flags);
 
-// Locked: the stream's info (false until the host sent it) and counts.
-bool net_client_service_stream_info(NetClientService* service, NetStreamInfo* info);
+// Locked: the stream's counts.
 void net_client_service_stream_stats(NetClientService* service, NetClientStreamStats* stats);
 
 // Not locked (takes `frame_lock` briefly): how many pictures the app takes in

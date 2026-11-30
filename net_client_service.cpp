@@ -448,12 +448,6 @@ bool net_client_service_set_stream(NetClientService* service, uint8_t flags)
     return true;
 }
 
-bool net_client_service_stream_info(NetClientService* service, NetStreamInfo* info)
-{
-    *info = service->stream.info;
-    return service->stream.has_info;
-}
-
 void net_client_service_stream_stats(NetClientService* service, NetClientStreamStats* stats)
 {
     *stats = service->stream.stats;
