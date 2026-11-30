@@ -192,12 +192,7 @@ bool gl_screen_effect_shown_image(const GlScreenEffect* effect, float origin_x, 
 
 bool gl_screen_effect_request_capture(GlScreenEffect* effect)
 {
-    if (effect->capture_state != ScreenEffectCaptureState::none)
-    {
-        return false;
-    }
-    effect->capture_state = ScreenEffectCaptureState::requested;
-    return true;
+    return video_capture_request(&effect->capture_state);
 }
 
 static void start_capture(GlScreenEffect* effect, uint32_t width, uint32_t height)

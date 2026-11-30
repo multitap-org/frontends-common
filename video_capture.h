@@ -34,3 +34,7 @@ enum class ScreenEffectCaptureState
     recorded,    // copied in frame `capture_serial`; waiting for that frame's fence
     ready,       // read: screen_effect_capture_take hands it out
 };
+
+// Asks for a capture: `state` goes to requested. False if one is already on
+// its way (not none).
+bool video_capture_request(ScreenEffectCaptureState* state);

@@ -526,12 +526,7 @@ bool screen_effect_shown_image(const ScreenEffect* effect, float origin_x, float
 
 bool screen_effect_request_capture(ScreenEffect* effect)
 {
-    if (effect->capture_state != ScreenEffectCaptureState::none)
-    {
-        return false;
-    }
-    effect->capture_state = ScreenEffectCaptureState::requested;
-    return true;
+    return video_capture_request(&effect->capture_state);
 }
 
 void screen_effect_collect(ScreenEffect* effect, const VulkanContext* context)
