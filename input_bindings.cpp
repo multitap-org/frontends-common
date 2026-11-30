@@ -27,7 +27,7 @@ static const char* const ACTION_NAMES[INPUT_ACTION_COUNT] = {
     "hotkey.remap", "hotkey.screenshot", "hotkey.reset", "hotkey.undo_save_state", "hotkey.undo_load_state",
 };
 
-static uint32_t index_of(InputAction action)
+static uint32_t input_action_index(InputAction action)
 {
     return static_cast<uint32_t>(action);
 }
@@ -59,7 +59,7 @@ bool input_hotkey_mode_parse(const char* name, InputHotkeyMode* mode)
 
 const char* input_action_name(InputAction action)
 {
-    uint32_t index = index_of(action);
+    uint32_t index = input_action_index(action);
     return index < INPUT_ACTION_COUNT ? ACTION_NAMES[index] : "";
 }
 
@@ -78,12 +78,12 @@ bool input_action_parse(const char* name, InputAction* action)
 
 bool input_action_is_pad(InputAction action)
 {
-    return index_of(action) <= index_of(InputAction::gun_select);   // (the port's: RetroPad, turbo, cursor, lightgun)
+    return input_action_index(action) <= input_action_index(InputAction::gun_select);   // (the port's: RetroPad, turbo, cursor, lightgun)
 }
 
 bool input_action_is_hotkey(InputAction action)
 {
-    return index_of(action) >= index_of(InputAction::hotkey_enable) && index_of(action) < INPUT_ACTION_COUNT;
+    return input_action_index(action) >= input_action_index(InputAction::hotkey_enable) && input_action_index(action) < INPUT_ACTION_COUNT;
 }
 
 bool input_action_is_fired_hotkey(InputAction action)
@@ -93,7 +93,7 @@ bool input_action_is_fired_hotkey(InputAction action)
 
 static bool is_interface(InputAction action)
 {
-    return index_of(action) >= index_of(InputAction::ui_up) && index_of(action) <= index_of(InputAction::ui_open_menu);
+    return input_action_index(action) >= input_action_index(InputAction::ui_up) && input_action_index(action) <= input_action_index(InputAction::ui_open_menu);
 }
 
 // Would `a` and `b` fire together if bound to one control? (input_binding_conflicts)
@@ -118,8 +118,8 @@ static bool conflict_between(const InputBindingSet* set, InputAction a, InputAct
     {
         return false;
     }
-    const InputSource* sources_a = set->sources[index_of(a)];
-    const InputSource* sources_b = set->sources[index_of(b)];
+    const InputSource* sources_a = set->sources[input_action_index(a)];
+    const InputSource* sources_b = set->sources[input_action_index(b)];
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
         if (sources_a[s].type == InputSourceType::none)
@@ -141,7 +141,7 @@ static bool conflict_between(const InputBindingSet* set, InputAction a, InputAct
 uint32_t input_binding_conflicts(const InputBindingSet* set, InputConflict* out, uint32_t max)
 {
     uint32_t found = 0;
-    for (uint32_t a = index_of(InputAction::ui_up); a < INPUT_ACTION_COUNT; a++)
+    for (uint32_t a = input_action_index(InputAction::ui_up); a < INPUT_ACTION_COUNT; a++)
     {
         for (uint32_t b = a + 1; b < INPUT_ACTION_COUNT; b++)
         {
@@ -164,7 +164,7 @@ uint32_t input_binding_conflicts(const InputBindingSet* set, InputConflict* out,
 
 InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction action)
 {
-    for (uint32_t b = index_of(InputAction::ui_up); b < INPUT_ACTION_COUNT; b++)
+    for (uint32_t b = input_action_index(InputAction::ui_up); b < INPUT_ACTION_COUNT; b++)
     {
         InputSource shared = {};
         if (conflict_between(set, action, static_cast<InputAction>(b), &shared))
@@ -181,7 +181,7 @@ InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction 
 
 bool input_bind(InputBindingSet* set, InputAction action, InputSource source)
 {
-    uint32_t index = index_of(action);
+    uint32_t index = input_action_index(action);
     if (index >= INPUT_ACTION_COUNT || source.type == InputSourceType::none)
     {
         return false;
@@ -207,7 +207,7 @@ bool input_bind(InputBindingSet* set, InputAction action, InputSource source)
 
 void input_unbind_all(InputBindingSet* set, InputAction action)
 {
-    uint32_t index = index_of(action);
+    uint32_t index = input_action_index(action);
     if (index >= INPUT_ACTION_COUNT)
     {
         return;
@@ -289,7 +289,7 @@ void input_sources_set(InputSource* sources, uint32_t row, InputSource source)
 
 bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source)
 {
-    uint32_t index = index_of(action);
+    uint32_t index = input_action_index(action);
     if (index >= INPUT_ACTION_COUNT)
     {
         return false;
@@ -802,7 +802,7 @@ static bool port_free(const InputSystem* system, uint32_t port)
 }
 
 // START: the first free port, if it is on none. INPUT_NO_PORT if none was free.
-static int32_t join_port(InputSystem* system, uint32_t controller)
+static int32_t input_ports_join_free(InputSystem* system, uint32_t controller)
 {
     if (input_controller_port(system, controller) != INPUT_NO_PORT)
     {
@@ -825,7 +825,7 @@ bool input_join(InputSystem* system, uint32_t controller)
     {
         return false;
     }
-    return join_port(system, controller) != INPUT_NO_PORT;
+    return input_ports_join_free(system, controller) != INPUT_NO_PORT;
 }
 
 void input_leave(InputSystem* system, uint32_t controller)
@@ -863,7 +863,7 @@ void input_leave_all(InputSystem* system)
 static float set_value_of(const InputBindingSet* set, const InputDevice* device, InputAction action, bool analog)
 {
     float value = 0.0f;
-    const InputSource* slots = set->sources[index_of(action)];
+    const InputSource* slots = set->sources[input_action_index(action)];
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
         bool axis = slots[s].type == InputSourceType::axis_plus || slots[s].type == InputSourceType::axis_minus;
@@ -1272,15 +1272,15 @@ static float input_sources_value(const InputSource* sources, const InputDevice* 
     return value;
 }
 
-static float set_value(const InputBindingSet* set, const InputDevice* device, InputAction action)
+static float input_binding_value(const InputBindingSet* set, const InputDevice* device, InputAction action)
 {
-    return input_sources_value(set->sources[index_of(action)], device);
+    return input_sources_value(set->sources[input_action_index(action)], device);
 }
 
 // A RetroPad button's bit (bit N = RETRO_DEVICE_ID_JOYPAD_N).
 static uint16_t pad_bit(InputAction pad)
 {
-    return static_cast<uint16_t>(1u << index_of(pad));
+    return static_cast<uint16_t>(1u << input_action_index(pad));
 }
 
 // A RetroPad device's interface: the default bindings' buttons (the D-pad
@@ -1310,12 +1310,12 @@ static float action_value(const InputController* controller, const InputDevice* 
         // A RetroPad device has no bindings: its RetroPad buttons are its
         // own (START joins a port), and the interface's (retropad_ui_mask);
         // no hotkeys. (A remote one is game-only: it never drives the interface.)
-        uint32_t index = index_of(action);
+        uint32_t index = input_action_index(action);
         uint16_t buttons = static_cast<uint16_t>(device->retropad_buttons | device->retropad_tapped);
         uint16_t mask = index < INPUT_PAD_BUTTON_COUNT ? static_cast<uint16_t>(1u << index) : retropad_ui_mask(action);
         return (buttons & mask) != 0 ? 1.0f : 0.0f;
     }
-    return set_value(&controller->bindings, device, action);
+    return input_binding_value(&controller->bindings, device, action);
 }
 
 static int16_t to_axis(float value)
@@ -1334,7 +1334,7 @@ static int16_t to_axis(float value)
 static void stick(const InputController* controller, const InputBindingSet* set, const InputDevice* device,
                   InputAction x_plus, int16_t* out)
 {
-    uint32_t base = index_of(x_plus);
+    uint32_t base = input_action_index(x_plus);
     InputAction x_minus = static_cast<InputAction>(base + 1);
     InputAction y_plus = static_cast<InputAction>(base + 2);
     InputAction y_minus = static_cast<InputAction>(base + 3);
@@ -1390,14 +1390,14 @@ static bool game_only_hotkey(InputAction action)
 // interface keeps it.
 static bool shares_interface_source(const InputController* controller, InputAction hotkey)
 {
-    const InputSource* sources = controller->bindings.sources[index_of(hotkey)];
+    const InputSource* sources = controller->bindings.sources[input_action_index(hotkey)];
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
         if (sources[s].type == InputSourceType::none)
         {
             continue;
         }
-        for (uint32_t a = index_of(InputAction::ui_up); a <= index_of(InputAction::ui_open_menu); a++)
+        for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_open_menu); a++)
         {
             const InputSource* ui = controller->bindings.sources[a];
             for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION; t++)
@@ -1415,7 +1415,7 @@ static bool shares_interface_source(const InputController* controller, InputActi
 // The modifier, by the controller's mode: is the HOTKEY layer on?
 static bool modifier_active(InputController* controller, const bool* held, const bool* pressed, uint64_t now_ms)
 {
-    uint32_t modifier = index_of(InputAction::hotkey_enable);
+    uint32_t modifier = input_action_index(InputAction::hotkey_enable);
     if (pressed[modifier])
     {
         controller->modifier_down_ms = now_ms;
@@ -1430,7 +1430,7 @@ static bool modifier_active(InputController* controller, const bool* held, const
         // At once with a hotkey; otherwise after a short delay, so a quick
         // tap of the modifier (SELECT on a pad) still reaches the game.
         bool hotkey_pressed = false;
-        for (uint32_t a = index_of(InputAction::hotkey_enable) + 1; a < INPUT_ACTION_COUNT; a++)
+        for (uint32_t a = input_action_index(InputAction::hotkey_enable) + 1; a < INPUT_ACTION_COUNT; a++)
         {
             hotkey_pressed = hotkey_pressed || (pressed[a] && input_action_is_fired_hotkey(static_cast<InputAction>(a)));
         }
@@ -1637,8 +1637,8 @@ static void cursor_step(const InputSystem* system, const InputController* contro
             *ay = (device->position_y - system->view_y) / system->view_height * 2.0f - 1.0f;
         }
     }
-    float x = set_value(effective, device, InputAction::cursor_right) - set_value(effective, device, InputAction::cursor_left);
-    float y = set_value(effective, device, InputAction::cursor_down) - set_value(effective, device, InputAction::cursor_up);
+    float x = input_binding_value(effective, device, InputAction::cursor_right) - input_binding_value(effective, device, InputAction::cursor_left);
+    float y = input_binding_value(effective, device, InputAction::cursor_down) - input_binding_value(effective, device, InputAction::cursor_up);
     float length = std::sqrt(x * x + y * y);
     float deadzone = controller->deadzone;
     if (length > deadzone && length > 0.0f)
@@ -1656,8 +1656,8 @@ static void cursor_step(const InputSystem* system, const InputController* contro
                                             InputAction::gun_start,    InputAction::gun_select};
     for (uint32_t b = 0; b < 11; b++)
     {
-        uint32_t action = index_of(BUTTONS[b]);
-        if (set_value(effective, device, BUTTONS[b]) >= PRESSED_THRESHOLD && !controller->held_at_switch[action])
+        uint32_t action = input_action_index(BUTTONS[b]);
+        if (input_binding_value(effective, device, BUTTONS[b]) >= PRESSED_THRESHOLD && !controller->held_at_switch[action])
         {
             frame->mouse_buttons[port] = static_cast<uint16_t>(frame->mouse_buttons[port] | (1u << b));
         }
@@ -1680,7 +1680,7 @@ uint16_t input_controller_pad_buttons(const InputSystem* system, uint32_t contro
     uint16_t buttons = 0;
     for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
     {
-        if (set_value(&effective, device, static_cast<InputAction>(b)) >= PRESSED_THRESHOLD)
+        if (input_binding_value(&effective, device, static_cast<InputAction>(b)) >= PRESSED_THRESHOLD)
         {
             buttons = static_cast<uint16_t>(buttons | (1u << b));
         }
@@ -1834,7 +1834,7 @@ static void enter_layer(InputController* controller, uint32_t index, InputLayer 
         for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
         {
             bool hold = layer != InputLayer::hotkey && held[a] &&
-                        (from_layer || (joined_now && a == index_of(InputAction::pad_start)));
+                        (from_layer || (joined_now && a == input_action_index(InputAction::pad_start)));
             controller->held_at_switch[a] = hold;
         }
         controller->layer = layer;
@@ -1854,7 +1854,7 @@ static void enter_layer(InputController* controller, uint32_t index, InputLayer 
 static void layer_hotkey(InputController* controller, uint32_t index, const InputDevice* device, bool keyboard, bool local,
                          const bool* held, const bool* pressed, InputFrame* frame)
 {
-    uint32_t modifier = index_of(InputAction::hotkey_enable);
+    uint32_t modifier = input_action_index(InputAction::hotkey_enable);
     bool fired = false;
     for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
     {
@@ -1889,8 +1889,8 @@ static void layer_hotkey(InputController* controller, uint32_t index, const Inpu
 static void layer_interface(const InputSystem* system, const InputController* controller, uint32_t index, bool keyboard,
                             const bool* held, const bool* pressed, InputFrame* frame)
 {
-    uint32_t modifier = index_of(InputAction::hotkey_enable);
-    for (uint32_t a = index_of(InputAction::ui_up); a <= index_of(InputAction::ui_open_menu); a++)
+    uint32_t modifier = input_action_index(InputAction::hotkey_enable);
+    for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_open_menu); a++)
     {
         frame->held[a] = frame->held[a] || held[a];
         frame->pressed[a] = frame->pressed[a] || pressed[a];
@@ -2092,7 +2092,7 @@ static void input_game_layer(InputSystem* system, InputController* controller, u
         }
         InputBindingSet effective = {};
         input_effective_bindings(system, index, play_port, &effective);
-        bool turbo_held = set_value(&effective, device, InputAction::pad_turbo) >= PRESSED_THRESHOLD;
+        bool turbo_held = input_binding_value(&effective, device, InputAction::pad_turbo) >= PRESSED_THRESHOLD;
         turbo_update(system, controller, index, play_port, device, &effective, turbo_held, now_ms, frame);
         uint16_t buttons = held_buttons(controller, play_port, device, &effective, turbo_held);
         combos_and_macros(system, controller, index, play_port, device, &buttons);
@@ -2102,7 +2102,7 @@ static void input_game_layer(InputSystem* system, InputController* controller, u
                     &sums->cursor_ax[play_port], &sums->cursor_ay[play_port]);
         for (int s = 0; s < 2; s++)
         {
-            uint32_t first = index_of(s == 0 ? InputAction::pad_left_x_plus : InputAction::pad_right_x_plus);
+            uint32_t first = input_action_index(s == 0 ? InputAction::pad_left_x_plus : InputAction::pad_right_x_plus);
             bool stuck = controller->held_at_switch[first] || controller->held_at_switch[first + 1] ||
                          controller->held_at_switch[first + 2] || controller->held_at_switch[first + 3];
             if (stuck)
@@ -2193,9 +2193,9 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         // Joining (any time: in the UI or in a game).
         bool keyboard = device->kind == InputDeviceKind::keyboard;
         int32_t port = input_controller_port(system, index);
-        if (port == INPUT_NO_PORT && pressed[index_of(InputAction::pad_start)])
+        if (port == INPUT_NO_PORT && pressed[input_action_index(InputAction::pad_start)])
         {
-            port = join_port(system, index);
+            port = input_ports_join_free(system, index);
             if (port != INPUT_NO_PORT)
             {
                 frame->joined_port = port;
@@ -2210,7 +2210,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         bool drives_ui = local && (keyboard || on_port1);
         InputLayer layer = pick_layer(system, hotkeys, drives_ui, joined);
         enter_layer(controller, index, layer, frame, held, pressed);
-        uint32_t modifier = index_of(InputAction::hotkey_enable);
+        uint32_t modifier = input_action_index(InputAction::hotkey_enable);
 
         switch (layer)
         {
