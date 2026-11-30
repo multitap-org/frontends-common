@@ -488,7 +488,7 @@ void input_default_gamepad_bindings(InputBindingSet* set);
 // buttons), its wheel.
 void input_default_mouse_bindings(InputBindingSet* set);
 
-// The defaults for a device's kind (keyboard or gamepad).
+// The defaults for a device's kind (keyboard, gamepad or mouse).
 void input_default_bindings(InputDeviceKind kind, InputBindingSet* set);
 
 // The defaults for this device: its kind's, and for a gamepad without d-pad
