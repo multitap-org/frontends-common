@@ -397,7 +397,7 @@ if(TARGET multitap_net)
 
     # net_probe: the network from the command line, without a frontend (discovery,
     # pairing, the beacon, pads, settings, remote play, piccolo-share).
-    add_executable(net_probe tools/net_probe.cpp)
+    add_executable(net_probe tools/net_probe/net_probe.cpp)
     target_link_libraries(net_probe PRIVATE frontend_net)
     multitap_set_project_flags(net_probe)
 endif()
