@@ -97,10 +97,7 @@ static bool parse_buttons(const std::string& text, uint16_t* buttons)
     while (at <= text.size())
     {
         size_t plus = text.find('+', at);
-        std::string part = text.substr(at, plus == std::string::npos ? std::string::npos : plus - at);
-        size_t first = part.find_first_not_of(' ');
-        size_t last = part.find_last_not_of(' ');
-        part = first != std::string::npos ? part.substr(first, last - first + 1) : std::string();
+        std::string part = trimmed(text.substr(at, plus == std::string::npos ? std::string::npos : plus - at));
         InputAction action = InputAction::count;
         if (!input_action_parse(part.c_str(), &action) || static_cast<uint32_t>(action) >= INPUT_PAD_BUTTON_COUNT)
         {
