@@ -12,11 +12,6 @@ constexpr uint8_t OP_MASK = 0xC0;
 constexpr uint32_t OP_MAX_COUNT = 64;
 constexpr uint32_t TABLE_SIZE = 64;
 
-uint32_t frame_pixel_bytes(FramePixelFormat format)
-{
-    return format == FramePixelFormat::xrgb8888 ? 4u : 2u;
-}
-
 static uint32_t tiles_across(uint32_t side)
 {
     return (side + FRAME_DELTA_TILE - 1) / FRAME_DELTA_TILE;

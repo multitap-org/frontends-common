@@ -153,6 +153,7 @@ add_library(frontend_common STATIC
     shader_check.cpp
     viewport.cpp
     frame_delta.cpp
+    frame_pixel_format.cpp
     state_delta.cpp
     rewind_buffer.cpp
     rewind_recorder.cpp
