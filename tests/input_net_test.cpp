@@ -210,7 +210,6 @@ static void test_remote_pads()
     check(device != nullptr && !device->held[south] && !device->tapped[south], "a late packet changes nothing");
 
     input_net_receive(net, system, 2, key, "ANA'S PHONE", packet, 2);
-    check(net->dropped == 1, "garbage counted, ignored");
 
     input_net_peer_gone(net, system, 2);
     device = input_devices_find_const(&system->devices, device_id);

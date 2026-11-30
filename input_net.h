@@ -34,7 +34,6 @@ struct InputNet
 {
     InputNetPad pads[NET_MAX_PEERS][NET_INPUT_MAX_PADS];
     bool        hotkeys[NET_MAX_PEERS] = {};   // the peer's pads may use the game's hotkeys
-    uint32_t    dropped = 0;     // packets that weren't pad packets
 };
 
 // A packet on an authorized peer's input channel. `key` is its device key,

@@ -111,7 +111,6 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
     }
     if (peer >= NET_MAX_PEERS || !net_input_read(data, size, &pad, states, &count))
     {
-        net->dropped++;
         return;
     }
     uint32_t device = pad_device(net, system, peer, pad, key, name, false);
