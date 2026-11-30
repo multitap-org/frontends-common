@@ -9,6 +9,10 @@
 #include "app_shell.h"
 #include "video_texture.h"
 
+// ---------------------------------------------------------------------------
+// Stages
+// ---------------------------------------------------------------------------
+
 bool video_output_load_stage(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t stage,
                              const char* preset_path)
 {
@@ -55,6 +59,10 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
     return shader_chain_set_param(&output->chain, library, stage, name, value);
 }
 
+// ---------------------------------------------------------------------------
+// Effect and captures
+// ---------------------------------------------------------------------------
+
 void video_output_set_effect(VideoOutput* output, const ScreenEffectParams* params)
 {
     output->effect = *params;
@@ -69,17 +77,6 @@ bool video_output_request_capture(VideoOutput* output)
         output->capture_wanted = true;
     }
     return accepted;
-}
-
-bool video_output_take_capture(VideoOutput* output, VideoCapture* capture)
-{
-    bool taken = output->on_gl ? gl_screen_effect_capture_take(&output->gl_effect, capture)
-                               : screen_effect_capture_take(&output->effect_pass, capture);
-    if (taken)
-    {
-        output->capture_wanted = false;
-    }
-    return taken;
 }
 
 bool video_output_capture_lost(VideoOutput* output)
@@ -97,6 +94,45 @@ bool video_output_capture_lost(VideoOutput* output)
     }
     output->capture_wanted = false;
     return true;
+}
+
+bool video_output_take_capture(VideoOutput* output, VideoCapture* capture)
+{
+    bool taken = output->on_gl ? gl_screen_effect_capture_take(&output->gl_effect, capture)
+                               : screen_effect_capture_take(&output->effect_pass, capture);
+    if (taken)
+    {
+        output->capture_wanted = false;
+    }
+    return taken;
+}
+
+// ---------------------------------------------------------------------------
+// Per frame
+// ---------------------------------------------------------------------------
+
+static bool prepare_picture(VideoOutput* output, AppShell* shell, const VideoTexture* source,
+                            const ViewportResult* viewport)
+{
+    if (shell->api == GpuApi::gl)
+    {
+        output->on_gl = true;
+        output->shaded = gl_shader_chain_prepare(&output->gl_chain, &shell->gl, &source->gl, source->has_content,
+                                                 viewport);
+        if (output->shaded)
+        {
+            output->gl_picture.ready = false;   // the chain draws it
+            return true;
+        }
+        return gl_picture_prepare(&output->gl_picture, &shell->gl, &source->gl, source->has_content, viewport);
+    }
+    output->shaded = shader_chain_prepare(&output->chain, &shell->vulkan, &source->vulkan, viewport);
+    if (output->shaded)
+    {
+        output->picture.ready = false;   // the chain draws it; the picture records nothing
+        return true;
+    }
+    return picture_prepare(&output->picture, &shell->vulkan, &source->vulkan, viewport);
 }
 
 // After the picture's own decision: the screen effect pass this frame when
@@ -129,30 +165,6 @@ static void prepare_effect(VideoOutput* output, AppShell* shell, const ViewportR
         output->gl_effect.capture_state = ScreenEffectCaptureState::none;
         output->effect_pass.capture_state = ScreenEffectCaptureState::none;
     }
-}
-
-static bool prepare_picture(VideoOutput* output, AppShell* shell, const VideoTexture* source,
-                            const ViewportResult* viewport)
-{
-    if (shell->api == GpuApi::gl)
-    {
-        output->on_gl = true;
-        output->shaded = gl_shader_chain_prepare(&output->gl_chain, &shell->gl, &source->gl, source->has_content,
-                                                 viewport);
-        if (output->shaded)
-        {
-            output->gl_picture.ready = false;   // the chain draws it
-            return true;
-        }
-        return gl_picture_prepare(&output->gl_picture, &shell->gl, &source->gl, source->has_content, viewport);
-    }
-    output->shaded = shader_chain_prepare(&output->chain, &shell->vulkan, &source->vulkan, viewport);
-    if (output->shaded)
-    {
-        output->picture.ready = false;   // the chain draws it; the picture records nothing
-        return true;
-    }
-    return picture_prepare(&output->picture, &shell->vulkan, &source->vulkan, viewport);
 }
 
 bool video_output_prepare(VideoOutput* output, AppShell* shell, const VideoTexture* source,
@@ -302,6 +314,10 @@ bool video_output_stage0_result(const VideoOutput* output, uint64_t* ui_texture,
     *height = chain->middle.height;
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Destroy
+// ---------------------------------------------------------------------------
 
 void video_output_destroy(VideoOutput* output, const ShaderLibrary* library, AppShell* shell)
 {
