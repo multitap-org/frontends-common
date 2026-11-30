@@ -394,6 +394,16 @@ void input_sdl_rumble(InputSdl* sdl, const InputSystem* system, const uint16_t r
     }
 }
 
+void input_sdl_press_close(InputSdlPress* press)
+{
+    if (press->joystick != nullptr)
+    {
+        SDL_CloseJoystick(press->joystick);
+    }
+    press->joystick = nullptr;
+    press->held = true;
+}
+
 bool input_sdl_press_poll(InputSdlPress* press, uint32_t joystick_id)
 {
     if (press->joystick == nullptr || press->joystick_id != joystick_id)
@@ -425,15 +435,5 @@ bool input_sdl_press_poll(InputSdlPress* press, uint32_t joystick_id)
 
 void input_sdl_press_wait_release(InputSdlPress* press)
 {
-    press->held = true;
-}
-
-void input_sdl_press_close(InputSdlPress* press)
-{
-    if (press->joystick != nullptr)
-    {
-        SDL_CloseJoystick(press->joystick);
-    }
-    press->joystick = nullptr;
     press->held = true;
 }
