@@ -1688,10 +1688,26 @@ uint16_t input_controller_pad_buttons(const InputSystem* system, uint32_t contro
     return buttons;
 }
 
-void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
+// What input_update adds up over the controllers of one frame, per port.
+struct InputFrameSums
 {
-    *frame = InputFrame{};
+    // Sticks so far, per port: the member pushing furthest wins.
+    int32_t  stick_reach[INPUT_PORT_COUNT][2] = {};
+    // The cursors: each port's members' motion (window pixels), and a mouse's
+    // position when there is one mouse only (several share the system's).
+    float    cursor_dx[INPUT_PORT_COUNT] = {};
+    float    cursor_dy[INPUT_PORT_COUNT] = {};
+    bool     cursor_absolute[INPUT_PORT_COUNT] = {};
+    float    cursor_ax[INPUT_PORT_COUNT] = {};
+    float    cursor_ay[INPUT_PORT_COUNT] = {};
+    uint32_t mice = 0;                // connected mice
+    float    view_width = 0.0f;       // the image's size (640 x 480 when not shown)
+    float    view_height = 0.0f;
+};
 
+// The keyboard, the first mouse and the devices that share port 1 put on it.
+static void input_ports_seat(InputSystem* system)
+{
     // The keyboard on port 1 when it shares it (once it is there to put),
     // off it when that's turned off.
     int32_t keyboard_shared = keyboard_player(system);
@@ -1730,8 +1746,11 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
             system->controllers[c].shared_seated = true;
         }
     }
+}
 
-    // Devices that went away leave their ports; back on all of them when they return.
+// Devices that went away leave their ports; back on all of them when they return.
+static void input_ports_follow_devices(InputSystem* system, InputFrame* frame)
+{
     for (size_t c = 0; c < system->controllers.size(); c++)
     {
         InputController* controller = &system->controllers[c];
@@ -1761,23 +1780,392 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
             }
         }
     }
-    // Sticks so far, per port: the member pushing furthest wins.
-    int32_t stick_reach[INPUT_PORT_COUNT][2] = {};
-    // The cursors: each port's members' motion (window pixels), and a mouse's
-    // position when there is one mouse only (several share the system's).
-    float cursor_dx[INPUT_PORT_COUNT] = {};
-    float cursor_dy[INPUT_PORT_COUNT] = {};
-    bool  cursor_absolute[INPUT_PORT_COUNT] = {};
-    float cursor_ax[INPUT_PORT_COUNT] = {};
-    float cursor_ay[INPUT_PORT_COUNT] = {};
-    uint32_t mice = 0;
+}
+
+// Each action held, and pressed (went down since the last frame).
+static void read_actions(InputController* controller, const InputDevice* device, bool* held, bool* pressed)
+{
+    for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+    {
+        held[a] = action_value(controller, device, static_cast<InputAction>(a)) >= PRESSED_THRESHOLD;
+        pressed[a] = held[a] && !controller->held_last[a];
+        controller->held_last[a] = held[a];
+    }
+}
+
+// The layer: HOTKEY > INTERFACE > GAME. Hotkeys and the interface are
+// port 1's and the keyboard's. A game-only device (remote) never
+// drives the interface, and of the hotkeys gets only the game's
+// (game_only_hotkey).
+static InputLayer pick_layer(const InputSystem* system, bool hotkeys, bool drives_ui, bool joined)
+{
+    InputLayer layer = InputLayer::none;
+    if (hotkeys)
+    {
+        layer = InputLayer::hotkey;
+    }
+    else if (system->settings.ui_active)
+    {
+        layer = drives_ui ? InputLayer::interface : InputLayer::none;
+    }
+    else if (joined)
+    {
+        layer = InputLayer::game;
+    }
+    return layer;
+}
+
+// The controller in `layer` this frame: what it held from before stays out
+// (held and pressed false) until let go.
+static void enter_layer(InputController* controller, uint32_t index, InputLayer layer, const InputFrame* frame, bool* held,
+                        bool* pressed)
+{
+    if (layer != controller->layer)
+    {
+        // What's held as it enters a layer stays out of it until let go:
+        // all of it coming from another layer, only the START that joined
+        // when it comes in from nothing. (Into HOTKEY: nothing; the press
+        // that turned it on is the hotkey.)
+        // (After binding or mapping, as from a layer: the control just
+        // bound may still be held, and mustn't act, e.g. close the window.)
+        bool from_layer = controller->layer != InputLayer::none || controller->paused;
+        controller->paused = false;
+        bool joined_now = frame->joined_controller == static_cast<int32_t>(index);
+        for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+        {
+            bool hold = layer != InputLayer::hotkey && held[a] &&
+                        (from_layer || (joined_now && a == index_of(InputAction::pad_start)));
+            controller->held_at_switch[a] = hold;
+        }
+        controller->layer = layer;
+    }
+    for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+    {
+        controller->held_at_switch[a] = controller->held_at_switch[a] && held[a];
+        if (controller->held_at_switch[a])
+        {
+            held[a] = false;
+            pressed[a] = false;
+        }
+    }
+}
+
+// The HOTKEY layer: the hotkeys it fires.
+static void layer_hotkey(InputController* controller, uint32_t index, const InputDevice* device, bool keyboard, bool local,
+                         const bool* held, const bool* pressed, InputFrame* frame)
+{
+    uint32_t modifier = index_of(InputAction::hotkey_enable);
+    bool fired = false;
+    for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
+    {
+        if (!input_action_is_fired_hotkey(static_cast<InputAction>(a)))
+        {
+            continue;   // REMAP: the frontend watches it
+        }
+        if (!local && (!device->game_hotkeys || !game_only_hotkey(static_cast<InputAction>(a))))
+        {
+            continue;
+        }
+        frame->held[a] = frame->held[a] || held[a];
+        frame->pressed[a] = frame->pressed[a] || pressed[a];
+        frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || (keyboard && pressed[a]);
+        fired = fired || pressed[a];
+    }
+    if (fired && !keyboard)
+    {
+        frame->ui_gamepad = static_cast<int32_t>(index);
+    }
+    if (fired)
+    {
+        controller->modifier_used = true;
+        if (controller->hotkey_mode == InputHotkeyMode::one_hotkey)
+        {
+            controller->modifier_on = false;   // one hotkey, then back
+        }
+    }
+}
+
+// The INTERFACE layer: its actions, and the keyboard's hotkeys where they are free.
+static void layer_interface(const InputSystem* system, const InputController* controller, uint32_t index, bool keyboard,
+                            const bool* held, const bool* pressed, InputFrame* frame)
+{
+    uint32_t modifier = index_of(InputAction::hotkey_enable);
+    for (uint32_t a = index_of(InputAction::ui_up); a <= index_of(InputAction::ui_open_menu); a++)
+    {
+        frame->held[a] = frame->held[a] || held[a];
+        frame->pressed[a] = frame->pressed[a] || pressed[a];
+        frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || (keyboard && pressed[a]);
+        if (!keyboard)
+        {
+            frame->gamepad_held[a] = frame->gamepad_held[a] || held[a];
+            if (pressed[a])
+            {
+                frame->ui_gamepad = static_cast<int32_t>(index);
+            }
+        }
+    }
+    // The keyboard's hotkeys without the modifier, where the frontend
+    // allows it; never a key the interface uses.
+    if (keyboard && system->settings.keyboard_hotkeys_free)
+    {
+        for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
+        {
+            if (shares_interface_source(controller, static_cast<InputAction>(a)))
+            {
+                continue;
+            }
+            frame->held[a] = frame->held[a] || held[a];
+            frame->pressed[a] = frame->pressed[a] || pressed[a];
+            frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || pressed[a];
+        }
+    }
+}
+
+// A RetroPad device on a port: already the core's RetroPad (the remote app mapped it).
+static void retropad_to_port(const InputDevice* device, uint32_t play_port, InputFrameSums* sums, InputFrame* frame)
+{
+    uint16_t buttons = static_cast<uint16_t>(device->retropad_buttons | device->retropad_tapped);
+    frame->pad_buttons[play_port] = static_cast<uint16_t>(frame->pad_buttons[play_port] | buttons);
+    for (int s = 0; s < 2; s++)
+    {
+        const int16_t* axes = device->retropad_analog[s];
+        stick_keep_furthest(axes, &sums->stick_reach[play_port][s], frame->analog[play_port][s]);
+    }
+}
+
+// Keys and buttons of the RetroPad buttons, once each: TURBO
+// BUTTON's toggles, and the turbo ones' phase and taps.
+static void turbo_update(InputSystem* system, InputController* controller, uint32_t index, uint32_t play_port,
+                         const InputDevice* device, const InputBindingSet* effective, bool turbo_held, uint64_t now_ms,
+                         InputFrame* frame)
+{
+    std::vector<InputSource> seen;
+    for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
+    {
+        for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+        {
+            InputSource source = effective->sources[b][s];
+            bool digital = source.type == InputSourceType::key || source.type == InputSourceType::button ||
+                           source.type == InputSourceType::mouse;
+            if (!digital || find_source(&seen, source) >= 0)
+            {
+                continue;
+            }
+            seen.push_back(source);
+            bool down = input_source_value(device, source) >= PRESSED_THRESHOLD;
+            int32_t toggled = find_source(&controller->turbo_toggled, source);
+            if (toggled >= 0 && !down)
+            {
+                controller->turbo_toggled.erase(controller->turbo_toggled.begin() + toggled);
+            }
+            else if (turbo_held && down && toggled < 0)
+            {
+                // TURBO BUTTON + this: its turbo on / off for the session.
+                int32_t at = find_source(&controller->turbo_session, source);
+                if (at >= 0)
+                {
+                    controller->turbo_session.erase(controller->turbo_session.begin() + at);
+                }
+                else
+                {
+                    InputSource entry = source;
+                    entry.turbo = INPUT_TURBO_DEFAULT;
+                    controller->turbo_session.push_back(entry);
+                }
+                controller->turbo_toggled.push_back(source);
+            }
+            if (turbo_of(controller, source) == 0)
+            {
+                continue;
+            }
+            InputTurboState* state = turbo_state(controller, play_port, source);
+            if (down && !state->held)
+            {
+                state->held_frames = 0;
+                state->taps = now_ms - state->last_press_ms <= INPUT_TURBO_TAP_MS ? state->taps + 1 : 1;
+                state->last_press_ms = now_ms;
+            }
+            else if (down)
+            {
+                state->held_frames++;
+            }
+            state->held = down;
+            if (state->taps > 0 && !down && now_ms - state->last_press_ms > INPUT_TURBO_TAP_MS)
+            {
+                if (state->taps >= 2)
+                {
+                    frame->profiles_changed =
+                        turbo_retime(system, controller, index, play_port, source, state->taps == 2) ||
+                        frame->profiles_changed;
+                }
+                state->taps = 0;
+            }
+        }
+    }
+}
+
+// The RetroPad buttons its bindings hold (none while TURBO BUTTON is held;
+// a turbo one only in its pressed frames).
+static uint16_t held_buttons(InputController* controller, uint32_t play_port, const InputDevice* device,
+                             const InputBindingSet* effective, bool turbo_held)
+{
+    uint16_t buttons = 0;
+    for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT && !turbo_held; b++)
+    {
+        if (controller->held_at_switch[b])
+        {
+            continue;   // still held from another layer
+        }
+        for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+        {
+            InputSource source = effective->sources[b][s];
+            if (input_source_value(device, source) < PRESSED_THRESHOLD ||
+                find_source(&controller->turbo_toggled, source) >= 0)
+            {
+                continue;
+            }
+            uint8_t turbo = turbo_of(controller, source);
+            if (turbo > 0)
+            {
+                // Pressed `turbo` frames, let go as many (pressed from its first frame).
+                const InputTurboState* state = turbo_state(controller, play_port, source);
+                if ((state->held_frames / turbo) % 2 != 0)
+                {
+                    continue;
+                }
+            }
+            buttons = static_cast<uint16_t>(buttons | (1u << b));
+            break;
+        }
+    }
+    return buttons;
+}
+
+// Its combos (any of a combo's inputs presses all its buttons)
+// and macros (an input plays its steps, a frame per update).
+static void combos_and_macros(const InputSystem* system, InputController* controller, uint32_t index, uint32_t play_port,
+                              const InputDevice* device, uint16_t* buttons)
+{
+    const InputCoreProfile* profile = input_active_core_profile(system, index, play_port);
+    for (size_t k = 0; profile != nullptr && k < profile->combos.size(); k++)
+    {
+        const InputComboBinding* binding = &profile->combos[k];
+        const InputCombo* combo = input_combo(system, system->core_name.c_str(), binding->combo);
+        const InputMacro* macro = input_macro(system, system->core_name.c_str(), binding->combo);
+        float value = combo != nullptr || macro != nullptr ? input_sources_value(binding->sources, device) : 0.0f;
+        bool down = value >= PRESSED_THRESHOLD;
+        uint16_t adds = 0;
+        if (combo != nullptr && down)
+        {
+            adds = combo->buttons;
+        }
+        if (macro != nullptr)
+        {
+            adds = macro_step(controller, play_port, macro, down);
+        }
+        for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
+        {
+            if ((adds & (1u << b)) != 0 && !controller->held_at_switch[b])
+            {
+                *buttons = static_cast<uint16_t>(*buttons | (1u << b));
+            }
+        }
+    }
+}
+
+// The GAME layer: the RetroPad of each port it is on: the controller's
+// bindings for the running core and the port's device (its own, unless a
+// custom core profile), together with the port's other members.
+static void input_game_layer(InputSystem* system, InputController* controller, uint32_t index, const InputDevice* device,
+                             uint64_t now_ms, InputFrameSums* sums, InputFrame* frame)
+{
+    for (uint32_t play_port = 0; play_port < INPUT_PORT_COUNT; play_port++)
+    {
+        if (!input_port_has(system, play_port, index))
+        {
+            continue;
+        }
+        if (device->retropad)
+        {
+            retropad_to_port(device, play_port, sums, frame);
+            continue;
+        }
+        InputBindingSet effective = {};
+        input_effective_bindings(system, index, play_port, &effective);
+        bool turbo_held = set_value(&effective, device, InputAction::pad_turbo) >= PRESSED_THRESHOLD;
+        turbo_update(system, controller, index, play_port, device, &effective, turbo_held, now_ms, frame);
+        uint16_t buttons = held_buttons(controller, play_port, device, &effective, turbo_held);
+        combos_and_macros(system, controller, index, play_port, device, &buttons);
+        frame->pad_buttons[play_port] = static_cast<uint16_t>(frame->pad_buttons[play_port] | buttons);
+        cursor_step(system, controller, device, &effective, sums->mice, sums->view_width, play_port, frame,
+                    &sums->cursor_dx[play_port], &sums->cursor_dy[play_port], &sums->cursor_absolute[play_port],
+                    &sums->cursor_ax[play_port], &sums->cursor_ay[play_port]);
+        for (int s = 0; s < 2; s++)
+        {
+            uint32_t first = index_of(s == 0 ? InputAction::pad_left_x_plus : InputAction::pad_right_x_plus);
+            bool stuck = controller->held_at_switch[first] || controller->held_at_switch[first + 1] ||
+                         controller->held_at_switch[first + 2] || controller->held_at_switch[first + 3];
+            if (stuck)
+            {
+                continue;
+            }
+            int16_t axes[2] = {};
+            stick(controller, &effective, device, static_cast<InputAction>(first), axes);
+            stick_keep_furthest(axes, &sums->stick_reach[play_port][s], frame->analog[play_port][s]);
+        }
+    }
+}
+
+// The cursors: placed by a lone mouse, else moved; kept on the image
+// when moved (a mouse outside it puts it off: a lightgun's reload).
+static void cursors_end_frame(InputSystem* system, const InputFrameSums* sums, InputFrame* frame)
+{
+    float view_width = sums->view_width;
+    float view_height = sums->view_height;
+    for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
+    {
+        if (sums->cursor_absolute[p])
+        {
+            system->cursor_x[p] = sums->cursor_ax[p];
+            system->cursor_y[p] = sums->cursor_ay[p];
+            system->cursor_off[p] = sums->cursor_ax[p] < -1.0f || sums->cursor_ax[p] > 1.0f || sums->cursor_ay[p] < -1.0f ||
+                                    sums->cursor_ay[p] > 1.0f;
+        }
+        else if (sums->cursor_dx[p] != 0.0f || sums->cursor_dy[p] != 0.0f)
+        {
+            float x = system->cursor_x[p] + sums->cursor_dx[p] / (view_width * 0.5f);
+            float y = system->cursor_y[p] + sums->cursor_dy[p] / (view_height * 0.5f);
+            system->cursor_x[p] = x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x);
+            system->cursor_y[p] = y < -1.0f ? -1.0f : (y > 1.0f ? 1.0f : y);
+            system->cursor_off[p] = false;
+        }
+        float cx = system->cursor_x[p] < -1.0f ? -1.0f : (system->cursor_x[p] > 1.0f ? 1.0f : system->cursor_x[p]);
+        float cy = system->cursor_y[p] < -1.0f ? -1.0f : (system->cursor_y[p] > 1.0f ? 1.0f : system->cursor_y[p]);
+        frame->cursor_x[p] = static_cast<int16_t>(cx * 32767.0f);
+        frame->cursor_y[p] = static_cast<int16_t>(cy * 32767.0f);
+        frame->cursor_off[p] = system->cursor_off[p];
+        float mdx = sums->cursor_dx[p] < -32767.0f ? -32767.0f : (sums->cursor_dx[p] > 32767.0f ? 32767.0f : sums->cursor_dx[p]);
+        float mdy = sums->cursor_dy[p] < -32767.0f ? -32767.0f : (sums->cursor_dy[p] > 32767.0f ? 32767.0f : sums->cursor_dy[p]);
+        frame->mouse_dx[p] = static_cast<int16_t>(mdx);
+        frame->mouse_dy[p] = static_cast<int16_t>(mdy);
+    }
+}
+
+void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
+{
+    *frame = InputFrame{};
+
+    input_ports_seat(system);
+    input_ports_follow_devices(system, frame);
+
+    InputFrameSums sums = {};
     for (size_t d = 0; d < system->devices.devices.size(); d++)
     {
         const InputDevice* device = &system->devices.devices[d];
-        mice += device->kind == InputDeviceKind::mouse && device->connected ? 1u : 0u;
+        sums.mice += device->kind == InputDeviceKind::mouse && device->connected ? 1u : 0u;
     }
-    float view_width = system->view_width > 1.0f ? system->view_width : 640.0f;
-    float view_height = system->view_height > 1.0f ? system->view_height : 480.0f;
+    sums.view_width = system->view_width > 1.0f ? system->view_width : 640.0f;
+    sums.view_height = system->view_height > 1.0f ? system->view_height : 480.0f;
 
     for (size_t c = 0; c < system->controllers.size(); c++)
     {
@@ -1792,12 +2180,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
 
         bool held[INPUT_ACTION_COUNT] = {};
         bool pressed[INPUT_ACTION_COUNT] = {};
-        for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
-        {
-            held[a] = action_value(controller, device, static_cast<InputAction>(a)) >= PRESSED_THRESHOLD;
-            pressed[a] = held[a] && !controller->held_last[a];
-            controller->held_last[a] = held[a];
-        }
+        read_actions(controller, device, held, pressed);
 
         // Binding by pressing, or mapping: no layer at all.
         if (system->capture.active || system->suspended)
@@ -1822,288 +2205,24 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         bool joined = port != INPUT_NO_PORT;
         bool on_port1 = input_port_has(system, 0, index);
 
-        // The layer: HOTKEY > INTERFACE > GAME. Hotkeys and the interface are
-        // port 1's and the keyboard's. A game-only device (remote) never
-        // drives the interface, and of the hotkeys gets only the game's
-        // (game_only_hotkey).
         bool local = !device->game_only;
         bool hotkeys = (on_port1 || keyboard) && modifier_active(controller, held, pressed, now_ms);
         bool drives_ui = local && (keyboard || on_port1);
-        InputLayer layer = InputLayer::none;
-        if (hotkeys)
-        {
-            layer = InputLayer::hotkey;
-        }
-        else if (system->settings.ui_active)
-        {
-            layer = drives_ui ? InputLayer::interface : InputLayer::none;
-        }
-        else if (joined)
-        {
-            layer = InputLayer::game;
-        }
-        if (layer != controller->layer)
-        {
-            // What's held as it enters a layer stays out of it until let go:
-            // all of it coming from another layer, only the START that joined
-            // when it comes in from nothing. (Into HOTKEY: nothing; the press
-            // that turned it on is the hotkey.)
-            // (After binding or mapping, as from a layer: the control just
-            // bound may still be held, and mustn't act, e.g. close the window.)
-            bool from_layer = controller->layer != InputLayer::none || controller->paused;
-            controller->paused = false;
-            bool joined_now = frame->joined_controller == static_cast<int32_t>(index);
-            for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
-            {
-                bool hold = layer != InputLayer::hotkey && held[a] &&
-                            (from_layer || (joined_now && a == index_of(InputAction::pad_start)));
-                controller->held_at_switch[a] = hold;
-            }
-            controller->layer = layer;
-        }
-        for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
-        {
-            controller->held_at_switch[a] = controller->held_at_switch[a] && held[a];
-            if (controller->held_at_switch[a])
-            {
-                held[a] = false;
-                pressed[a] = false;
-            }
-        }
+        InputLayer layer = pick_layer(system, hotkeys, drives_ui, joined);
+        enter_layer(controller, index, layer, frame, held, pressed);
         uint32_t modifier = index_of(InputAction::hotkey_enable);
 
         switch (layer)
         {
         case InputLayer::hotkey:
-        {
-            bool fired = false;
-            for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
-            {
-                if (!input_action_is_fired_hotkey(static_cast<InputAction>(a)))
-                {
-                    continue;   // REMAP: the frontend watches it
-                }
-                if (!local && (!device->game_hotkeys || !game_only_hotkey(static_cast<InputAction>(a))))
-                {
-                    continue;
-                }
-                frame->held[a] = frame->held[a] || held[a];
-                frame->pressed[a] = frame->pressed[a] || pressed[a];
-                frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || (keyboard && pressed[a]);
-                fired = fired || pressed[a];
-            }
-            if (fired && !keyboard)
-            {
-                frame->ui_gamepad = static_cast<int32_t>(index);
-            }
-            if (fired)
-            {
-                controller->modifier_used = true;
-                if (controller->hotkey_mode == InputHotkeyMode::one_hotkey)
-                {
-                    controller->modifier_on = false;   // one hotkey, then back
-                }
-            }
+            layer_hotkey(controller, index, device, keyboard, local, held, pressed, frame);
             break;
-        }
         case InputLayer::interface:
-            for (uint32_t a = index_of(InputAction::ui_up); a <= index_of(InputAction::ui_open_menu); a++)
-            {
-                frame->held[a] = frame->held[a] || held[a];
-                frame->pressed[a] = frame->pressed[a] || pressed[a];
-                frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || (keyboard && pressed[a]);
-                if (!keyboard)
-                {
-                    frame->gamepad_held[a] = frame->gamepad_held[a] || held[a];
-                    if (pressed[a])
-                    {
-                        frame->ui_gamepad = static_cast<int32_t>(index);
-                    }
-                }
-            }
-            // The keyboard's hotkeys without the modifier, where the frontend
-            // allows it; never a key the interface uses.
-            if (keyboard && system->settings.keyboard_hotkeys_free)
-            {
-                for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
-                {
-                    if (shares_interface_source(controller, static_cast<InputAction>(a)))
-                    {
-                        continue;
-                    }
-                    frame->held[a] = frame->held[a] || held[a];
-                    frame->pressed[a] = frame->pressed[a] || pressed[a];
-                    frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || pressed[a];
-                }
-            }
+            layer_interface(system, controller, index, keyboard, held, pressed, frame);
             break;
         case InputLayer::game:
-        {
-            // The RetroPad of each port it is on: the controller's bindings for
-            // the running core and the port's device (its own, unless a custom
-            // core profile), together with the port's other members.
-            for (uint32_t play_port = 0; play_port < INPUT_PORT_COUNT; play_port++)
-            {
-                if (!input_port_has(system, play_port, index))
-                {
-                    continue;
-                }
-                if (device->retropad)
-                {
-                    // Already the core's RetroPad (the remote app mapped it).
-                    uint16_t buttons = static_cast<uint16_t>(device->retropad_buttons | device->retropad_tapped);
-                    frame->pad_buttons[play_port] = static_cast<uint16_t>(frame->pad_buttons[play_port] | buttons);
-                    for (int s = 0; s < 2; s++)
-                    {
-                        const int16_t* axes = device->retropad_analog[s];
-                        stick_keep_furthest(axes, &stick_reach[play_port][s], frame->analog[play_port][s]);
-                    }
-                    continue;
-                }
-                InputBindingSet effective = {};
-                input_effective_bindings(system, index, play_port, &effective);
-                bool turbo_held = set_value(&effective, device, InputAction::pad_turbo) >= PRESSED_THRESHOLD;
-                // Keys and buttons of the RetroPad buttons, once each: TURBO
-                // BUTTON's toggles, and the turbo ones' phase and taps.
-                std::vector<InputSource> seen;
-                for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
-                {
-                    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
-                    {
-                        InputSource source = effective.sources[b][s];
-                        bool digital = source.type == InputSourceType::key || source.type == InputSourceType::button ||
-                                       source.type == InputSourceType::mouse;
-                        if (!digital || find_source(&seen, source) >= 0)
-                        {
-                            continue;
-                        }
-                        seen.push_back(source);
-                        bool down = input_source_value(device, source) >= PRESSED_THRESHOLD;
-                        int32_t toggled = find_source(&controller->turbo_toggled, source);
-                        if (toggled >= 0 && !down)
-                        {
-                            controller->turbo_toggled.erase(controller->turbo_toggled.begin() + toggled);
-                        }
-                        else if (turbo_held && down && toggled < 0)
-                        {
-                            // TURBO BUTTON + this: its turbo on / off for the session.
-                            int32_t at = find_source(&controller->turbo_session, source);
-                            if (at >= 0)
-                            {
-                                controller->turbo_session.erase(controller->turbo_session.begin() + at);
-                            }
-                            else
-                            {
-                                InputSource entry = source;
-                                entry.turbo = INPUT_TURBO_DEFAULT;
-                                controller->turbo_session.push_back(entry);
-                            }
-                            controller->turbo_toggled.push_back(source);
-                        }
-                        if (turbo_of(controller, source) == 0)
-                        {
-                            continue;
-                        }
-                        InputTurboState* state = turbo_state(controller, play_port, source);
-                        if (down && !state->held)
-                        {
-                            state->held_frames = 0;
-                            state->taps = now_ms - state->last_press_ms <= INPUT_TURBO_TAP_MS ? state->taps + 1 : 1;
-                            state->last_press_ms = now_ms;
-                        }
-                        else if (down)
-                        {
-                            state->held_frames++;
-                        }
-                        state->held = down;
-                        if (state->taps > 0 && !down && now_ms - state->last_press_ms > INPUT_TURBO_TAP_MS)
-                        {
-                            if (state->taps >= 2)
-                            {
-                                frame->profiles_changed =
-                                    turbo_retime(system, controller, index, play_port, source, state->taps == 2) ||
-                                    frame->profiles_changed;
-                            }
-                            state->taps = 0;
-                        }
-                    }
-                }
-                uint16_t buttons = 0;
-                for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT && !turbo_held; b++)
-                {
-                    if (controller->held_at_switch[b])
-                    {
-                        continue;   // still held from another layer
-                    }
-                    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
-                    {
-                        InputSource source = effective.sources[b][s];
-                        if (input_source_value(device, source) < PRESSED_THRESHOLD ||
-                            find_source(&controller->turbo_toggled, source) >= 0)
-                        {
-                            continue;
-                        }
-                        uint8_t turbo = turbo_of(controller, source);
-                        if (turbo > 0)
-                        {
-                            // Pressed `turbo` frames, let go as many (pressed from its first frame).
-                            const InputTurboState* state = turbo_state(controller, play_port, source);
-                            if ((state->held_frames / turbo) % 2 != 0)
-                            {
-                                continue;
-                            }
-                        }
-                        buttons = static_cast<uint16_t>(buttons | (1u << b));
-                        break;
-                    }
-                }
-                // Its combos (any of a combo's inputs presses all its buttons)
-                // and macros (an input plays its steps, a frame per update).
-                const InputCoreProfile* profile = input_active_core_profile(system, index, play_port);
-                for (size_t k = 0; profile != nullptr && k < profile->combos.size(); k++)
-                {
-                    const InputComboBinding* binding = &profile->combos[k];
-                    const InputCombo* combo = input_combo(system, system->core_name.c_str(), binding->combo);
-                    const InputMacro* macro = input_macro(system, system->core_name.c_str(), binding->combo);
-                    float value = combo != nullptr || macro != nullptr ? input_sources_value(binding->sources, device) : 0.0f;
-                    bool down = value >= PRESSED_THRESHOLD;
-                    uint16_t adds = 0;
-                    if (combo != nullptr && down)
-                    {
-                        adds = combo->buttons;
-                    }
-                    if (macro != nullptr)
-                    {
-                        adds = macro_step(controller, play_port, macro, down);
-                    }
-                    for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
-                    {
-                        if ((adds & (1u << b)) != 0 && !controller->held_at_switch[b])
-                        {
-                            buttons = static_cast<uint16_t>(buttons | (1u << b));
-                        }
-                    }
-                }
-                frame->pad_buttons[play_port] = static_cast<uint16_t>(frame->pad_buttons[play_port] | buttons);
-                cursor_step(system, controller, device, &effective, mice, view_width, play_port, frame,
-                            &cursor_dx[play_port], &cursor_dy[play_port], &cursor_absolute[play_port], &cursor_ax[play_port],
-                            &cursor_ay[play_port]);
-                for (int s = 0; s < 2; s++)
-                {
-                    uint32_t first = index_of(s == 0 ? InputAction::pad_left_x_plus : InputAction::pad_right_x_plus);
-                    bool stuck = controller->held_at_switch[first] || controller->held_at_switch[first + 1] ||
-                                 controller->held_at_switch[first + 2] || controller->held_at_switch[first + 3];
-                    if (stuck)
-                    {
-                        continue;
-                    }
-                    int16_t axes[2] = {};
-                    stick(controller, &effective, device, static_cast<InputAction>(first), axes);
-                    stick_keep_furthest(axes, &stick_reach[play_port][s], frame->analog[play_port][s]);
-                }
-            }
+            input_game_layer(system, controller, index, device, now_ms, &sums, frame);
             break;
-        }
         case InputLayer::none:
             break;
         }
@@ -2115,34 +2234,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         }
     }
 
-    // The cursors: placed by a lone mouse, else moved; kept on the image
-    // when moved (a mouse outside it puts it off: a lightgun's reload).
-    for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
-    {
-        if (cursor_absolute[p])
-        {
-            system->cursor_x[p] = cursor_ax[p];
-            system->cursor_y[p] = cursor_ay[p];
-            system->cursor_off[p] = cursor_ax[p] < -1.0f || cursor_ax[p] > 1.0f || cursor_ay[p] < -1.0f || cursor_ay[p] > 1.0f;
-        }
-        else if (cursor_dx[p] != 0.0f || cursor_dy[p] != 0.0f)
-        {
-            float x = system->cursor_x[p] + cursor_dx[p] / (view_width * 0.5f);
-            float y = system->cursor_y[p] + cursor_dy[p] / (view_height * 0.5f);
-            system->cursor_x[p] = x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x);
-            system->cursor_y[p] = y < -1.0f ? -1.0f : (y > 1.0f ? 1.0f : y);
-            system->cursor_off[p] = false;
-        }
-        float cx = system->cursor_x[p] < -1.0f ? -1.0f : (system->cursor_x[p] > 1.0f ? 1.0f : system->cursor_x[p]);
-        float cy = system->cursor_y[p] < -1.0f ? -1.0f : (system->cursor_y[p] > 1.0f ? 1.0f : system->cursor_y[p]);
-        frame->cursor_x[p] = static_cast<int16_t>(cx * 32767.0f);
-        frame->cursor_y[p] = static_cast<int16_t>(cy * 32767.0f);
-        frame->cursor_off[p] = system->cursor_off[p];
-        float mdx = cursor_dx[p] < -32767.0f ? -32767.0f : (cursor_dx[p] > 32767.0f ? 32767.0f : cursor_dx[p]);
-        float mdy = cursor_dy[p] < -32767.0f ? -32767.0f : (cursor_dy[p] > 32767.0f ? 32767.0f : cursor_dy[p]);
-        frame->mouse_dx[p] = static_cast<int16_t>(mdx);
-        frame->mouse_dy[p] = static_cast<int16_t>(mdy);
-    }
+    cursors_end_frame(system, &sums, frame);
 }
 
 void input_hold_until_released(InputSystem* system)
