@@ -21,7 +21,7 @@
 // hidden until the next field gets focus or the core asks again.
 //
 // For a later piece: a request could be answered by a paired phone instead
-// (piccoletto's keyboard). text_input_current() is what it would forward.
+// (piccoletto's keyboard). `started_owner` is what it would forward.
 
 #include <cstdint>
 
@@ -41,7 +41,7 @@ enum class TextInputType : uint8_t
     number,
 };
 
-// What text input is for right now (text_input_current()).
+// What text input is for right now (`started_owner`).
 enum class TextInputOwner : uint8_t
 {
     none,
@@ -105,6 +105,3 @@ void text_input_set_core_keys(TextInput* input, bool wanted, TextInputType type,
 
 // Once per frame: starts, changes or stops SDL text input on `window`.
 void text_input_apply(TextInput* input, SDL_Window* window);
-
-// What text input is for now (after the last apply).
-TextInputOwner text_input_current(const TextInput* input);

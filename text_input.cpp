@@ -57,11 +57,6 @@ void text_input_set_core_keys(TextInput* input, bool wanted, TextInputType type,
     input->core_serial = serial;
 }
 
-TextInputOwner text_input_current(const TextInput* input)
-{
-    return input->started_owner;
-}
-
 static const char* osk_hint(TextInputOsk osk)
 {
     switch (osk)
