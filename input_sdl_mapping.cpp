@@ -28,15 +28,10 @@ bool input_map_control_optional(InputMapControl control)
     return static_cast<uint32_t>(control) >= static_cast<uint32_t>(InputMapControl::left_trigger);
 }
 
-static bool is_stick(InputMapControl control)
+bool input_map_control_is_stick(InputMapControl control)
 {
     return static_cast<uint32_t>(control) >= static_cast<uint32_t>(InputMapControl::left_x) &&
            static_cast<uint32_t>(control) <= static_cast<uint32_t>(InputMapControl::right_y);
-}
-
-bool input_map_control_is_stick(InputMapControl control)
-{
-    return is_stick(control);
 }
 
 InputMapControl input_map_control_for_source(InputSource source)
@@ -123,7 +118,7 @@ static std::string pressed_element(const InputSdlMapper* mapper, InputMapControl
 {
     SDL_Joystick* joystick = mapper->joystick;
     char text[32] = {};
-    if (!is_stick(control))
+    if (!input_map_control_is_stick(control))
     {
         for (int b = 0; b < SDL_GetNumJoystickButtons(joystick); b++)
         {
@@ -151,7 +146,7 @@ static std::string pressed_element(const InputSdlMapper* mapper, InputMapControl
         {
             continue;
         }
-        if (is_stick(control))
+        if (input_map_control_is_stick(control))
         {
             std::snprintf(text, sizeof(text), delta > 0 ? "a%d" : "a%d~", a);   // pushed right / down
         }
@@ -493,7 +488,7 @@ static InputSource element_source(const InputSdlMapper* mapper, const std::strin
             return position_source(control);
         }
         // A role on half of an axis that turned out to be a stick ("+a0" on leftx "a0").
-        bool stick = is_stick(control);
+        bool stick = input_map_control_is_stick(control);
         if (stick && element.size() >= 3 && (element[0] == '+' || element[0] == '-'))
         {
             std::string axis = element.substr(1);
