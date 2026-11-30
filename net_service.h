@@ -111,7 +111,7 @@ void net_service_stop(NetService* service);
 void net_service_lock(NetService* service);
 void net_service_unlock(NetService* service);
 
-// Not locked: across the internet through the beacon `server` ("name",
+// Not locked (net_service_beacon.cpp): across the internet through the beacon `server` ("name",
 // "name:port", "[v6]:port"), or off with nullptr / "". Resolved on its own
 // thread; the access gets the addresses when it's done (net_access_beacon_status
 // says how it goes). Never waits: a lookup still running from an earlier call
@@ -129,7 +129,7 @@ bool net_service_next(NetService* service, NetAccessEvent* event);
 // ("" = not shared).
 void net_service_set_share_folders(NetService* service, const NetShareFolderPaths* paths);
 
-// --- remote play --------------------------------------------------------------
+// --- remote play (net_service_stream.cpp) -------------------------------------
 
 // Locked: a peer starts (flags NET_STREAM_WANT_*) or stops (0) streaming. A
 // start gets stream_info and a keyframe first.

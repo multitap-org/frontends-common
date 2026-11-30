@@ -346,6 +346,8 @@ if(TARGET multitap_net)
     add_library(frontend_net STATIC
         net_settings.cpp
         net_service.cpp
+        net_service_stream.cpp
+        net_service_beacon.cpp
         net_client_service.cpp
         net_build.cpp
         net_stream.cpp
