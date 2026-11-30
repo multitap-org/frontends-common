@@ -564,15 +564,7 @@ static void write_core_profiles(const InputSystem* system, SettingsFile* file)
     for (size_t c = 0; c < system->combos.size(); c++)
     {
         const InputCombo* combo = &system->combos[c];
-        std::string buttons;
-        for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
-        {
-            if ((combo->buttons & (1u << b)) != 0)
-            {
-                buttons += (buttons.empty() ? "" : "+");
-                buttons += input_action_name(static_cast<InputAction>(b));
-            }
-        }
+        std::string buttons = buttons_text(combo->buttons);
         std::string value = combo->name.empty() ? buttons : buttons + " | " + combo->name;
         settings_file_set(file, (PREFIX_COMBOS + combo->core).c_str(), combo->id.c_str(), value.c_str());
     }
