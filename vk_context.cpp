@@ -729,6 +729,14 @@ bool vulkan_context_create_device(VulkanContext* context, VkSurfaceKHR surface)
 // Destruction
 // ---------------------------------------------------------------------------
 
+void vulkan_context_wait_idle(const VulkanContext* context)
+{
+    if (context->device != VK_NULL_HANDLE)
+    {
+        vkDeviceWaitIdle(context->device);
+    }
+}
+
 void vulkan_context_destroy(VulkanContext* context)
 {
     if (context->device != VK_NULL_HANDLE)
@@ -791,12 +799,4 @@ bool vulkan_find_memory_type(const VulkanContext* context, uint32_t type_bits, V
         }
     }
     return false;
-}
-
-void vulkan_context_wait_idle(const VulkanContext* context)
-{
-    if (context->device != VK_NULL_HANDLE)
-    {
-        vkDeviceWaitIdle(context->device);
-    }
 }

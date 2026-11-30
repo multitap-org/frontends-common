@@ -28,7 +28,12 @@ enum class VulkanPath
     vulkan_1_1,
 };
 
+const char* vk_result_to_string(VkResult result);
 const char* vulkan_path_to_string(VulkanPath path);
+
+// Logs `what` and the result name when `result` is not VK_SUCCESS.
+// Returns true on VK_SUCCESS.
+bool vk_succeeded(VkResult result, const char* what);
 
 struct VulkanContext
 {
@@ -95,9 +100,3 @@ void vulkan_context_destroy(VulkanContext* context);
 // all `properties`. Returns false if the device has none.
 bool vulkan_find_memory_type(const VulkanContext* context, uint32_t type_bits, VkMemoryPropertyFlags properties,
                              uint32_t* memory_type_index);
-
-// Logs `what` and the result name when `result` is not VK_SUCCESS.
-// Returns true on VK_SUCCESS.
-bool vk_succeeded(VkResult result, const char* what);
-
-const char* vk_result_to_string(VkResult result);
