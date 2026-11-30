@@ -23,6 +23,8 @@ static int32_t clamp_to_int32(int64_t value)
     return static_cast<int32_t>(value);
 }
 
+// --- for the backends (net_http_backend.h) ---------------------------------------
+
 bool net_http_transfer_write(NetHttpTransfer* transfer, const void* data, size_t size)
 {
     if (transfer->max_bytes > 0 && transfer->written + static_cast<int64_t>(size) > transfer->max_bytes)
@@ -55,6 +57,8 @@ bool net_http_transfer_cancelled(const NetHttpTransfer* transfer)
 {
     return transfer->job != nullptr && SDL_GetAtomicInt(&transfer->job->cancel) != 0;
 }
+
+// --- init, downloads and the POST ------------------------------------------------
 
 bool net_http_init(const char* user_agent)
 {
@@ -231,6 +235,8 @@ bool net_http_post(const char* url, const char* content_type, const uint8_t* bod
     return ok;
 }
 
+// --- a download on its own thread ------------------------------------------------
+
 static int job_thread(void* user)
 {
     NetHttpJob* job = static_cast<NetHttpJob*>(user);
@@ -245,6 +251,21 @@ static int job_thread(void* user)
     NetHttpState state = ok ? NetHttpState::done : (cancelled ? NetHttpState::cancelled : NetHttpState::failed);
     SDL_SetAtomicInt(&job->state, static_cast<int>(state));
     return 0;
+}
+
+NetHttpState net_http_job_state(NetHttpJob* job)
+{
+    return static_cast<NetHttpState>(SDL_GetAtomicInt(&job->state));
+}
+
+NetHttpState net_http_job_finish(NetHttpJob* job)
+{
+    if (job->thread != nullptr)
+    {
+        SDL_WaitThread(job->thread, nullptr);
+        job->thread = nullptr;
+    }
+    return net_http_job_state(job);
 }
 
 bool net_http_job_start(NetHttpJob* job, const char* url, const char* path, int64_t max_bytes)
@@ -268,11 +289,6 @@ bool net_http_job_start(NetHttpJob* job, const char* url, const char* path, int6
     return true;
 }
 
-NetHttpState net_http_job_state(NetHttpJob* job)
-{
-    return static_cast<NetHttpState>(SDL_GetAtomicInt(&job->state));
-}
-
 void net_http_job_progress(NetHttpJob* job, int64_t* received, int64_t* total)
 {
     *received = SDL_GetAtomicInt(&job->received);
@@ -282,14 +298,4 @@ void net_http_job_progress(NetHttpJob* job, int64_t* received, int64_t* total)
 void net_http_job_cancel(NetHttpJob* job)
 {
     SDL_SetAtomicInt(&job->cancel, 1);
-}
-
-NetHttpState net_http_job_finish(NetHttpJob* job)
-{
-    if (job->thread != nullptr)
-    {
-        SDL_WaitThread(job->thread, nullptr);
-        job->thread = nullptr;
-    }
-    return net_http_job_state(job);
 }
