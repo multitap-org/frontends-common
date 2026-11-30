@@ -206,11 +206,6 @@ static void stream_once(NetService* service)
             if (all_sent && (key || keyframe_delta))
             {
                 stream->keyframe_wanted[peer] = false;
-                stream->keyframes_sent++;
-            }
-            if (all_sent)
-            {
-                stream->frames_sent++;
             }
         }
         if (!stream->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)

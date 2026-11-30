@@ -70,8 +70,6 @@ struct NetServiceStream
     uint8_t              flags[NET_MAX_PEERS] = {};      // NET_STREAM_WANT_*, 0 = not streaming
     bool                 keyframe_wanted[NET_MAX_PEERS] = {};
     bool                 info_wanted[NET_MAX_PEERS] = {};
-    uint32_t             frames_sent = 0;
-    uint32_t             keyframes_sent = 0;
 };
 
 struct NetServiceResolve;   // net_service_beacon.cpp
