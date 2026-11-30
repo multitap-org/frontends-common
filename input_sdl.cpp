@@ -194,7 +194,6 @@ void input_sdl_init(InputSdl* sdl, InputSystem* system, const char* database_pat
     }
     sdl->keyboard_device = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
     input_add_controllers_for_device(system, sdl->keyboard_device);
-    sdl->last_active_device = sdl->keyboard_device;
     int count = 0;
     SDL_JoystickID* ids = SDL_GetJoysticks(&count);
     for (int i = 0; ids != nullptr && i < count; i++)
@@ -233,10 +232,6 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
             break;
         }
         input_devices_set_code(&system->devices, sdl->keyboard_device, static_cast<uint32_t>(event->key.scancode), down);
-        if (down)
-        {
-            sdl->last_active_device = sdl->keyboard_device;
-        }
         break;
     }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -281,10 +276,6 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
             bool down = event->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
             input_devices_set_code(&system->devices, device, static_cast<uint32_t>(button), down);
             input_devices_set_position(&system->devices, device, event->button.x, event->button.y);
-            if (down)
-            {
-                sdl->last_active_device = device;
-            }
         }
         break;
     }
@@ -322,11 +313,6 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
         }
         bool down = event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         input_devices_set_code(&system->devices, gamepad->device, event->gbutton.button, down);
-        if (down)
-        {
-            sdl->last_active_device = gamepad->device;
-            sdl->last_active_gamepad = gamepad->device;
-        }
         break;
     }
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:

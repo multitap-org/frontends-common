@@ -37,8 +37,6 @@ struct InputSdl
     uint32_t                     keyboard_device = 0;
     std::vector<InputSdlMouse>   mice;                      // each its own device (several: one cursor each)
     std::vector<InputSdlGamepad> gamepads;
-    uint32_t                     last_active_device = 0;    // the last device a key or button came from
-    uint32_t                     last_active_gamepad = 0;   // the last gamepad a button came from (0 = none yet)
     std::vector<uint32_t>        unmapped;                  // joysticks SDL doesn't know as gamepads (to be mapped)
 };
 
