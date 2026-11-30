@@ -1,17 +1,15 @@
+// haptics on Android: the phone's vibrator, which SDL lists as a haptic
+// device. (The browser's is in haptics_web.cpp; elsewhere haptics_none.cpp.)
+
 #include "haptics.h"
 
 #include <SDL3/SDL.h>
 
-#if defined(SDL_PLATFORM_EMSCRIPTEN)
-#include <emscripten/html5.h>   // emscripten_vibrate: the browser's Vibration API
-#endif
-
 constexpr float    BUZZ_STRENGTH = 0.6f;
-constexpr uint32_t BUZZ_MS       = 20;
+constexpr uint32_t BUZZ_MS       = 20;   // the same in haptics_web.cpp and web/multitap-pad.js
 
 void haptics_open(Haptics* haptics)
 {
-#if defined(SDL_PLATFORM_ANDROID)
     if (!SDL_InitSubSystem(SDL_INIT_HAPTIC))
     {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "No haptics: %s", SDL_GetError());
@@ -31,10 +29,6 @@ void haptics_open(Haptics* haptics)
         return;
     }
     SDL_Log("Vibrator: %s", SDL_GetHapticName(haptics->device));
-#else
-    // Desktop: a rumbling gamepad isn't the phone in the hand.
-    (void)haptics;
-#endif
 }
 
 void haptics_close(Haptics* haptics)
@@ -48,14 +42,8 @@ void haptics_close(Haptics* haptics)
 
 void haptics_buzz(const Haptics* haptics)
 {
-#if defined(SDL_PLATFORM_EMSCRIPTEN)
-    // In a browser: the Vibration API (Chrome on Android; elsewhere nothing).
-    (void)haptics;
-    emscripten_vibrate(static_cast<int>(BUZZ_MS));
-#else
     if (haptics->device != nullptr)
     {
         SDL_PlayHapticRumble(haptics->device, BUZZ_STRENGTH, BUZZ_MS);
     }
-#endif
 }

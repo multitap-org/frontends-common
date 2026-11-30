@@ -138,7 +138,6 @@ add_library(frontend_common STATIC
     app_shell.cpp
     app_links.cpp
     audio_output.cpp
-    haptics.cpp
     frame_timing.cpp
     app_paths.cpp
     app_assets.cpp
@@ -218,6 +217,16 @@ if(EMSCRIPTEN)
     target_sources(frontend_common PRIVATE app_loop_web.cpp app_storage_web.cpp)
 else()
     target_sources(frontend_common PRIVATE app_loop.cpp app_storage.cpp)
+endif()
+
+# The vibrator (haptics.h): SDL's haptic device on Android, the browser's
+# Vibration API under Emscripten, nothing elsewhere.
+if(ANDROID)
+    target_sources(frontend_common PRIVATE haptics_android.cpp)
+elseif(EMSCRIPTEN)
+    target_sources(frontend_common PRIVATE haptics_web.cpp)
+else()
+    target_sources(frontend_common PRIVATE haptics_none.cpp)
 endif()
 
 # GameMode (deps/gamemode, BSD-3-Clause): only its client header, which
