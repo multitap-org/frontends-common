@@ -164,6 +164,13 @@ add_library(frontend_common STATIC
     frame_delay.cpp
     input_devices.cpp
     input_bindings.cpp
+    input_defaults.cpp
+    input_controllers.cpp
+    input_ports.cpp
+    input_remaps.cpp
+    input_capture.cpp
+    input_update.cpp
+    input_game_layer.cpp
     input_sdl.cpp
     input_config.cpp
     input_sdl_mapping.cpp
