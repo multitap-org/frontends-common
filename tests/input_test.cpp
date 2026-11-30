@@ -775,6 +775,12 @@ static void test_menus_and_defaults()
     delete system;
 }
 
+// A RetroPad button's bit (bit N = RETRO_DEVICE_ID_JOYPAD_N).
+static uint16_t pad_bit(InputAction a)
+{
+    return static_cast<uint16_t>(1u << static_cast<uint32_t>(a));
+}
+
 // A RetroPad device (a screen pad, a phone app's): on port 1 it drives the
 // interface with its own buttons; a remote one (game-only) never does.
 static void test_retropad_interface()
@@ -788,15 +794,14 @@ static void test_retropad_interface()
     system->settings.ui_active = true;
     InputFrame out = {};
     const int16_t centered[2][2] = {};
-    auto bit = [](InputAction a) { return static_cast<uint16_t>(1u << static_cast<uint32_t>(a)); };
     frame(system, 0, &out);
-    input_devices_set_retropad(&system->devices, screen, static_cast<uint16_t>(bit(InputAction::pad_down) | bit(InputAction::pad_b)), centered);
+    input_devices_set_retropad(&system->devices, screen, static_cast<uint16_t>(pad_bit(InputAction::pad_down) | pad_bit(InputAction::pad_b)), centered);
     out = {};
     frame(system, 16, &out);
     check(out.gamepad_held[static_cast<uint32_t>(InputAction::ui_down)], "retropad ui: the d-pad moves");
     check(out.gamepad_held[static_cast<uint32_t>(InputAction::ui_accept)], "retropad ui: B accepts");
     check(!out.gamepad_held[static_cast<uint32_t>(InputAction::ui_back)], "retropad ui: A isn't held");
-    input_devices_set_retropad(&system->devices, screen, bit(InputAction::pad_start), centered);
+    input_devices_set_retropad(&system->devices, screen, pad_bit(InputAction::pad_start), centered);
     out = {};
     frame(system, 32, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::ui_open_menu)], "retropad ui: START opens the menu bar");
@@ -805,7 +810,7 @@ static void test_retropad_interface()
     input_devices_set_retropad(&system->devices, screen, 0, centered);
     input_devices_find(&system->devices, screen)->game_only = true;
     frame(system, 48, &out);
-    input_devices_set_retropad(&system->devices, screen, bit(InputAction::pad_down), centered);
+    input_devices_set_retropad(&system->devices, screen, pad_bit(InputAction::pad_down), centered);
     out = {};
     frame(system, 64, &out);
     check(!out.held[static_cast<uint32_t>(InputAction::ui_down)], "retropad ui: a remote one never drives it");
