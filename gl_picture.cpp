@@ -32,19 +32,12 @@ bool gl_picture_prepare(GlPicture* picture, GlContext* context, const GlStreamin
 
     // Bilinear: the shown part, same size. Sharp bilinear: scaled up by the
     // whole part of the scale, within the GPU's texture size limit.
-    uint32_t prescale_x = viewport->filter == ViewportFilter::sharp_bilinear ? viewport->prescale_x : 1;
-    uint32_t prescale_y = viewport->filter == ViewportFilter::sharp_bilinear ? viewport->prescale_y : 1;
     uint64_t limit = static_cast<uint64_t>(context->max_texture_size);
-    while (prescale_x > 1 && static_cast<uint64_t>(viewport->source_width) * prescale_x > limit)
-    {
-        prescale_x--;
-    }
-    while (prescale_y > 1 && static_cast<uint64_t>(viewport->source_height) * prescale_y > limit)
-    {
-        prescale_y--;
-    }
-    uint32_t width = viewport->source_width * prescale_x;
-    uint32_t height = viewport->source_height * prescale_y;
+    uint32_t prescale_x = 0;
+    uint32_t prescale_y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    viewport_copy_size(viewport, limit, &width, &height, &prescale_x, &prescale_y);
     if (picture->texture == 0 || width != picture->width || height != picture->height)
     {
         gl_render_target_destroy(context, &picture->texture, &picture->framebuffer);

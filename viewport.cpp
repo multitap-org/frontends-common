@@ -200,3 +200,24 @@ bool viewport_picture_size(const ViewportInput* input, uint32_t factor, uint32_t
     *width = round_to_pixels(static_cast<double>(*height) * aspect);
     return true;
 }
+
+void viewport_copy_size(const ViewportResult* viewport, uint64_t limit, uint32_t* copy_width, uint32_t* copy_height,
+                        uint32_t* copy_prescale_x, uint32_t* copy_prescale_y)
+{
+    uint32_t prescale_x = viewport->filter == ViewportFilter::sharp_bilinear ? viewport->prescale_x : 1;
+    uint32_t prescale_y = viewport->filter == ViewportFilter::sharp_bilinear ? viewport->prescale_y : 1;
+    while (prescale_x > 1 && static_cast<uint64_t>(viewport->source_width) * prescale_x > limit)
+    {
+        prescale_x--;
+    }
+    while (prescale_y > 1 && static_cast<uint64_t>(viewport->source_height) * prescale_y > limit)
+    {
+        prescale_y--;
+    }
+    uint32_t width = viewport->source_width * prescale_x;
+    uint32_t height = viewport->source_height * prescale_y;
+    *copy_width = width;
+    *copy_height = height;
+    *copy_prescale_x = prescale_x;
+    *copy_prescale_y = prescale_y;
+}

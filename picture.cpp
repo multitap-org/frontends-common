@@ -167,19 +167,12 @@ bool picture_prepare(Picture* picture, const VulkanContext* context, const Strea
 
     // Bilinear: a copy of the shown part, same size. Sharp bilinear: scaled
     // up by the whole part of the scale, within the GPU's image size limit.
-    uint32_t prescale_x = viewport->filter == ViewportFilter::sharp_bilinear ? viewport->prescale_x : 1;
-    uint32_t prescale_y = viewport->filter == ViewportFilter::sharp_bilinear ? viewport->prescale_y : 1;
     uint32_t limit = context->physical_device_properties.limits.maxImageDimension2D;
-    while (prescale_x > 1 && static_cast<uint64_t>(viewport->source_width) * prescale_x > limit)
-    {
-        prescale_x--;
-    }
-    while (prescale_y > 1 && static_cast<uint64_t>(viewport->source_height) * prescale_y > limit)
-    {
-        prescale_y--;
-    }
-    uint32_t width = viewport->source_width * prescale_x;
-    uint32_t height = viewport->source_height * prescale_y;
+    uint32_t prescale_x = 0;
+    uint32_t prescale_y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    viewport_copy_size(viewport, limit, &width, &height, &prescale_x, &prescale_y);
 
     if (picture->image == VK_NULL_HANDLE || width != picture->width || height != picture->height)
     {

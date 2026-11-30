@@ -127,3 +127,9 @@ bool viewport_compute(const ViewportInput* input, ViewportResult* result);
 // has no window to follow here, so it counts as the core's aspect.
 // False if the frame has no size or factor is 0.
 bool viewport_picture_size(const ViewportInput* input, uint32_t factor, uint32_t* width, uint32_t* height);
+
+// The size of a copy of the viewport's shown part for its filter: the source
+// size times the prescale (sharp bilinear; 1 for the others), each prescale
+// lowered until that side fits in `limit` (the GPU's largest image side).
+void viewport_copy_size(const ViewportResult* viewport, uint64_t limit, uint32_t* copy_width, uint32_t* copy_height,
+                        uint32_t* copy_prescale_x, uint32_t* copy_prescale_y);
