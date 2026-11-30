@@ -351,7 +351,6 @@ if(TARGET multitap_net)
         net_service_beacon.cpp
         net_client_service.cpp
         net_client_service_audio.cpp
-        net_build.cpp
         net_stream.cpp
         net_input.cpp
         input_net.cpp
@@ -359,19 +358,31 @@ if(TARGET multitap_net)
     if(MULTITAP_ARCHIVES)
         target_sources(frontend_net PRIVATE net_content_folders.cpp)   # the host's game folders browse archives
     endif()
+    # Where the program is (net_build.h): the native activity's library on Android,
+    # the page's hash in the browser, the executable elsewhere.
+    if(ANDROID)
+        target_sources(frontend_net PRIVATE net_build_program_android.cpp)
+    elseif(EMSCRIPTEN)
+        target_sources(frontend_net PRIVATE net_build_program_web.cpp)
+    else()
+        target_sources(frontend_net PRIVATE net_build_program.cpp)
+    endif()
     target_include_directories(frontend_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     find_package(Threads REQUIRED)   # net_service's and net_client_service's threads
     target_link_libraries(frontend_net PUBLIC multitap_net frontend_common Threads::Threads)
     if(TARGET frontend_download)
         # Build proofs (net_build.h): signature checks and the record's download.
         target_link_libraries(frontend_net PUBLIC frontend_download)
-        target_compile_definitions(frontend_net PRIVATE MULTITAP_NET_BUILD_PROOF=1)
+        target_sources(frontend_net PRIVATE net_build_proof.cpp)
     elseif(EMSCRIPTEN AND TARGET multitap_dep_monocypher)
         # In the browser: signature checks only. The page hashes the program
-        # and fetches the record (net_build.cpp, web/multitap-page.js).
-        target_sources(frontend_net PRIVATE signature.cpp)
+        # and fetches the record (net_build_program_web.cpp, net_build_proof.cpp,
+        # web/multitap-page.js).
+        target_sources(frontend_net PRIVATE signature.cpp net_build_proof.cpp)
         target_link_libraries(frontend_net PRIVATE multitap_dep_monocypher)
-        target_compile_definitions(frontend_net PRIVATE MULTITAP_NET_BUILD_PROOF=1)
+    else()
+        # No downloads: no proofs, every build unsigned.
+        target_sources(frontend_net PRIVATE net_build_none.cpp)
     endif()
     multitap_set_project_flags(frontend_net)
 

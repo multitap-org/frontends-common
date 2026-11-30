@@ -1,130 +1,27 @@
-// Build identity and proofs: where the program is, its hash, the signed record (net_build.h).
+// The build's signed record: check a peer's (net_build_verify), load or fetch
+// our own (net_build_proof_load, net_build_proof_fetch_later) (net_build.h).
+// Builds without downloads have net_build_none.cpp instead; CMake picks one.
 
 #include "net_build.h"
 
-#include <cstdio>
 #include <cstring>
 #include <thread>
 
-#include <SDL3/SDL.h>
-
-#if defined(__ANDROID__)
-#include <dlfcn.h>
-#elif defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
 #endif
 
 #include "host_fs.h"
 #include "host_log.h"
-
-#if defined(__ANDROID__)
-
-// Its address is inside the library this code is linked into: libmain.so.
-static const char LIBRARY_MARK = 0;
-
-// The file mapped at `address`, from /proc/self/maps ("start-end perms offset
-// dev inode path"): for an Android whose dladdr gives the library's name
-// without its folder.
-static bool mapped_file(const void* address, std::string* out)
-{
-    FILE* maps = std::fopen("/proc/self/maps", "r");
-    if (maps == nullptr)
-    {
-        return false;
-    }
-    uintptr_t at = reinterpret_cast<uintptr_t>(address);
-    char line[1024];
-    bool found = false;
-    while (!found && std::fgets(line, sizeof(line), maps) != nullptr)
-    {
-        unsigned long long start = 0;
-        unsigned long long end = 0;
-        int path_at = 0;
-        if (std::sscanf(line, "%llx-%llx %*s %*s %*s %*s %n", &start, &end, &path_at) >= 2 && path_at > 0 &&
-            at >= start && at < end && line[path_at] == '/')
-        {
-            std::string path = line + path_at;
-            while (!path.empty() && (path.back() == '\n' || path.back() == ' '))
-            {
-                path.pop_back();
-            }
-            *out = path;
-            found = true;
-        }
-    }
-    std::fclose(maps);
-    return found;
-}
-
-bool net_build_find_program(const char* program, NetBuildIdentity* build)
-{
-    (void)program;   // the activity's library, whatever the app is called
-    build->exe_sha256.clear();
-    build->exe_path.clear();
-    Dl_info info = {};
-    if (dladdr(&LIBRARY_MARK, &info) != 0 && info.dli_fname != nullptr && info.dli_fname[0] == '/')
-    {
-        build->exe_path = info.dli_fname;
-    }
-    else if (!mapped_file(&LIBRARY_MARK, &build->exe_path))
-    {
-        host_log(LogLevel::warning, "Network: can't find this app's own library (unsigned)");
-    }
-    return true;
-}
-
-#elif defined(__EMSCRIPTEN__)
-
-EM_JS_DEPS(net_build, "$stringToUTF8,$UTF8ToString,$FS");
-
-// The page's hash of this build (web/multitap-page.js), into `out`: its
-// length (0 when the page has none), or -1 while the page works it out. On
-// the page's main thread, where the frontend's loop runs.
-EM_JS(int, net_build_web_hash, (char* out, int size), {
-    var hash = globalThis.multitap_build_sha256;
-    if (hash === undefined)
-    {
-        return -1;
-    }
-    stringToUTF8(hash, out, size);
-    return hash.length;
-});
-
-bool net_build_find_program(const char* program, NetBuildIdentity* build)
-{
-    (void)program;
-    char hash[96] = {};
-    int length = net_build_web_hash(hash, static_cast<int>(sizeof(hash)));
-    if (length < 0)
-    {
-        return false;
-    }
-    build->exe_path.clear();
-    build->exe_sha256 = length == 64 ? hash : "";
-    return true;
-}
-
-#else
-
-bool net_build_find_program(const char* program, NetBuildIdentity* build)
-{
-    const char* base = SDL_GetBasePath();
-    build->exe_sha256.clear();
-    build->exe_path = std::string(base != nullptr ? base : "") + program;
-#if defined(_WIN32)
-    build->exe_path += ".exe";
-#endif
-    return true;
-}
-
-#endif
-
-#if defined(MULTITAP_NET_BUILD_PROOF)
 #if !defined(__EMSCRIPTEN__)
 #include "file_hash.h"
 #include "net_http.h"
 #endif
 #include "signature.h"
+
+#if defined(__EMSCRIPTEN__)
+EM_JS_DEPS(net_build_proof, "$stringToUTF8,$UTF8ToString,$FS");
+#endif
 
 // The releases key's public half (index_sign keygen on the releases
 // publisher, the VPS's /srv/multitap/sites/releases-keys/public.key), in hex;
@@ -394,30 +291,3 @@ void net_build_proof_fetch_later(const NetBuildIdentity* build, const char* cach
     }).detach();
 #endif
 }
-
-#else   // no downloads in this build (frontend_download): no proofs, every build unsigned
-
-bool net_build_verify(void* user, const NetDeviceInfo* info)
-{
-    (void)user;
-    (void)info;
-    return false;
-}
-
-bool net_build_proof_load(const NetBuildIdentity* build, const char* cache_dir, bool fetch, NetDeviceInfo* info)
-{
-    (void)build;
-    (void)cache_dir;
-    (void)fetch;
-    info->record_size = 0;
-    info->signature_size = 0;
-    return false;
-}
-
-void net_build_proof_fetch_later(const NetBuildIdentity* build, const char* cache_dir)
-{
-    (void)build;
-    (void)cache_dir;
-}
-
-#endif
