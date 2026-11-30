@@ -1,3 +1,7 @@
+// The picture on screen (video_output.h): each step goes to the Vulkan
+// modules (shader_chain, picture, screen_effect) or the GL ones (gl_*), by
+// the API the shell runs on.
+
 #include "video_output.h"
 
 #include <SDL3/SDL_log.h>

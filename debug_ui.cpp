@@ -1,3 +1,6 @@
+// Dear ImGui glue (debug_ui.h): the context, the SDL3 and OpenGL backends, the
+// frame, and ui_texture.h for GL. ImGui's Vulkan backend is debug_ui_vulkan.cpp.
+
 #include "debug_ui.h"
 
 #include <cstdlib>
@@ -136,6 +139,7 @@ void debug_ui_begin_frame()
     ImGui::NewFrame();
 }
 
+// With the ImGui context, which is global too.
 static DebugUiDrawDataHook g_draw_data_hook = nullptr;
 static void*               g_draw_data_hook_user = nullptr;
 

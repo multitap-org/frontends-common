@@ -1,3 +1,5 @@
+// The Vulkan instance, GPU choice, device and memory helpers (vk_context.h).
+
 #include "vk_context.h"
 
 #include <cstring>

@@ -1,3 +1,5 @@
+// Image barriers for both Vulkan paths (vk_barrier.h).
+
 #include "vk_barrier.h"
 
 #include <SDL3/SDL_log.h>

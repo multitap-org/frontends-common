@@ -1,3 +1,5 @@
+// Per-frame command recording and present on Vulkan (renderer.h).
+
 #include "renderer.h"
 
 #include <SDL3/SDL_log.h>

@@ -17,7 +17,8 @@
 // reads, because barriers cover everything submitted earlier on the queue.
 //
 // The texture has a fixed capacity; uploads may be smaller (the core's current
-// size). Draw only the uploaded region: see streaming_texture_uv_max().
+// size). Draw only the uploaded region (content_width / content_height;
+// video_texture_uv_max()).
 
 #include <cstdint>
 #include <vulkan/vulkan.h>

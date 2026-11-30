@@ -1,3 +1,6 @@
+// A CPU-filled texture on either API (video_texture.h): StreamingTexture on
+// Vulkan, GlStreamingTexture on OpenGL ES.
+
 #include "video_texture.h"
 
 #include "app_shell.h"

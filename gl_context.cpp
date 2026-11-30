@@ -1,3 +1,5 @@
+// OpenGL ES: the GL functions, the copy program and the context (gl_context.h).
+
 #include "gl_context.h"
 
 #include <cstdio>

@@ -145,7 +145,8 @@ bool shader_chain_set_param(ShaderChain* chain, const ShaderLibrary* library, ui
 bool shader_chain_prepare(ShaderChain* chain, const VulkanContext* context, const StreamingTexture* source,
                           const ViewportResult* viewport);
 
-// Adds the output to `draw_list`; the viewport's (0, 0) is at (origin_x, origin_y).
+// What the GUI draws: the output, 1:1 (shown_image.h); the viewport's (0, 0)
+// is at (origin_x, origin_y).
 bool shader_chain_shown_image(const ShaderChain* chain, float origin_x, float origin_y, ShownImage* image);
 
 // Records the input copy and the stages' passes into `command_buffer`

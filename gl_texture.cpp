@@ -1,3 +1,5 @@
+// video_texture.h's textures and render targets on OpenGL ES (gl_texture.h).
+
 #include "gl_texture.h"
 
 #include <SDL3/SDL_log.h>

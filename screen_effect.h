@@ -98,7 +98,8 @@ void screen_effect_destroy(ScreenEffect* effect, const VulkanContext* context);
 // draw the picture without the pass this frame (logged once if it can't be made).
 bool screen_effect_prepare(ScreenEffect* effect, const VulkanContext* context, const ViewportResult* viewport);
 
-// Adds the target to `draw_list`; the viewport's (0, 0) is at (origin_x, origin_y).
+// What the GUI draws: the target, 1:1 (shown_image.h); the viewport's (0, 0)
+// is at (origin_x, origin_y).
 bool screen_effect_shown_image(const ScreenEffect* effect, float origin_x, float origin_y, ShownImage* image);
 
 // Copies the target into the capture buffer on the next record (makes the

@@ -1,3 +1,5 @@
+// Our .glpreset shader chain on OpenGL ES (gl_shader_chain.h).
+
 #include "gl_shader_chain.h"
 
 #include <cstdio>

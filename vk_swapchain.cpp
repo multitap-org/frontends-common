@@ -1,3 +1,5 @@
+// The main window's swapchain (vk_swapchain.h).
+
 #include "vk_swapchain.h"
 
 #include <SDL3/SDL_log.h>
@@ -34,8 +36,7 @@ static uint32_t clamp_u32(uint32_t value, uint32_t min_value, uint32_t max_value
 }
 
 // Dear ImGui authors its colors in sRGB, so a UNORM target with the sRGB color
-// space is the correct match for the debug UI. (Core video output gets its own
-// decision when we add it.)
+// space is the correct match for the debug UI.
 static VkSurfaceFormatKHR choose_surface_format(VkPhysicalDevice physical_device, VkSurfaceKHR surface)
 {
     uint32_t format_count = 0;

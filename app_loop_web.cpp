@@ -1,10 +1,11 @@
+// The browser: its animation frames drive the frontend's loop (see app_loop.h).
+// The desktop and Android side is app_loop.cpp.
+
 #include "app_loop.h"
 
 #include <SDL3/SDL.h>
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
-
-// The browser: its animation frames drive the frontend's loop (see app_loop.h).
 
 struct WebLoop
 {
@@ -16,6 +17,8 @@ struct WebLoop
     void*         open_data = nullptr;
 };
 
+// Global: the browser's callbacks (emscripten_set_main_loop_arg aside) carry
+// no pointer of ours.
 static WebLoop g_loop = {};
 
 void app_loop_prepare_window(SDL_Window* window)

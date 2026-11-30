@@ -50,7 +50,7 @@ struct VideoOutput
     bool effect_on = false;   // this frame goes through the screen effect pass (set by video_output_prepare)
     ScreenEffectParams effect = {};   // this frame's knobs (video_output_set_effect)
 
-    // Vulkan, underneath (only video_output.cpp looks inside).
+    // Vulkan, underneath (only video_output.cpp, and its tests, look inside).
     ShaderChain chain   = {};
     Picture     picture = {};
     ScreenEffect effect_pass = {};

@@ -1,3 +1,5 @@
+// The core's picture on OpenGL ES (gl_picture.h).
+
 #include "gl_picture.h"
 
 #include <SDL3/SDL_log.h>

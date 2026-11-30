@@ -1,6 +1,7 @@
-#include "app_loop.h"
+// Desktop and Android: the frontend's own loop (see app_loop.h). The
+// browser's side is app_loop_web.cpp.
 
-// Desktop and Android: the frontend's own loop (see app_loop.h).
+#include "app_loop.h"
 
 void app_loop_prepare_window(SDL_Window* window)
 {

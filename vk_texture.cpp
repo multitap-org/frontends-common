@@ -1,3 +1,5 @@
+// StreamingTexture: a texture the CPU updates every frame (vk_texture.h).
+
 #include "vk_texture.h"
 
 #include <cstring>

@@ -1,7 +1,7 @@
 #pragma once
 
 // Vulkan instance, physical device and logical device.
-// Shared by all frontends (frontends/common).
+// Shared by all frontends (frontends-common).
 //
 // Creation is split in two steps because choosing a GPU needs a surface
 // (to check it can present to our window), and the surface needs an instance:

@@ -1,3 +1,6 @@
+// librashader presets on Vulkan (shader_chain.h): loading the library, and
+// the two-stage chain on the core's picture.
+
 #include "shader_chain.h"
 
 #include <SDL3/SDL_log.h>

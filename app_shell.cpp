@@ -1,3 +1,7 @@
+// The window and the shell (app_shell.h): SDL, choosing the GPU API, the
+// per-frame steps and settings, with the OpenGL ES side inline. The Vulkan
+// side is app_shell_vulkan.cpp.
+
 #include "app_shell.h"
 
 #include <cstdio>

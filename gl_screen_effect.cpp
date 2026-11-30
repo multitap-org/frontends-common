@@ -1,3 +1,5 @@
+// The screen effect pass on OpenGL ES (gl_screen_effect.h).
+
 #include "gl_screen_effect.h"
 
 #include <cstring>

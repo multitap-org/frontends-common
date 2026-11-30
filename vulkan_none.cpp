@@ -3,7 +3,8 @@
 // without Vulkan (MULTITAP_GPU_VULKAN off: the Android 5 APK, where nothing
 // may link libvulkan.so). The shell never runs on Vulkan in such a build, so
 // none of these is reached except shader_library_load, which says there's
-// no library (librashader's runtime here is Vulkan's).
+// no library (librashader's runtime here is Vulkan's), and
+// shader_library_unload.
 
 #include <SDL3/SDL_log.h>
 

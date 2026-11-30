@@ -1,9 +1,9 @@
 #pragma once
 
-// Everything a frontend needs before it draws anything: SDL, the window, Vulkan
-// (instance, device, surface, swapchain, renderer) and the Dear ImGui debug UI.
-// Every frontend (piccolo, the host-libretro test frontend) uses this instead of
-// its own copy.
+// Everything a frontend needs before it draws anything: SDL, the window, the
+// GPU (Vulkan: instance, device, surface, swapchain, renderer; else OpenGL ES)
+// and Dear ImGui. Every frontend (piccolo, piccoletto, the host-libretro test
+// frontend) uses this instead of its own copy.
 //
 // Each frame:
 //
@@ -12,7 +12,7 @@
 //       ... build ImGui UI ...
 //       if (app_shell_acquire(&shell))       // a swapchain image is ours, recording started
 //       {
-//           ... optional uploads into renderer_command_buffer(&shell.renderer) ...
+//           ... uploads (video_texture_upload) and video_output_record() ...
 //       }
 //       if (!app_shell_present(&shell, clear)) { fatal error }
 //   }
@@ -73,6 +73,8 @@ struct AppShell
     GlContext       gl             = {};      // api == gl
     VulkanContext   vulkan         = {};
     VkSurfaceKHR    surface        = VK_NULL_HANDLE;
+    // GL keeps its vsync and frame settings in these too (swapchain.vsync,
+    // renderer.frames_in_flight, renderer.wait_for_present).
     VulkanSwapchain swapchain      = {};
     Renderer        renderer       = {};
     bool            sdl_ready      = false;
@@ -108,8 +110,9 @@ bool app_shell_process_event(AppShell* shell, const SDL_Event* event);
 // Returns false when the window is minimized (nothing to draw; it sleeps briefly).
 bool app_shell_begin_frame(AppShell* shell);
 
-// Acquires the next swapchain image and starts command recording. Returns true
-// if recording started; callers may then record uploads (outside the rendering pass).
+// Acquires the next swapchain image and starts command recording (GL: always
+// true inside a frame). Returns true if recording started; callers may then
+// record uploads (outside the rendering pass).
 bool app_shell_acquire(AppShell* shell);
 
 // Turns vsync on (FIFO) or off (MAILBOX, else IMMEDIATE), recreating the

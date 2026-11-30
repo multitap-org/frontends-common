@@ -1,7 +1,9 @@
 #pragma once
 
-// Dear ImGui setup for a frontend's development/debug UI.
+// Dear ImGui setup for a frontend's UI (the name is from when it was a debug UI).
 // Thin wrapper over the official imgui SDL3 + Vulkan / OpenGL backends (deps/imgui/backends).
+// Textures ImGui draws: debug_ui implements ui_texture.h (ui_texture_add_vulkan,
+// ui_texture_from_gl, ui_texture_remove) for ImGui.
 
 #include <cstdint>
 #include <SDL3/SDL_video.h>   // SDL_GLContext
@@ -30,7 +32,7 @@ bool debug_ui_process_event(const SDL_Event* event);
 void debug_ui_begin_frame();
 
 // Finishes the imgui frame and records its draw commands. Must be called inside
-// the active rendering pass (between renderer_begin_frame and renderer_end_frame).
+// the active rendering pass (between renderer_begin_rendering and renderer_end_frame).
 void debug_ui_render(VkCommandBuffer command_buffer);
 // GL: draws into the bound framebuffer (the window's), right away.
 void debug_ui_render_gl();
@@ -46,6 +48,3 @@ void debug_ui_end_frame_without_render();
 
 // Call after the swapchain was recreated (image count may have changed).
 void debug_ui_on_swapchain_recreated(const VulkanSwapchain* swapchain);
-
-// Textures ImGui draws: debug_ui implements ui_texture.h (ui_texture_add_vulkan,
-// ui_texture_from_gl, ui_texture_remove) for ImGui.

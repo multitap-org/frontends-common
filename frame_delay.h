@@ -11,8 +11,8 @@
 //   2. the first FRAME_DELAY_WARMUP_SECONDS of play don't count: a game's
 //      first seconds stall on their own (the core starting, textures,
 //      GameMode switching the governor), which says nothing about the delay;
-//   3. each missed refresh (frame_timing.h: a loop of 1.5 periods or more)
-//      lowers it FRAME_DELAY_LOWER_MS;
+//   3. each missed refresh (frame_timing.h: the core frames a whole period
+//      behind, or a loop of 1.5 periods or more) lowers it FRAME_DELAY_LOWER_MS;
 //   4. FRAME_DELAY_LOCK_SECONDS of play in a row without a miss locks it for
 //      the rest of the game. Uninterrupted: a miss, a pause, the menu or
 //      another window having focus start the count over
