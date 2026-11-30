@@ -349,6 +349,7 @@ if(TARGET multitap_net)
         net_service_stream.cpp
         net_service_beacon.cpp
         net_client_service.cpp
+        net_client_service_audio.cpp
         net_build.cpp
         net_stream.cpp
         net_input.cpp

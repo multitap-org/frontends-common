@@ -94,7 +94,8 @@ struct NetClientServiceFrame
 // frame must match the frames that went by times samples_per_frame (so
 // audio the host sent in one go for two loops isn't taken for a loss). A
 // gap longer than max_gap, or more audio than the frames account for by as
-// much, starts over (a pause, a fast forward). Pure, for tests.
+// much, starts over (a pause, a fast forward). Pure, for tests (it lives in
+// net_client_service_audio.cpp).
 struct NetAudioGaps
 {
     bool     started = false;
