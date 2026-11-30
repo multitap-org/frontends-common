@@ -23,7 +23,7 @@ EM_JS(double, web_display_hz, (), {
 #endif
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Window
 // ---------------------------------------------------------------------------
 
 bool app_shell_window_size_in_pixels(SDL_Window* window, uint32_t* width, uint32_t* height)
@@ -111,6 +111,10 @@ bool app_shell_create_window(AppShell* shell, const AppShellConfig* config, SDL_
     set_window_icon(shell->window, config);
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Create, destroy
+// ---------------------------------------------------------------------------
 
 bool app_shell_create(AppShell* shell, const AppShellConfig* config)
 {
@@ -283,6 +287,10 @@ bool app_shell_present(AppShell* shell, ClearColor clear_color)
     return app_shell_vulkan_present(shell, clear_color, acquired);
 }
 
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
 bool app_shell_set_vsync(AppShell* shell, bool vsync)
 {
     if (shell->swapchain.vsync == vsync)
@@ -295,6 +303,15 @@ bool app_shell_set_vsync(AppShell* shell, bool vsync)
         return app_shell_gl_set_vsync(shell, vsync);
     }
     return app_shell_vulkan_set_vsync(shell);
+}
+
+bool app_shell_vsync_forced(const AppShell* shell)
+{
+    if (shell->api == GpuApi::gl)
+    {
+        return app_shell_gl_vsync_forced(shell);
+    }
+    return app_shell_vulkan_vsync_forced(shell);
 }
 
 double app_shell_display_refresh_hz(const AppShell* shell)
@@ -316,15 +333,6 @@ double app_shell_display_refresh_hz(const AppShell* shell)
     }
     return static_cast<double>(mode->refresh_rate);
 #endif
-}
-
-bool app_shell_vsync_forced(const AppShell* shell)
-{
-    if (shell->api == GpuApi::gl)
-    {
-        return app_shell_gl_vsync_forced(shell);
-    }
-    return app_shell_vulkan_vsync_forced(shell);
 }
 
 void app_shell_set_frames_in_flight(AppShell* shell, uint32_t count)
@@ -356,6 +364,10 @@ bool app_shell_waits_for_screen(const AppShell* shell)
 {
     return shell->api == GpuApi::vulkan && app_shell_vulkan_waits_for_screen(shell);
 }
+
+// ---------------------------------------------------------------------------
+// GPU info
+// ---------------------------------------------------------------------------
 
 void app_shell_gpu_info(const AppShell* shell, AppShellGpuInfo* info)
 {

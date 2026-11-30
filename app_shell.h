@@ -115,6 +115,10 @@ bool app_shell_begin_frame(AppShell* shell);
 // record uploads (outside the rendering pass).
 bool app_shell_acquire(AppShell* shell);
 
+// Draws the ImGui UI and presents (acquiring first if the caller didn't).
+// Returns false only on a fatal Vulkan error.
+bool app_shell_present(AppShell* shell, ClearColor clear_color);
+
 // Turns vsync on (FIFO) or off (MAILBOX, else IMMEDIATE), recreating the
 // swapchain if it changes. Returns false only on a fatal error.
 bool app_shell_set_vsync(AppShell* shell, bool vsync);
@@ -151,7 +155,3 @@ struct AppShellGpuInfo
     char validation[64];   // "Validation: on"
 };
 void app_shell_gpu_info(const AppShell* shell, AppShellGpuInfo* info);
-
-// Draws the ImGui UI and presents (acquiring first if the caller didn't).
-// Returns false only on a fatal Vulkan error.
-bool app_shell_present(AppShell* shell, ClearColor clear_color);
