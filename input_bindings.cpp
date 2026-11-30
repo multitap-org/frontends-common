@@ -541,18 +541,6 @@ InputProfile* input_profile_for(InputSystem* system, const std::string& id)
     return &system->profiles.back();
 }
 
-static const InputProfile* find_profile(const InputSystem* system, const std::string& id)
-{
-    for (size_t p = 0; p < system->profiles.size(); p++)
-    {
-        if (system->profiles[p].id == id)
-        {
-            return &system->profiles[p];
-        }
-    }
-    return nullptr;
-}
-
 static void add_from_profile(InputSystem* system, const InputDevice* device, const InputProfile* profile)
 {
     InputBindingSet bindings = {};
@@ -593,7 +581,7 @@ void input_add_controllers_for_device(InputSystem* system, uint32_t device_id)
     }
     if (device->kind == InputDeviceKind::gamepad)
     {
-        const InputProfile* profile = find_profile(system, device->guid);
+        const InputProfile* profile = input_profile(system, device->guid);
         InputDevice* writable = input_devices_find(&system->devices, device_id);
         if (profile != nullptr && writable != nullptr)
         {
@@ -604,14 +592,14 @@ void input_add_controllers_for_device(InputSystem* system, uint32_t device_id)
     }
     if (device->kind == InputDeviceKind::mouse)
     {
-        add_from_profile(system, device, find_profile(system, "mouse"));   // (every mouse: one profile)
+        add_from_profile(system, device, input_profile(system, "mouse"));   // (every mouse: one profile)
         return;
     }
     // The keyboard: "keyboard", then "keyboard.2", "keyboard.3"... while they exist.
-    add_from_profile(system, device, find_profile(system, "keyboard"));
+    add_from_profile(system, device, input_profile(system, "keyboard"));
     for (uint32_t part = 2; part < 64; part++)
     {
-        const InputProfile* profile = find_profile(system, "keyboard." + std::to_string(part));
+        const InputProfile* profile = input_profile(system, "keyboard." + std::to_string(part));
         if (profile == nullptr)
         {
             break;
