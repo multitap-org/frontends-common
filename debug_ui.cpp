@@ -64,7 +64,7 @@ bool debug_ui_init_gl(SDL_Window* window, SDL_GLContext context, const char* gls
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ImGui_ImplOpenGL3_Init failed");
         return false;
     }
-    g_renderer = DebugUiRenderer::gl;
+    debug_ui_set_renderer(DebugUiRenderer::gl);
     return true;
 }
 
