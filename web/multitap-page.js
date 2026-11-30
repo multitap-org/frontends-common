@@ -79,7 +79,8 @@ function multitap_page_follow_stage() {
 // The screen's refresh rate, measured (browsers don't tell it, and a phone's
 // changes: an S22 runs 60, 48, 96 or 120 Hz): the median of the last
 // animation frames' intervals, in globalThis.multitap_display_hz (0 until
-// measured). The frontend reads it each loop (app_shell_display_refresh_hz):
+// measured). The frontend reads it each loop (app_shell_display_refresh_hz,
+// app_loop_display_hz in app_loop_web.cpp):
 // near the core's rate it runs one core frame per refresh (Vsync timing),
 // otherwise its own clock with catch-up (Exact).
 const MULTITAP_DISPLAY_FRAMES = 120;   // the intervals kept (two seconds at 60 Hz)

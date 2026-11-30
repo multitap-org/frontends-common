@@ -3,6 +3,8 @@
 
 #include "app_loop.h"
 
+#include <SDL3/SDL.h>
+
 void app_loop_prepare_window(SDL_Window* window)
 {
     (void)window;
@@ -35,4 +37,19 @@ bool app_loop_window_follows_page()
 bool app_loop_can_wait()
 {
     return true;
+}
+
+double app_loop_display_hz(SDL_Window* window)
+{
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    if (mode == nullptr)
+    {
+        return 0.0;
+    }
+    // The exact ratio when the driver gives one (59.94 = 60000/1001); else the rounded float.
+    if (mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0)
+    {
+        return static_cast<double>(mode->refresh_rate_numerator) / static_cast<double>(mode->refresh_rate_denominator);
+    }
+    return static_cast<double>(mode->refresh_rate);
 }

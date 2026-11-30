@@ -4,6 +4,7 @@
 #include "app_loop.h"
 
 #include <SDL3/SDL.h>
+#include <emscripten/em_js.h>
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 
@@ -106,4 +107,17 @@ bool app_loop_window_follows_page()
 bool app_loop_can_wait()
 {
     return false;
+}
+
+// The page measures the screen's rate (frontends-common web/multitap-page.js:
+// multitap_display_hz); 0 until it has.
+EM_JS(double, web_display_hz, (), {
+    return (typeof globalThis.multitap_display_hz === 'number') ? globalThis.multitap_display_hz : 0;
+});
+
+double app_loop_display_hz(SDL_Window* window)
+{
+    // The browser gives no mode's rate (SDL says 0), and a phone's changes.
+    (void)window;
+    return web_display_hz();
 }

@@ -47,3 +47,8 @@ bool app_loop_window_follows_page();
 // False in the browser: the frontend's own waits (frame timing, frame delay)
 // must be skipped there.
 bool app_loop_can_wait();
+
+// The refresh rate of the display `window` is on, in Hz (e.g. 59.91), or 0
+// if it isn't known. Desktop: SDL's display mode. Web: the page's measure
+// (web/multitap-page.js), since the browser gives SDL no rate.
+double app_loop_display_hz(SDL_Window* window);
