@@ -23,6 +23,17 @@
 //   [core:<core>/<device>/<id>]           a controller for one core's emulated device
 //   remap = custom                        (retropad: asked, and the RetroPad was kept)
 //   pad.a = button:east                   RetroPad changes for it (custom)
+//   combo.c1 = key:C                      an input bound to one of the core's combos
+//   macro.m1 = button:misc1               ... or macros (whether custom or not)
+//
+//   [game:<core>/<device>/<id>/<game>]    the same for one game (used instead of
+//                                         the core's in that game)
+//
+//   [combos:<core>]                       the core's combos: buttons pressed together
+//   c1 = pad.x+pad.y | NAME               (the name may be missing)
+//
+//   [macros:<core>]                       the core's macros: steps of buttons:frames
+//   m1 = pad.down:3 -:4 | once | NAME     ("-" a pause; once or repeat; the name may be missing)
 //
 // <id> is the profile id: a gamepad's GUID, "keyboard", "keyboard.2"...
 // A binding lists its sources separated by spaces; "none" unbinds. Only what

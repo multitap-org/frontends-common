@@ -46,8 +46,8 @@
 //     seconds pass); STAYS ON = a double tap turns it on, another turns it off.
 //   - Any binding can share a source with others: one key on two RetroPad
 //     buttons is a combo (L as A + B on a GBA core).
-// Turbo and macros (a source that plays a sequence) are planned on top of
-// this, as binding modes.
+// Turbo (a source's `turbo`, TURBO BUTTON), combos and macros are per core /
+// game, in remaps (InputCoreProfile).
 
 #include <cstdint>
 #include <string>
@@ -195,23 +195,25 @@ void input_sources_remove(InputSource* sources, uint32_t row);
 bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source);
 
 // The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
-// Escape goes back in the UI (Backspace is kept for rewind), F10 opens the
-// menu bar's first menu; the hotkey
-// modifier is Left Shift:
+// Escape goes back in the UI (Backspace is kept for the rewind DVR), F10
+// opens the menu bar's first menu; the hotkey modifier is Left Shift:
 // Shift + F1 quick menu, F2 save, F3 ports, F4 load, Escape menu, Space fast
-// forward, Enter pause).
+// forward, Enter pause, F11 grab mouse, F8 screenshot, Backspace the DVR).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
 // The defaults for a gamepad, by position (the RetroPad's SNES layout: B
 // bottom, A right, Y left, X top; triggers L2 / R2, stick clicks L3 / R3,
-// sticks analog). Interface: d-pad and left stick, accept = bottom, back =
-// right, shoulders page, START opens the menu bar's first menu. Hotkeys with
-// HOTKEY ENABLE = Select: Start quick menu, right button menu, R save, L
-// load, R2 fast forward, the top button the ports board.
+// sticks analog). Interface: the d-pad only (the stick is added by hand),
+// accept = bottom, back = right, shoulders page, the left button (Y) opens
+// the menu bar's first menu. Hotkeys with HOTKEY ENABLE = Select: Start
+// quick menu, the left button menu, R save, L load, R2 fast forward, the top
+// button the ports board; REMAP = Start (held, watched by the frontend). The
+// cursor on the right stick, R2 its click / trigger, L2 the other button.
 void input_default_gamepad_bindings(InputBindingSet* set);
 
 // A mouse's: its buttons on the cursor's (left = click / trigger, right =
-// the other and the lightgun's reload), its wheel.
+// the other and the lightgun's reload, middle / X1 / X2 the lightgun's aux
+// buttons), its wheel.
 void input_default_mouse_bindings(InputBindingSet* set);
 
 enum class InputHotkeyMode
@@ -241,7 +243,7 @@ struct InputSettings
     // (piccolo's MAIN MENU), except a key that is also one of its interface
     // keys (Escape, Enter...): the interface keeps it. Gamepads still need it.
     bool keyboard_hotkeys_free = false;
-    uint64_t press_ms = 5000;   // binding: how long a control waits for a press before going on
+    uint64_t press_ms = 5000;   // binding: how long a control waits for a press before going on (the frontend's; the router never reads it)
     uint64_t hold_ms = 500;     // binding: how long a gamepad's control must be held to be taken
 };
 

@@ -1,3 +1,6 @@
+// Controller layouts (layouts/<Maker>/<model>.cfg): read, listed, found by
+// id, extension or SDL type.
+
 #include "input_layouts.h"
 
 #include <SDL3/SDL.h>

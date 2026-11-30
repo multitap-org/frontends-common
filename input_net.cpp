@@ -1,3 +1,5 @@
+// Remote pads (net_input packets from network peers) into the input router.
+
 #include "input_net.h"
 
 #include <cstdio>

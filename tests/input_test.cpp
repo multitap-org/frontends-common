@@ -1,7 +1,10 @@
-// Checks the neutral input layer (input_devices, input_bindings) with no
-// hardware: sources and their text form, joining ports, a gamepad taking the
-// keyboard's port, devices leaving and coming back, hotkeys (keyboard rules,
-// HOLD, DOUBLE TAP), combos, the stick deadzone, short taps and fake gamepads.
+// Checks the neutral input layer (input_devices, input_bindings, input_config,
+// input_layouts, input_hold) with no hardware: sources and their text form,
+// joining ports, a gamepad taking the keyboard's port, devices leaving and
+// coming back, hotkeys (keyboard rules, HOLD, DOUBLE TAP), combos, the stick
+// deadzone, short taps and fake gamepads; input.cfg read and written, binding
+// by pressing, core profiles, combos and game remaps, macros, turbo, cursors,
+// layouts, pad positions, binding conflicts and the hold timer.
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 

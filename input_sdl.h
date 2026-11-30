@@ -1,9 +1,11 @@
 #pragma once
 
-// The SDL side of the input router: the keyboard (all keyboards as
-// one device, with one controller using the default keys) and every gamepad
-// SDL sees (each with a controller using the default layout, by position),
-// fed into an InputSystem from SDL events.
+// The SDL side of the input router: the keyboard (all keyboards as one
+// device; its controllers come from its profiles, a split keyboard, else one
+// with the default keys), each mouse and every gamepad SDL sees (each with a
+// controller from its profile, else the default layout, by position), fed
+// into an InputSystem from SDL events. Rumble and raw-joystick presses (for
+// controllers SDL doesn't know as gamepads) live here too.
 
 #include <cstdint>
 #include <string>
@@ -54,7 +56,7 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
 
 // Whether an opened SDL gamepad has face buttons (A and B). SDL also lists
 // devices that aren't gamepads (a TV remote's keys, keyboard receivers): the
-// router ignores those unless the user says otherwise (CONFIG > INPUT).
+// router ignores those unless the user says otherwise (SETTINGS > INPUT > DEVICES).
 bool input_sdl_has_face_buttons(SDL_Gamepad* gamepad);
 // Whether a stick axis rests at an extreme right now (INPUT_PINNED_AXIS): a
 // keyboard's thumbstick receiver reads all the way up-left from the start.

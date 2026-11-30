@@ -1,8 +1,8 @@
 #pragma once
 
 // Holding a button for a while as its own action (piccoletto: hold START for
-// the quick menu, hold BACK for HOME; piccolo's HOLD START TO REMAP widget
-// later). Plain timing on a held / not held signal, no devices: the frontend
+// the quick menu, hold BACK for HOME; piccolo's HOLD START TO REMAP card and
+// its pairing window). Plain timing on a held / not held signal, no devices: the frontend
 // says each frame whether the button is down.
 
 #include <cstdint>

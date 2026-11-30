@@ -10,7 +10,13 @@
 //   - a remote pad only plays: on port 1 with the UI up it drives nothing
 //     (a local pad on port 1 does); in a game its HOTKEY ENABLE + R fires
 //     SAVE STATE only once its device may (STREAM: input_net_set_hotkeys),
-//     and + START (QUICK MENU) and + Y (MENU) fire nothing.
+//     and + START (QUICK MENU) and + Y (MENU) fire nothing;
+//   - RetroPad packets (type 2): the phone's own mapping reaches the port as
+//     it is, START joins, a tap counts;
+//   - a sender's frame counter that jumps or starts over doesn't freeze its
+//     pad (test_frame_counter);
+//   - a guest with no free port watches and plays once one frees up
+//     (test_guest_ports).
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 

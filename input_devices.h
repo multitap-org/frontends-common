@@ -3,9 +3,10 @@
 // The input router (input_devices, input_bindings, input_config; backends
 // like input_sdl feed it): takes input from any source and routes it to the
 // game's ports, the UI and the hotkeys. This part: the physical controllers
-// and their raw state, with no libretro and no SDL in it: the keyboard, gamepads, later a phone or a network client. A backend
-// (input_sdl for SDL) adds devices and feeds their keys, buttons and axes;
-// input_bindings turns that into actions.
+// and their raw state (keyboard, gamepads, mice, remote pads, a touch pad),
+// with no libretro and no SDL in it. A backend (input_sdl for SDL, input_net
+// for remote pads, the frontend's own) adds devices and feeds their keys,
+// buttons and axes; input_bindings turns that into actions.
 //
 // Codes:
 //   keys     USB HID usage ids (SDL scancodes use the same numbers);
@@ -108,7 +109,7 @@ struct InputDevice
     std::string     name;            // as the system reports it
     bool            connected = false;
 
-    uint8_t held[INPUT_KEY_COUNT] = {};     // keyboard keys, or buttons (first INPUT_BUTTON_COUNT)
+    uint8_t held[INPUT_KEY_COUNT] = {};     // keyboard keys, or buttons (first INPUT_BUTTON_COUNT), or mouse buttons
     uint8_t tapped[INPUT_KEY_COUNT] = {};   // pressed since the last end_frame
     float   axes[INPUT_AXIS_COUNT] = {};
     // Axes pinned at an extreme since the device appeared and never moved:
@@ -224,7 +225,7 @@ struct InputSource
     uint8_t         turbo = 0;
 };
 
-// The same control (the percent doesn't count).
+// The same control (the percent and the turbo don't count).
 bool input_source_equal(InputSource a, InputSource b);
 
 // How far an axis is pushed toward the source's direction, 0..1 (keys and

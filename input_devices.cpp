@@ -1,3 +1,6 @@
+// Devices' raw state (add, find, feed, end of frame, looks fake / ignored) and
+// sources: one control's value on a device and its text form. See input_devices.h.
+
 #include "input_devices.h"
 
 #include <cstdio>

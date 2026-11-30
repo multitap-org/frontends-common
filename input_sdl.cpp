@@ -1,3 +1,6 @@
+// SDL events into the input router: the keyboard, mice and gamepads; rumble;
+// raw-joystick presses for controllers SDL doesn't know as gamepads.
+
 #include "input_sdl.h"
 
 #include <SDL3/SDL.h>
@@ -5,7 +8,8 @@
 #include <cstdio>
 
 // Libretro rumble is a state ("this strong until changed"), SDL's has a
-// duration: long enough to last until the core changes it.
+// duration: 5 s, sent again only when the value changes: a level held longer
+// goes quiet.
 constexpr uint32_t RUMBLE_DURATION_MS = 5000;
 
 static InputSdlGamepad* find_gamepad(InputSdl* sdl, SDL_JoystickID id)

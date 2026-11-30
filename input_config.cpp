@@ -1,3 +1,6 @@
+// settings/input.cfg read and written: controller profiles, core and game
+// remaps, combos and macros (the format is in input_config.h).
+
 #include "input_config.h"
 
 #include <cstdio>

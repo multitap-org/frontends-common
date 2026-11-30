@@ -1,3 +1,6 @@
+// MAP CONTROLLER's state machine: a raw joystick's controls, step by step,
+// into an SDL gamepad mapping line.
+
 #include "input_sdl_mapping.h"
 
 #include <SDL3/SDL.h>
@@ -416,7 +419,6 @@ void input_sdl_mapper_cancel(InputSdlMapper* mapper)
     mapper->active = false;
 }
 
-// The mappings file with this GUID's line replaced (or added).
 // A position as the gamepad source SDL's mapping makes of it.
 static InputSource position_source(InputMapControl control)
 {

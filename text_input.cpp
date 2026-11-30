@@ -1,3 +1,6 @@
+// SDL text input and the on-screen keyboard: which owner (a UI field or the
+// core) has it, started and stopped as that changes.
+
 #include "text_input.h"
 
 #include <SDL3/SDL.h>

@@ -871,7 +871,7 @@ void input_leave_all(InputSystem* system)
     }
 }
 
-// The same, from only the axes (`analog`) or only the keys and buttons.
+// An action's value from only its axes (`analog`) or only its keys and buttons.
 static float set_value_of(const InputBindingSet* set, const InputDevice* device, InputAction action, bool analog)
 {
     float value = 0.0f;
@@ -1334,10 +1334,9 @@ static int16_t to_axis(float value)
     return static_cast<int16_t>(scaled);
 }
 
-// One stick of a port: plus minus minus per axis, then a round deadzone
-// (the rest rescaled so movement starts at 0 past it).
 // A RetroPad stick from its four directions. The deadzone is the real
-// stick's: it applies to the axes bound to it, on their own; keys and buttons
+// stick's (the rest rescaled so movement starts at 0 past it): it applies to
+// the axes bound to it, on their own; keys and buttons
 // (at their percent) are added after it, untouched. (Applied to the sum, a
 // D-pad press would push the vector past the deadzone and let the resting
 // stick's drift through on the other axis.)
@@ -1372,7 +1371,6 @@ static void stick(const InputController* controller, const InputBindingSet* set,
     out[1] = to_axis(y);
 }
 
-// The modifier, by the controller's mode: is the HOTKEY layer on?
 // The hotkeys a game-only (remote) device may use: the ones that act on the
 // game. Not MENU / QUICK MENU (they open an interface it can't drive, and
 // pause the game for everyone) nor GRAB MOUSE (this machine's mouse).
@@ -1410,6 +1408,7 @@ static bool shares_interface_source(const InputController* controller, InputActi
     return false;
 }
 
+// The modifier, by the controller's mode: is the HOTKEY layer on?
 static bool modifier_active(InputController* controller, const bool* held, const bool* pressed, uint64_t now_ms)
 {
     uint32_t modifier = index_of(InputAction::hotkey_enable);

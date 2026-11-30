@@ -1,3 +1,5 @@
+// Holding a button for a while as its own action: the timer (input_hold.h).
+
 #include "input_hold.h"
 
 bool input_hold_update(InputHold* hold, bool held, uint64_t now_ms, uint64_t hold_ms)
