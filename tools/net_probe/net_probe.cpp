@@ -121,6 +121,7 @@
 #include "input_devices.h"
 #include "net_input.h"
 #include "net_trust.h"
+#include "net_probe.h"
 
 static void usage()
 {
@@ -132,7 +133,7 @@ static void usage()
                 "                 [--pad | --cores | --list PATH | --load CORE PATH]\n");
 }
 
-static void print_key(const char* what, const uint8_t* key)
+void net_probe_print_key(const char* what, const uint8_t* key)
 {
     char fingerprint[32];
     net_key_fingerprint(key, fingerprint, sizeof(fingerprint));
@@ -140,7 +141,7 @@ static void print_key(const char* what, const uint8_t* key)
 }
 
 // Messages are shown as text, anything unprintable as '.'.
-static void print_message(NetChannel channel, const uint8_t* data, size_t size)
+void net_probe_print_message(NetChannel channel, const uint8_t* data, size_t size)
 {
     std::printf("message on %s: %zu bytes \"", channel == NetChannel::control ? "control" : "input", size);
     for (size_t i = 0; i < size; i++)
@@ -163,50 +164,50 @@ static std::vector<uint8_t> app_message(const char* text)
     return bytes;
 }
 
-static bool load_identity(const std::string* dir, NetKeypair* identity)
+bool net_probe_load_identity(const std::string* dir, NetKeypair* identity)
 {
     std::string path = *dir + "/net_probe_identity.cfg";
     if (!net_identity_load_or_create(path.c_str(), identity))
     {
         return false;
     }
-    print_key("this device is", identity->public_key);
+    net_probe_print_key("this device is", identity->public_key);
     return true;
 }
 
 // Pairing options (main fills them): what we use (--role) and grant
 // (--give), the host's --pairing-code, the client's --code.
-static NetCaps     role_uses = NET_CAP_SHARE | NET_CAP_SETTINGS;
-static NetCaps     give = 0;
-static bool        show_pairing_code = false;
-static const char* typed_code = nullptr;
+NetCaps     net_probe_role_uses = NET_CAP_SHARE | NET_CAP_SETTINGS;
+NetCaps     net_probe_give = 0;
+bool        net_probe_show_pairing_code = false;
+const char* net_probe_typed_code = nullptr;
 
 // A set of capabilities to print ("nothing" when empty).
-static std::string caps_text(NetCaps caps)
+std::string net_probe_caps_text(NetCaps caps)
 {
     return caps == 0 ? std::string("nothing") : net_caps_name(caps);
 }
 
 // This device as net_probe describes it: a piccolo that offers everything
 // (a test tool) and uses --role.
-static NetDeviceInfo probe_info(const char* name)
+NetDeviceInfo net_probe_info(const char* name)
 {
     NetDeviceInfo info;
     net_device_info_set_name(&info, name);
     info.kind = NetAppKind::piccolo;
     info.offers = NET_CAPS_ALL;
-    info.uses = role_uses;
+    info.uses = net_probe_role_uses;
     return info;
 }
 
 // The code the other device shows: --code, or typed on stdin. False if it
 // isn't 9 digits.
-static bool read_code(const char* host_name, char* out, size_t capacity)
+bool net_probe_read_code(const char* host_name, char* out, size_t capacity)
 {
-    if (typed_code != nullptr)
+    if (net_probe_typed_code != nullptr)
     {
-        std::snprintf(out, capacity, "%s", typed_code);
-        typed_code = nullptr;   // once: a wrong one asks again
+        std::snprintf(out, capacity, "%s", net_probe_typed_code);
+        net_probe_typed_code = nullptr;   // once: a wrong one asks again
     }
     else
     {
@@ -221,16 +222,16 @@ static bool read_code(const char* host_name, char* out, size_t capacity)
     return net_pair_code_valid(out);
 }
 
-static int run_listener(uint16_t port, const char* name, const std::string* dir, const char* beacon)
+int net_probe_run_listener(uint16_t port, const char* name, const std::string* dir, const char* beacon)
 {
     NetKeypair identity;
-    if (!load_identity(dir, &identity))
+    if (!net_probe_load_identity(dir, &identity))
     {
         return 1;
     }
     NetAccess* access = new NetAccess();
     std::string devices = *dir + "/net_probe_devices.cfg";
-    NetDeviceInfo info = probe_info(name);
+    NetDeviceInfo info = net_probe_info(name);
     if (!net_access_create(access, port, &info, &identity, devices.c_str()))
     {
         net_access_destroy(access);
@@ -256,13 +257,13 @@ static int run_listener(uint16_t port, const char* name, const std::string* dir,
             std::printf("signaling at %s (browsers, WebRTC)\n", net_signal_url(beacon).c_str());
         }
     }
-    if (show_pairing_code)
+    if (net_probe_show_pairing_code)
     {
         char code[NET_PAIR_CODE_DIGITS + 1];
-        if (net_access_show_code(access, give, code))
+        if (net_access_show_code(access, net_probe_give, code))
         {
             std::printf("pairing code %.3s %.3s %.3s (5 min): type it on the other device; it may use: %s\n", code,
-                        code + 3, code + 6, caps_text(give).c_str());
+                        code + 3, code + 6, net_probe_caps_text(net_probe_give).c_str());
         }
     }
     NetBeaconStatus beacon_status = NetBeaconStatus::off;
@@ -297,10 +298,10 @@ static int run_listener(uint16_t port, const char* name, const std::string* dir,
                 break;
             case NetAccessEventType::paired:
                 std::printf("paired with \"%s\" (%s%s): it uses %s here\n", device, net_app_kind_name(event.info.kind),
-                            event.signed_build ? "" : ", unsigned build", caps_text(event.caps).c_str());
+                            event.signed_build ? "" : ", unsigned build", net_probe_caps_text(event.caps).c_str());
                 break;
             case NetAccessEventType::granted:
-                std::printf("\"%s\" lets us use %s there\n", device, caps_text(event.caps).c_str());
+                std::printf("\"%s\" lets us use %s there\n", device, net_probe_caps_text(event.caps).c_str());
                 break;
             case NetAccessEventType::code_expired:
                 std::printf("the pairing code expired\n");
@@ -309,7 +310,7 @@ static int run_listener(uint16_t port, const char* name, const std::string* dir,
                 std::printf("the pairing code was ended: too many wrong attempts\n");
                 break;
             case NetAccessEventType::message:
-                print_message(event.channel, event.data, event.size);
+                net_probe_print_message(event.channel, event.data, event.size);
                 break;
             case NetAccessEventType::closed:
                 std::printf("\"%s\" disconnected\n", device);
@@ -322,12 +323,12 @@ static int run_listener(uint16_t port, const char* name, const std::string* dir,
                 break;
             case NetAccessEventType::pairing_requested:
             {
-                NetCaps grants = give & event.info.uses;
+                NetCaps grants = net_probe_give & event.info.uses;
                 net_access_set_pairing_grants(access, event.peer, grants);
                 std::printf("\"%s\" (%s%s) asks to pair%s: type %.3s %.3s %.3s on it; it may use: %s\n", event.info.name,
                             net_app_kind_name(event.info.kind), event.signed_build ? "" : ", unsigned build",
                             event.retry ? " again (the last code was wrong)" : "", event.code, event.code + 3,
-                            event.code + 6, caps_text(grants).c_str());
+                            event.code + 6, net_probe_caps_text(grants).c_str());
                 break;
             }
             case NetAccessEventType::guest_joined:
@@ -350,7 +351,7 @@ static int run_listener(uint16_t port, const char* name, const std::string* dir,
     }
 }
 
-static const char* refusal_text(NetClientRefusal refusal)
+const char* net_probe_refusal_text(NetClientRefusal refusal)
 {
     switch (refusal)
     {
@@ -452,19 +453,7 @@ constexpr uint32_t SPEED_RATE_COUNT = sizeof(SPEED_RATES_KBPS) / sizeof(SPEED_RA
 constexpr uint32_t SPEED_TEST_MS = 1000;
 constexpr double   SPEED_MAX_LOSS = 0.02;
 
-struct SpeedProbe
-{
-    bool              on = false;
-    bool              waiting = false;   // a request is out, its report not in yet
-    NetSpeedDirection direction = NetSpeedDirection::down;
-    uint32_t          step = 0;          // into SPEED_RATES_KBPS
-    uint32_t          next_id = 1;
-    NetSpeedReceiver  receiver;          // down
-    NetSpeedSender    sender;            // up
-    bool              done = false;
-};
-
-static void speed_next(NetClient* client, SpeedProbe* speed)
+void net_probe_speed_next(NetClient* client, SpeedProbe* speed)
 {
     if (speed->step >= SPEED_RATE_COUNT)
     {
@@ -495,7 +484,7 @@ static void speed_next(NetClient* client, SpeedProbe* speed)
 
 // A report: one line of the table, then the next rate (or the next
 // direction once the loss is too high).
-static void speed_report(NetClient* client, SpeedProbe* speed, const NetSpeedReport* report)
+void net_probe_speed_report(NetClient* client, SpeedProbe* speed, const NetSpeedReport* report)
 {
     if (!speed->waiting || report->direction != speed->direction)
     {
@@ -547,34 +536,10 @@ static void speed_report(NetClient* client, SpeedProbe* speed, const NetSpeedRep
     net_client_send(client, NetChannel::control, out, net_speed_write_result(out, sizeof(out), &result));
     speed->waiting = false;
     speed->step = loss > SPEED_MAX_LOSS ? SPEED_RATE_COUNT : speed->step + 1;
-    speed_next(client, speed);
+    net_probe_speed_next(client, speed);
 }
 
-// --watch: the stream, decoded, and what it took.
-struct WatchProbe
-{
-    bool              on = false;
-    const char*       save = nullptr;
-    NetStreamReceiver receiver;
-    NetStreamInfo     info;
-    bool              has_info = false;
-    uint64_t          bytes = 0;            // this second's stream payload
-    uint64_t          total_bytes = 0;
-    uint32_t          frames = 0;           // this second's
-    uint32_t          audio_samples = 0;    // this second's (stereo pairs)
-    uint32_t          keyframe_requests = 0;
-    double            last_request = 0.0;
-    uint32_t          drop_percent = 0;
-    bool              tuning = false;
-    NetStreamTuning   tuning_asked;
-    bool              headless = false;      // --headless
-    bool              headless_sent = false;
-    uint32_t          random = 1;
-    uint32_t          dropped = 0;
-    std::vector<int16_t> audio_storage;
-};
-
-static void watch_packet(NetClient* client, WatchProbe* watch, const uint8_t* data, size_t size)
+void net_probe_watch_packet(NetClient* client, WatchProbe* watch, const uint8_t* data, size_t size)
 {
     if (watch->drop_percent > 0)
     {
@@ -611,7 +576,7 @@ static void watch_packet(NetClient* client, WatchProbe* watch, const uint8_t* da
 }
 
 // The last frame as a PPM (8-bit RGB), for a look.
-static void watch_save(const WatchProbe* watch)
+void net_probe_watch_save(const WatchProbe* watch)
 {
     const FrameDeltaDecoder* decoder = &watch->receiver.decoder;
     if (watch->save == nullptr || !decoder->has_frame)
@@ -652,40 +617,6 @@ static void watch_save(const WatchProbe* watch)
     std::printf("last frame saved to %s\n", watch->save);
 }
 
-// --cores / --list / --load: one request, its pages printed as they come.
-enum class ContentAsk
-{
-    none,
-    cores,
-    list,
-    load,
-    settings,
-    set,
-    actions,
-    action,
-    controllers,
-    port_device,
-    unpair,
-    devices,
-    device_port,
-};
-
-struct ContentProbe
-{
-    ContentAsk  ask = ContentAsk::none;
-    const char* path = "";
-    const char* core = "";
-    const char* layer = "global";
-    const char* key = "";
-    const char* value = "";
-    const char* language = "en";
-    uint32_t    pad_index = 0;
-    uint32_t    device = 0;
-    uint32_t    controller = 0;
-    int32_t     port = 0;
-    uint32_t    received = 0;
-};
-
 static const char* status_text(NetContentStatus status)
 {
     switch (status)
@@ -702,7 +633,7 @@ static const char* status_text(NetContentStatus status)
     return "?";
 }
 
-static void content_send(NetClient* client, ContentProbe* probe)
+void net_probe_content_send(NetClient* client, ContentProbe* probe)
 {
     std::vector<uint8_t> out(NET_LINK_MAX_PAYLOAD);
     size_t size = 0;
@@ -811,7 +742,7 @@ static bool content_receive_settings(NetClient* client, ContentProbe* probe, con
         }
         else
         {
-            content_send(client, probe);   // the next page
+            net_probe_content_send(client, probe);   // the next page
         }
         return true;
     }
@@ -898,7 +829,7 @@ static bool content_receive_settings(NetClient* client, ContentProbe* probe, con
 }
 
 // True when the answer is complete (or wrong): the probe is done.
-static bool content_receive(NetClient* client, ContentProbe* probe, const uint8_t* data, size_t size)
+bool net_probe_content_receive(NetClient* client, ContentProbe* probe, const uint8_t* data, size_t size)
 {
     uint32_t id = 0;
     uint32_t start = 0;
@@ -959,20 +890,20 @@ static bool content_receive(NetClient* client, ContentProbe* probe, const uint8_
         std::printf("%u in all\n", total);
         return true;
     }
-    content_send(client, probe);   // the next page
+    net_probe_content_send(client, probe);   // the next page
     return false;
 }
 
-static int run_client(uint16_t port, double seconds, const char* at, const char* code, const std::string* dir,
-                      bool pad, bool retropad, ContentProbe* content, bool ping, bool speedtest, WatchProbe* watch,
-                      const char* beacon)
+int net_probe_run_client(uint16_t port, double seconds, const char* at, const char* code, const std::string* dir,
+                         bool pad, bool retropad, ContentProbe* content, bool ping, bool speedtest, WatchProbe* watch,
+                         const char* beacon)
 {
     NetKeypair identity;
     NetAddress address;
     bool via_beacon = at[0] == '#';
     // "--pair internet --code CODE": through the beacon (the host shows the code).
     bool via_link = code != nullptr && std::strcmp(at, "internet") == 0;
-    if (via_link && (typed_code == nullptr || !net_pair_code_valid(typed_code)))
+    if (via_link && (net_probe_typed_code == nullptr || !net_pair_code_valid(net_probe_typed_code)))
     {
         std::printf("--pair internet needs --code CODE (the 9 digits the host shows)\n");
         return 1;
@@ -982,7 +913,7 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
         beacon = beacon != nullptr ? beacon : NET_BEACON_DEFAULT_SERVER;
         via_beacon = true;
     }
-    if (!load_identity(dir, &identity) || (!via_beacon && !net_address_from_text(at, port, &address)))
+    if (!net_probe_load_identity(dir, &identity) || (!via_beacon && !net_address_from_text(at, port, &address)))
     {
         return 1;
     }
@@ -993,7 +924,7 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
     }
     NetClient* client = new NetClient();
     std::string devices = *dir + "/net_probe_devices.cfg";
-    NetDeviceInfo info = probe_info("NET PROBE");
+    NetDeviceInfo info = net_probe_info("NET PROBE");
     bool started = net_client_create(client, &identity, &info, devices.c_str());
     net_client_set_verify_build(client, net_build_verify, nullptr);
     if (started && via_beacon)
@@ -1004,8 +935,8 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
         if (via_link)
         {
             std::printf("pairing through the beacon %s (%u address(es))\n", beacon, static_cast<unsigned>(count));
-            started = net_client_pair_beacon(client, servers, count, typed_code);
-            typed_code = nullptr;
+            started = net_client_pair_beacon(client, servers, count, net_probe_typed_code);
+            net_probe_typed_code = nullptr;
         }
         else
         {
@@ -1065,7 +996,7 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 }
                 char typed[64] = {};
-                if (!read_code(host_name.c_str(), typed, sizeof(typed)) || !net_client_enter_code(client, typed))
+                if (!net_probe_read_code(host_name.c_str(), typed, sizeof(typed)) || !net_client_enter_code(client, typed))
                 {
                     std::printf("not 9 digits: giving up\n");
                     net_client_close(client);
@@ -1077,12 +1008,12 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
             {
                 std::printf("%s \"%s\" (%s%s; we may use: %s), ", event.newly_paired ? "paired with" : "welcomed by",
                             event.host.name, net_app_kind_name(event.host.kind),
-                            event.host_signed ? "" : ", unsigned build", caps_text(event.caps).c_str());
-                print_key("its key is", client->host_key);
+                            event.host_signed ? "" : ", unsigned build", net_probe_caps_text(event.caps).c_str());
+                net_probe_print_key("its key is", client->host_key);
                 if (event.newly_paired && event.device >= 0)
                 {
-                    net_client_set_grants(client, static_cast<uint32_t>(event.device), give);
-                    std::printf("it may use here: %s\n", caps_text(give).c_str());
+                    net_client_set_grants(client, static_cast<uint32_t>(event.device), net_probe_give);
+                    std::printf("it may use here: %s\n", net_probe_caps_text(net_probe_give).c_str());
                 }
                 std::vector<uint8_t> control = app_message("hello on control");
                 std::vector<uint8_t> input = app_message("hello on input");
@@ -1093,11 +1024,11 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
                 }
                 result = 0;
                 ready = true;
-                content_send(client, content);
+                net_probe_content_send(client, content);
                 if (speedtest)
                 {
                     speed.on = true;
-                    speed_next(client, &speed);
+                    net_probe_speed_next(client, &speed);
                 }
                 if (watch->on)
                 {
@@ -1118,7 +1049,7 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
             }
             else if (event.type == NetClientEventType::refused)
             {
-                std::printf("refused: %s\n", refusal_text(event.refusal));
+                std::printf("refused: %s\n", net_probe_refusal_text(event.refusal));
                 done = true;
             }
             else if (event.type == NetClientEventType::message && event.channel == NetChannel::control &&
@@ -1138,11 +1069,11 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
             else if (event.type == NetClientEventType::message && content->ask != ContentAsk::none &&
                      event.channel == NetChannel::control)
             {
-                done = content_receive(client, content, event.data, event.size);
+                done = net_probe_content_receive(client, content, event.data, event.size);
             }
             else if (event.type == NetClientEventType::message && event.channel == NetChannel::stream)
             {
-                watch_packet(client, watch, event.data, event.size);
+                net_probe_watch_packet(client, watch, event.data, event.size);
             }
             else if (event.type == NetClientEventType::message && event.channel == NetChannel::control &&
                      event.size > 0 && event.data[0] == NET_STREAM_TUNING_RESULT)
@@ -1192,13 +1123,13 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
                 NetSpeedReport report;
                 if (net_speed_read_report(event.data, event.size, &report))
                 {
-                    speed_report(client, &speed, &report);
+                    net_probe_speed_report(client, &speed, &report);
                     done = speed.done;
                 }
             }
             else if (event.type == NetClientEventType::message)
             {
-                print_message(event.channel, event.data, event.size);
+                net_probe_print_message(event.channel, event.data, event.size);
             }
             else if (event.type == NetClientEventType::unpaired)
             {
@@ -1322,7 +1253,7 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
         std::printf("watch: %u frames shown in all, %u lost, %.2f MB received, %u packets dropped on purpose\n",
                     watch->receiver.shown, watch->receiver.lost, static_cast<double>(watch->total_bytes) / 1000000.0,
                     watch->dropped);
-        watch_save(watch);
+        net_probe_watch_save(watch);
     }
     net_client_close(client);
     for (int i = 0; i < 20; i++)   // let the goodbye go out
@@ -1338,7 +1269,7 @@ static int run_client(uint16_t port, double seconds, const char* at, const char*
     return result;
 }
 
-static int run_probe(uint16_t port, double seconds, const char* at)
+int net_probe_run_probe(uint16_t port, double seconds, const char* at)
 {
     NetHost host;
     if (!net_host_create_client(&host))
@@ -1389,21 +1320,6 @@ static int run_probe(uint16_t port, double seconds, const char* at)
 // ---------------------------------------------------------------------------
 // piccolo-share
 // ---------------------------------------------------------------------------
-
-struct ShareProbe
-{
-    bool        active = false;
-    bool        list = false;
-    std::string list_path;
-    std::string get;          // the host's file
-    std::string put_name;     // ours, in `dir`
-    std::string put_path;     // where on the host
-    bool        replace = false;
-    std::string dir;          // "" = --dir
-    std::string saves;        // --share-host: its SAVES / STATES / SCREENSHOTS ("" = none)
-    std::string states;
-    std::string screenshots;
-};
 
 static const char* share_status_text(NetShareStatus status)
 {
@@ -1486,12 +1402,12 @@ static bool share_wait_copy(NetShareLink* link, std::chrono::steady_clock::time_
     return false;
 }
 
-static int run_share(uint16_t port, double seconds, const char* at, const char* code, const std::string* dir,
-                     const ShareProbe* share)
+int net_probe_run_share(uint16_t port, double seconds, const char* at, const char* code, const std::string* dir,
+                        const ShareProbe* share)
 {
     NetKeypair identity;
     NetAddress address;
-    if (!load_identity(dir, &identity) || !net_address_from_text(at, port, &address))
+    if (!net_probe_load_identity(dir, &identity) || !net_address_from_text(at, port, &address))
     {
         return 1;
     }
@@ -1507,7 +1423,7 @@ static int run_share(uint16_t port, double seconds, const char* at, const char* 
     std::string ours = net_content_folder_name(&games[0]);   // our side's root's name
     NetShareLink* link = new NetShareLink();
     std::string devices = *dir + "/net_probe_devices.cfg";
-    NetDeviceInfo info = probe_info("NET PROBE");
+    NetDeviceInfo info = net_probe_info("NET PROBE");
     if (!net_share_link_start(link, &identity, &info, devices.c_str()))
     {
         delete link;
@@ -1537,7 +1453,7 @@ static int run_share(uint16_t port, double seconds, const char* at, const char* 
                 std::printf("wrong code: \"%s\" shows a new one\n", status.host_name.c_str());
             }
             char typed[64] = {};
-            if (!read_code(status.host_name.c_str(), typed, sizeof(typed)) || !net_share_link_enter_code(link, typed))
+            if (!net_probe_read_code(status.host_name.c_str(), typed, sizeof(typed)) || !net_share_link_enter_code(link, typed))
             {
                 std::printf("not 9 digits: giving up\n");
                 net_share_link_disconnect(link);
@@ -1547,7 +1463,7 @@ static int run_share(uint16_t port, double seconds, const char* at, const char* 
     }
     if (status.state == NetShareLinkState::ready && status.newly_paired && status.device >= 0)
     {
-        net_share_link_set_grants(link, static_cast<uint32_t>(status.device), give);
+        net_share_link_set_grants(link, static_cast<uint32_t>(status.device), net_probe_give);
     }
     // What a host gives as we come in (one that gives everything to whoever
     // pairs) is told a moment after the welcome.
@@ -1559,12 +1475,12 @@ static int run_share(uint16_t port, double seconds, const char* at, const char* 
     if (status.state != NetShareLinkState::ready)
     {
         std::printf("not connected: %s\n", status.refusal == NetClientRefusal::none ? "out of time"
-                                                                                     : refusal_text(status.refusal));
+                                                                                     : net_probe_refusal_text(status.refusal));
     }
     else if ((status.caps & NET_CAP_SHARE) == 0)
     {
         std::printf("connected to \"%s\" with %s: piccolo-share needs FILE TRANSFER (give it on the host: "
-                    "SETTINGS > NETWORK)\n", status.host_name.c_str(), caps_text(status.caps).c_str());
+                    "SETTINGS > NETWORK)\n", status.host_name.c_str(), net_probe_caps_text(status.caps).c_str());
         result = 3;
     }
     else
@@ -1654,10 +1570,10 @@ static int run_share(uint16_t port, double seconds, const char* at, const char* 
 
 // A share host like a piccolo with networking on, minus the frontend: what
 // SHARE (or --share-*) connects to on one machine.
-static int run_share_host(uint16_t port, const char* name, const std::string* dir, const ShareProbe* share)
+int net_probe_run_share_host(uint16_t port, const char* name, const std::string* dir, const ShareProbe* share)
 {
     NetKeypair identity;
-    if (!load_identity(dir, &identity))
+    if (!net_probe_load_identity(dir, &identity))
     {
         return 1;
     }
@@ -1669,7 +1585,7 @@ static int run_share_host(uint16_t port, const char* name, const std::string* di
     paths.screenshots = share->screenshots;
     NetService* service = new NetService();
     std::string devices = *dir + "/net_probe_devices.cfg";
-    NetDeviceInfo info = probe_info(name);
+    NetDeviceInfo info = net_probe_info(name);
     if (!net_service_start(service, port, &info, &identity, devices.c_str()))
     {
         delete service;
@@ -1756,15 +1672,15 @@ int main(int argc, char** argv)
         }
         else if (std::strcmp(argv[i], "--code") == 0 && i + 1 < argc)
         {
-            typed_code = argv[++i];
+            net_probe_typed_code = argv[++i];
         }
         else if (std::strcmp(argv[i], "--pairing-code") == 0)
         {
-            show_pairing_code = true;
+            net_probe_show_pairing_code = true;
         }
         else if ((std::strcmp(argv[i], "--role") == 0 || std::strcmp(argv[i], "--give") == 0) && i + 1 < argc)
         {
-            NetCaps* caps = std::strcmp(argv[i], "--role") == 0 ? &role_uses : &give;
+            NetCaps* caps = std::strcmp(argv[i], "--role") == 0 ? &net_probe_role_uses : &net_probe_give;
             if (!net_caps_parse(argv[++i], caps))
             {
                 std::printf("%s: gamepad, stream, settings, share (comma separated)\n", argv[i - 1]);
@@ -1972,8 +1888,8 @@ int main(int argc, char** argv)
         NetKeypair identity;
         NetClient* client = new NetClient();
         std::string devices = dir + "/net_probe_devices.cfg";
-        NetDeviceInfo info = probe_info("NET PROBE");
-        bool ok = load_identity(&dir, &identity) && net_client_create(client, &identity, &info, devices.c_str()) &&
+        NetDeviceInfo info = net_probe_info("NET PROBE");
+        bool ok = net_probe_load_identity(&dir, &identity) && net_client_create(client, &identity, &info, devices.c_str()) &&
                   net_client_unpair(client, static_cast<uint32_t>(forget));
         std::printf(ok ? "forgotten here\n" : "no such host\n");
         net_client_destroy(client);
@@ -1984,23 +1900,23 @@ int main(int argc, char** argv)
     int result = 0;
     if (share_host != nullptr)
     {
-        result = run_share_host(port, share_host, &dir, &share);
+        result = net_probe_run_share_host(port, share_host, &dir, &share);
     }
     else if (listen != nullptr)
     {
-        result = run_listener(port, listen, &dir, beacon);
+        result = net_probe_run_listener(port, listen, &dir, beacon);
     }
     else if (connect != nullptr && share.active)
     {
-        result = run_share(port, seconds < 30.0 ? 30.0 : seconds, connect, pair_code, &dir, &share);
+        result = net_probe_run_share(port, seconds < 30.0 ? 30.0 : seconds, connect, pair_code, &dir, &share);
     }
     else if (connect != nullptr)
     {
-        result = run_client(port, seconds < 3.0 ? 3.0 : seconds, connect, pair_code, &dir, pad, retropad, &content, ping, speedtest, &watch, beacon);
+        result = net_probe_run_client(port, seconds < 3.0 ? 3.0 : seconds, connect, pair_code, &dir, pad, retropad, &content, ping, speedtest, &watch, beacon);
     }
     else
     {
-        result = run_probe(port, seconds, at);
+        result = net_probe_run_probe(port, seconds, at);
     }
     net_shutdown();
     return result;
