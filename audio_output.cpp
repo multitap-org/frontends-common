@@ -448,16 +448,6 @@ static void update_rate_control(AudioOutput* output, int64_t queued_frames_now, 
     }
 }
 
-// The DSP stage: where an equalizer and filters will go (plan-milestones,
-// milestone 2, "future"). It works on the core's audio as float, before
-// resampling. Empty for now.
-static void apply_dsp(AudioOutput* output, float* samples, size_t frames)
-{
-    (void)output;
-    (void)samples;
-    (void)frames;
-}
-
 void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frames)
 {
     if (output->stream == nullptr || samples == nullptr || frames == 0)
@@ -526,7 +516,6 @@ void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frame
     {
         output->input[i] = static_cast<float>(samples[i]) / 32768.0f;
     }
-    apply_dsp(output, output->input.data(), frames);
 
     // Resample to the device rate at the current speed. Room for the output
     // with some slack (the ratio is ~1, but a core at 32 kHz into 96 kHz is 3x).

@@ -4,7 +4,7 @@
 // device. Takes interleaved stereo int16 at the core's sample rate.
 //
 // The path (decided 2026-11-13, plan-milestones milestone 2):
-//   core int16 -> float -> [DSP stage: empty for now; EQ / filters later]
+//   core int16 -> float (an EQ / filter stage would go here: plan-milestones)
 //   -> libsamplerate (sinc, medium quality) at core rate x speed -> device rate
 //   -> SDL stream, which only converts the sample format (same rate both sides).
 // libsamplerate was chosen by measurement over SDL3's own resampler, speexdsp
