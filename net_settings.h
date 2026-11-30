@@ -278,7 +278,7 @@ size_t net_settings_write_device_port(uint8_t* out, size_t capacity, uint32_t co
 bool   net_settings_read_device_port(const uint8_t* data, size_t size, uint32_t* controller, uint32_t* device,
                                      int8_t* port);
 
-// --- the host's side ----------------------------------------------------------
+// --- the host's side (net_settings_host.cpp) -------------------------------
 
 // A setting from `settings`' table, its labels through `strings` (the
 // frontend's table, in the client's language). `page` / `subpage` /

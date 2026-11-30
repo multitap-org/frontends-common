@@ -345,6 +345,7 @@ if(TARGET multitap_net)
     # all (net_service for the host, net_client_service for piccoletto).
     add_library(frontend_net STATIC
         net_settings.cpp
+        net_settings_host.cpp
         net_service.cpp
         net_service_stream.cpp
         net_service_beacon.cpp
