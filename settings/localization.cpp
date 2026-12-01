@@ -164,11 +164,14 @@ static bool starts_with(std::string_view text, std::string_view prefix)
 // translation may have: "%n" (writes through a pointer) or a positional "%1$s"
 // form (we never use them, so any '$' is treated as a mismatch).
 //
-// The space flag is deliberately not a flag here: "0.5% nobody" and "20 % walks"
-// are literal percent signs in help texts (strings.txt), and read as "% n" that
-// would be a "%n". No text of ours uses "% d". A '%' that is followed by
-// something that is no conversion (")", " ", the end) is a literal percent and
-// is skipped, the same way in English and in the translation.
+// The space flag is a flag, as snprintf reads it: "20 % de" is "% d" and reads
+// an argument, so a translation that writes it where English has none is
+// refused (it would read a missing argument). "% n" after a space is compared
+// like a conversion instead of refused, because "0.5% nobody" is a literal
+// percent in a help text (strings.txt) that is never a format: English and a
+// translation that both have it match. A '%' that is followed by something
+// that is no conversion (")", " walks", the end) is a literal percent and is
+// skipped, the same way in English and in the translation.
 static bool printf_signature(const char* text, std::string* signature)
 {
     size_t i = 0;
@@ -188,8 +191,10 @@ static bool printf_signature(const char* text, std::string* signature)
 
         size_t p = i;
         std::string conversion;
-        while (text[p] == '-' || text[p] == '+' || text[p] == '#' || text[p] == '0')
+        bool space_flag = false;
+        while (text[p] == '-' || text[p] == '+' || text[p] == '#' || text[p] == '0' || text[p] == ' ')
         {
+            space_flag = space_flag || text[p] == ' ';
             p++;
         }
         if (text[p] == '*')
@@ -236,7 +241,7 @@ static bool printf_signature(const char* text, std::string* signature)
         }
 
         char letter = text[p];
-        if (letter == 'n')
+        if (letter == 'n' && !space_flag)
         {
             return false;
         }
@@ -244,7 +249,7 @@ static bool printf_signature(const char* text, std::string* signature)
         {
             i = p + 1;   // "%5%" prints a percent sign and reads nothing, as printf does
         }
-        else if (letter != '\0' && std::strchr("diuoxXcsSCpfFeEgGaA", letter) != nullptr)
+        else if (letter != '\0' && std::strchr("diuoxXcsSCpfFeEgGaAn", letter) != nullptr)
         {
             conversion += letter;
             *signature += conversion;

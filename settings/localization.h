@@ -21,7 +21,9 @@
 //   - A translation whose printf conversions (%s, %d, %.1f, ... with their
 //     length modifiers and '*') differ from the English text's is refused and
 //     English stays: many texts are snprintf() formats. "%n" and "%1$s" forms
-//     are never accepted. See `refused`.
+//     are never accepted. The space flag counts as snprintf reads it ("20 % de"
+//     is a "% d"); "% n" is compared, not refused ("0.5% nobody" in a help
+//     text). See `refused`.
 //   - Plurals: msgstr[0] is used. (No string needs plural forms yet.)
 
 #include <cstddef>

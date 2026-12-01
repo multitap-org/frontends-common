@@ -163,7 +163,16 @@ static void test_formats()
     check(format_accepted("VOLUME (%)", "VOLUMEN (%)"), "a literal percent is ignored");
     check(format_accepted("RUNS 100 %", "VA AL 100 %"), "a trailing lone percent is ignored");
     check(format_accepted("UP TO 0.5% NOBODY HEARS IT", "HASTA 0.5% NADIE LO NOTA"),
-          "\"% n\" in a plain text is a literal percent");
+          "\"% N\" in a plain text is a literal percent");
+    // The space flag (translation-percent, net A7): snprintf reads "% d" and
+    // "% s" as conversions, so a translation that adds one is refused.
+    check(!format_accepted("RUNS AT 100 %", "VA AL 100 % de velocidad"), "\"% d\" added is refused");
+    check(!format_accepted("20 % walks where 100 % runs", "con 20 % se camina"), "\"% s\" added is refused");
+    check(!format_accepted("100 % DONE", "100 % SIN ERRORES"), "\"% S\" added is refused");
+    check(format_accepted("PORT % d", "PUERTO % d"), "the same \"% d\" on both sides is accepted");
+    check(format_accepted("Up to 0.5% nobody hears it", "Hasta 0.5% nadie lo nota"),
+          "\"% n\" on both sides (a help text, never a format) is accepted");
+    check(!format_accepted("PORT %u", "PUERTO % nada %u"), "\"% n\" added is refused");
     check(format_accepted("%5.1f FPS", "%.2f FPS"), "different precision is accepted");
     check(!format_accepted("%u MS", "%zu MS"), "%zu vs %u is refused");
     check(format_accepted("%zu MS", "%zu MS"), "%zu vs %zu is accepted");
