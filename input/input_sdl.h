@@ -60,6 +60,14 @@ bool input_sdl_has_face_buttons(SDL_Gamepad* gamepad);
 // keyboard's thumbstick receiver reads all the way up-left from the start.
 bool input_sdl_axes_pinned(SDL_Gamepad* gamepad);
 
+// For a frontend without the router (piccoletto): opens the gamepad SDL
+// lists as `joystick_id` and keeps it only if it is a real one, by the
+// router's tests (input_sdl_has_face_buttons, input_sdl_axes_pinned).
+// nullptr (logged) if it can't be opened or isn't a gamepad; the caller
+// closes the one returned (SDL_CloseGamepad). The router itself keeps such
+// devices, ignored, so the user can take them back (SETTINGS > INPUT > DEVICES).
+SDL_Gamepad* input_sdl_open_real_gamepad(uint32_t joystick_id);
+
 // A joystick's name and GUID (for one in `unmapped`), "" if it's gone.
 std::string input_sdl_joystick_name(uint32_t joystick_id);
 std::string input_sdl_joystick_guid(uint32_t joystick_id);

@@ -44,6 +44,26 @@ bool input_sdl_axes_pinned(SDL_Gamepad* gamepad)
     return false;
 }
 
+SDL_Gamepad* input_sdl_open_real_gamepad(uint32_t joystick_id)
+{
+    SDL_Gamepad* gamepad = SDL_OpenGamepad(joystick_id);
+    if (gamepad == nullptr)
+    {
+        SDL_Log("Gamepad %u: can't open (%s)", static_cast<unsigned>(joystick_id), SDL_GetError());
+        return nullptr;
+    }
+    bool no_face_buttons = !input_sdl_has_face_buttons(gamepad);
+    if (no_face_buttons || input_sdl_axes_pinned(gamepad))
+    {
+        const char* name = SDL_GetGamepadName(gamepad);
+        SDL_Log("Gamepad: %s, left out: %s (not a real gamepad)", name != nullptr ? name : "(no name)",
+                no_face_buttons ? "no face buttons" : "its axes are pinned");
+        SDL_CloseGamepad(gamepad);
+        return nullptr;
+    }
+    return gamepad;
+}
+
 static void add_gamepad(InputSdl* sdl, InputSystem* system, SDL_JoystickID id)
 {
     if (find_gamepad(sdl, id) != nullptr)

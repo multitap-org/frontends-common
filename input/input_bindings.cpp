@@ -240,6 +240,24 @@ float input_binding_value(const InputBindingSet* set, const InputDevice* device,
     return input_sources_value(set->sources[input_action_index(action)], device);
 }
 
+uint16_t input_keyboard_pad_buttons(const InputBindingSet* set, const bool* keys, uint32_t key_count)
+{
+    uint16_t buttons = 0;
+    for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
+    {
+        const InputSource* sources = set->sources[b];   // pad_b .. pad_r3 are the first actions, in bit order
+        for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+        {
+            if (sources[s].type == InputSourceType::key && sources[s].code < key_count && keys[sources[s].code])
+            {
+                buttons = static_cast<uint16_t>(buttons | (1u << b));
+                break;
+            }
+        }
+    }
+    return buttons;
+}
+
 // ---------------------------------------------------------------------------
 // Conflicts
 // ---------------------------------------------------------------------------

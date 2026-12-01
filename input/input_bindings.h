@@ -453,6 +453,14 @@ void input_sources_set(InputSource* sources, uint32_t row, InputSource source);
 void input_sources_remove(InputSource* sources, uint32_t row);
 bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source);
 
+// "These keys as a RetroPad", for a frontend without the router (piccoletto):
+// the RetroPad buttons (bit = RETRO_DEVICE_ID_JOYPAD_*, pad_b .. pad_r3)
+// whose key bindings in `set` are down. `keys` is indexed by HID usage, which
+// is SDL's scancode (SDL_GetKeyboardState's array, `key_count` long). Only
+// key sources count; sticks, turbo and the HOTKEY layer are the router's.
+// With input_default_keyboard_bindings it is piccolo's default keyboard.
+uint16_t input_keyboard_pad_buttons(const InputBindingSet* set, const bool* keys, uint32_t key_count);
+
 // Every conflicting pair in a binding set, up to `max` (the count found,
 // which may be more than `max`). Nothing is allocated.
 uint32_t input_binding_conflicts(const InputBindingSet* set, InputConflict* out, uint32_t max);

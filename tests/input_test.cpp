@@ -1543,6 +1543,38 @@ static void test_conflicts()
     check(input_binding_conflicts(&many, found, 1) == 3, "conflicts: all counted beyond max");
 }
 
+// input_keyboard_pad_buttons: the default keys as RetroPad bits (piccoletto's
+// keyboard), a rebound key followed, keys past the array ignored.
+static void test_keyboard_pad_buttons()
+{
+    InputBindingSet keys;
+    input_default_keyboard_bindings(&keys);
+    bool down[512] = {};
+    check(input_keyboard_pad_buttons(&keys, down, 512) == 0, "keyboard pad: nothing down");
+    down[27] = true;    // X = A
+    down[40] = true;    // Enter = START
+    down[229] = true;   // Right Shift = SELECT
+    uint16_t expected = static_cast<uint16_t>(pad_bit(InputAction::pad_a) | pad_bit(InputAction::pad_start) |
+                                              pad_bit(InputAction::pad_select));
+    check(input_keyboard_pad_buttons(&keys, down, 512) == expected, "keyboard pad: X Enter RShift = A START SELECT");
+    check(input_keyboard_pad_buttons(&keys, down, 100) ==
+              static_cast<uint16_t>(pad_bit(InputAction::pad_a) | pad_bit(InputAction::pad_start)),
+          "keyboard pad: a key past key_count is not read");
+
+    down[27] = false;
+    down[40] = false;
+    down[229] = false;
+    input_unbind_all(&keys, InputAction::pad_b);
+    InputSource j = {};
+    j.type = InputSourceType::key;
+    j.code = 13;   // J
+    input_bind(&keys, InputAction::pad_b, j);
+    down[29] = true;   // Z: B no more
+    check(input_keyboard_pad_buttons(&keys, down, 512) == 0, "keyboard pad: unbound Z does nothing");
+    down[13] = true;
+    check(input_keyboard_pad_buttons(&keys, down, 512) == pad_bit(InputAction::pad_b), "keyboard pad: rebound J = B");
+}
+
 int main()
 {
     test_sources();
@@ -1568,6 +1600,7 @@ int main()
     test_layouts();
     test_pad_positions();
     test_conflicts();
+    test_keyboard_pad_buttons();
     if (g_failures == 0)
     {
         std::printf("input: all checks passed\n");
