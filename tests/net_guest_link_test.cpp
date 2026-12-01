@@ -4,7 +4,8 @@
 // beacon's signaling. Then the rules: the third guest is turned away (full),
 // a guest may only send what the link allows (no headless, no pad at WATCH),
 // the host sends a guest nothing private, a level change reaches the guests,
-// KICK sticks for that guest's key, a new link (NEW) keeps the connected
+// KICK lets that guest back in and BAN refuses its key for the session (a
+// new link included, a new session not), a new link (NEW) keeps the connected
 // guests and kills the old token, more seats let one more in, a wrong token
 // is closed without a word, the card goes up while the room lives and not
 // after, and END drops everyone with its reason.
@@ -344,14 +345,22 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     net_access_guest_set_level(world.host, NetGuestLevel::play);
     pump_for(&world, 200);
 
-    // KICK: closed with its reason, and the same guest can't come back.
+    // KICK: closed with its reason; it may come back with the link.
     net_access_guest_kick(world.host, peer_b);
     check(pump_until(&world, &b->closed, 5000), "guest B is closed");
     check(b->bye == NetGuestBye::kicked, "it knows it was kicked");
     check(std::memcmp(b->client.session.identity.public_key, b->home_key, NET_KEY_SIZE) == 0,
           "its own key is back once the connection is over");
     check(join(b, &link, &beacon_address, true), "guest B tries again");
-    check(pump_until(&world, &b->refused, 10000), "refused");
+    check(pump_until(&world, &b->ready, 10000), "a kicked guest gets back in");
+    peer_b = world.last_guest_peer;
+
+    // BAN: closed as a kick, and the same guest can't come back this session.
+    net_access_ban_guest(world.host, peer_b);
+    check(pump_until(&world, &b->closed, 5000), "guest B is closed again");
+    check(b->bye == NetGuestBye::kicked, "banned: told as a kick");
+    check(join(b, &link, &beacon_address, true), "guest B tries again");
+    check(pump_until(&world, &b->refused, 10000), "a banned guest is refused");
     check(b->refusal == NetClientRefusal::guest_kicked, "as kicked");
 
     // The freed seat takes guest C.
@@ -375,6 +384,9 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     net_access_guest_set_seats(world.host, 3);
     check(join(d, &link2, &beacon_address, true), "one more seat: guest D again");
     check(pump_until(&world, &d->ready, 10000), "guest D is in");
+    check(join(b, &link2, &beacon_address, true), "the banned guest B with the new link");
+    check(pump_until(&world, &b->refused, 10000) && b->refusal == NetClientRefusal::guest_kicked,
+          "a new link is the same session: still banned");
 
     // A wrong token for the right room: closed without a word.
     Guest* e = new_guest(&world, "STRANGER", url, stun);
@@ -435,6 +447,15 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
                         sizeof(error)) && status == 404,
           "no card after the end (404)");
 #endif
+
+    // A new session (a link opened after END): the ban is forgotten.
+    NetGuestLink link3;
+    check(net_guest_link_make(&link3), "a link for a new session");
+    net_access_guest_open(world.host, &link3, 2, NetGuestLevel::play);
+    check(join(b, &link3, &beacon_address, true), "guest B joins the new session");
+    check(pump_until(&world, &b->ready, 15000), "the ban ended with the session: it gets in");
+    net_access_guest_close(world.host);
+    check(pump_until(&world, &b->closed, 5000) && b->bye == NetGuestBye::ended, "and that session ends too");
 
     delete_guests(&world);
     net_access_destroy(world.host);
