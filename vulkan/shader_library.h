@@ -43,3 +43,10 @@ struct ShaderLibrary
 // version doesn't fit.
 bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>& folders);
 void shader_library_unload(ShaderLibrary* library);
+
+// shader_library_load with the folders every frontend uses: next to the
+// program (SDL_GetBasePath), then `paths_root` (the frontend's own folder,
+// app_paths' root; nullptr or "" skips it), then the system's search (on
+// Android the APK's native libraries, where dlopen looks for a bare name).
+// shader_library_default.cpp.
+bool shader_library_load_default(ShaderLibrary* library, const char* paths_root);

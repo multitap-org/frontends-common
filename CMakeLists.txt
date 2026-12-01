@@ -303,6 +303,7 @@ if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
     if(MULTITAP_GPU_VULKAN)
         target_sources(frontend_common PRIVATE vulkan/vk_shader_chain.cpp vulkan/shader_library.cpp)
     endif()
+    target_sources(frontend_common PRIVATE vulkan/shader_library_default.cpp)
     target_include_directories(frontend_common SYSTEM PUBLIC "${MULTITAP_LIBRASHADER_INCLUDE}")
     target_compile_definitions(frontend_common PUBLIC LIBRA_RUNTIME_VULKAN
         PRIVATE "MULTITAP_LIBRASHADER_FILE=\"librashader${CMAKE_SHARED_LIBRARY_SUFFIX}\"")

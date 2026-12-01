@@ -1,5 +1,5 @@
-// app_assets_unpack on Android: copies the APK's asset folders out through SDL
-// (app_assets.h). Elsewhere it is app_assets_none.cpp; CMake picks one.
+// app_assets_unpack and app_assets_shipped_folder on Android: copies the APK's
+// asset folders out through SDL (app_assets.h). Elsewhere it is app_assets_none.cpp; CMake picks one.
 
 #include "app_assets.h"
 
@@ -82,4 +82,20 @@ bool app_assets_unpack(const char* const* folders, uint32_t count, const char* d
     }
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Assets: %u files copied to %s", copied, root.c_str());
     return ok;
+}
+
+std::string app_assets_shipped_folder(const char* const* folders, uint32_t count)
+{
+    const char* internal = SDL_GetAndroidInternalStoragePath();   // SDL owns it
+    if (internal == nullptr)
+    {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Assets: no internal storage (%s)", SDL_GetError());
+        return "";
+    }
+    // Copied again only when the APK changed (the activity's stamp; without
+    // one, every start copies). A failed copy is logged and tried again at
+    // the next start; what was copied is still used.
+    std::string destination = std::string(internal) + "/bundled/";
+    app_assets_unpack(folders, count, destination.c_str(), app_assets_apk_stamp());
+    return destination;
 }
