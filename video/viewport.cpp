@@ -6,10 +6,23 @@
 // much slack makes "fits exactly at n" count as exact.
 constexpr double VIEWPORT_EPSILON = 1e-9;
 
+// The largest side a picture gets: far past any window, small enough that the
+// placement math (int32_t x / y) can't wrap with a broken core's aspect.
+constexpr double VIEWPORT_MAX_SIDE = 65536.0;
+
+// At least 1, at most VIEWPORT_MAX_SIDE (NaN: 1). A core's aspect of 1e12
+// would otherwise wrap the uint32_t.
 static uint32_t round_to_pixels(double value)
 {
-    long long rounded = std::llround(value);
-    return rounded < 1 ? 1u : static_cast<uint32_t>(rounded);
+    if (!(value >= 1.0))
+    {
+        return 1u;
+    }
+    if (value > VIEWPORT_MAX_SIDE)
+    {
+        return static_cast<uint32_t>(VIEWPORT_MAX_SIDE);
+    }
+    return static_cast<uint32_t>(std::llround(value));
 }
 
 // Where along the free space the picture goes: 0 = start, 0.5 = middle, 1 = end.

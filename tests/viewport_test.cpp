@@ -213,6 +213,22 @@ static void test_bad_input()
     check(!viewport_compute(&input, &result), "no frame size: false");
 }
 
+// A broken core's aspect (low finding L8): the picture's width stays in range
+// instead of wrapping the uint32_t, and is placed without overflow.
+static void test_huge_aspect()
+{
+    ViewportInput input = snes(1920, 1080);
+    input.core_aspect = 1e12;
+    input.scaling = ViewportScaling::integer_under;
+    ViewportResult result = {};
+    viewport_compute(&input, &result);
+    check(result.width >= 1 && result.width <= 65536 && result.x <= 0, "huge aspect: width clamped, not wrapped");
+    uint32_t width = 0;
+    uint32_t height = 0;
+    viewport_picture_size(&input, 1, &width, &height);
+    check(width >= 1 && width <= 65536, "huge aspect: picture size clamped");
+}
+
 int main()
 {
     test_snes_4_3();
@@ -222,6 +238,7 @@ int main()
     test_anchors();
     test_crop();
     test_bad_input();
+    test_huge_aspect();
 
     if (g_failures == 0)
     {
