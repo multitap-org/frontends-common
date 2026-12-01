@@ -1,7 +1,8 @@
 #pragma once
 
 // The host's network on its own thread (netcode milestone 6): ENet is polled
-// there about every millisecond, not once per frame of the frontend's loop,
+// there about every millisecond while a device is connected (NET_SERVICE_POLL_MS),
+// not once per frame of the frontend's loop,
 // so the round trip doesn't carry up to a frame of waiting, high rates get
 // drained in time, and remote play's frames are coded and sent there
 // (net_service_stream.cpp) without touching the frontend's loop: AUTO frame
@@ -32,7 +33,22 @@ constexpr uint32_t NET_SERVICE_QUEUE = 1024;     // events between two drains (i
 // disconnect, pairing): a flood of messages of any channel fills the queue
 // only up to NET_SERVICE_QUEUE - NET_SERVICE_QUEUE_RESERVE.
 constexpr uint32_t NET_SERVICE_QUEUE_RESERVE = 64;
+// How long the thread waits between polls, on the host's socket (a packet
+// wakes it at once: net_host_wait): NET_SERVICE_POLL_MS while any device is
+// connected, since what the frontend sends and the stream's frames wake
+// nothing and leave on the next poll (input answers, remote play);
+// NET_SERVICE_IDLE_MS while nobody is (review 2026-11-29, transport A19's
+// host side: 1000 lock rounds a second with nothing to do). Measured
+// 2026-12-01 over loopback (Orange Pi 5 Plus, debug build): the thread idle
+// 1.4-1.7 % -> 0.1-0.2 % of a core; with a quiet device connected 1.3 ->
+// 1.6-1.7 % (its packets wake it); an app message's round trip client ->
+// frontend -> client 2.2 -> 1.4 ms median (its packet wakes the thread
+// instead of waiting out a 1 ms sleep).
+// Nobody connected, a connection or a discovery request waits for nothing;
+// a WebRTC guest's first packets (libdatachannel's threads) and a beacon
+// lookup's answer wait at most NET_SERVICE_IDLE_MS.
 constexpr uint32_t NET_SERVICE_POLL_MS = 1;
+constexpr uint32_t NET_SERVICE_IDLE_MS = 20;
 
 struct NetServiceSlot
 {

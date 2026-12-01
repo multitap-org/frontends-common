@@ -4,7 +4,6 @@
 
 #include "net_service.h"
 
-#include <chrono>
 #include <cstring>
 
 #include "host_log.h"
@@ -71,6 +70,22 @@ static void poll_once(NetService* service)
     }
 }
 
+// With the lock held: is any device connected (a handshake, pairing, a
+// paired device or a guest)? Then the thread keeps NET_SERVICE_POLL_MS:
+// what the frontend sends (input answers, game state) and the stream leave
+// on the next poll, and nothing on the socket wakes the wait for those.
+static bool anyone_connected(const NetService* service)
+{
+    for (uint32_t i = 0; i < NET_MAX_PEERS; i++)
+    {
+        if (service->access.session.peers[i].connected || service->access.peers[i].state != NetAccessPeerState::none)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void run(NetService* service)
 {
     for (;;)
@@ -83,19 +98,25 @@ static void run(NetService* service)
             poll_once(service);
         }
         service->lock.unlock();
+        uint32_t wait = NET_SERVICE_POLL_MS;
         if (running)
         {
             net_service_stream_send(service);
             // Copies after the stream: they wait while anyone plays remotely.
             service->lock.lock();
             net_share_host_pump(&service->share, &service->access, net_service_streaming(service));
+            wait = anyone_connected(service) ? NET_SERVICE_POLL_MS : NET_SERVICE_IDLE_MS;
             service->lock.unlock();
         }
         if (!running)
         {
             return;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(NET_SERVICE_POLL_MS));
+        // On the socket, without the lock: a packet (a device connecting, its
+        // input, a discovery request) wakes the thread at once. The socket
+        // lives as long as the access (net_service_stop destroys it after
+        // joining this thread).
+        net_host_wait(&service->access.session.host, wait);
     }
 }
 
