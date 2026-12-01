@@ -267,6 +267,14 @@ else()
     target_sources(frontend_common PRIVATE input/haptics_none.cpp)
 endif()
 
+# The phone UI's ROTATE (app_window.h): Android turns the screen, the others
+# swap the window's width and height.
+if(ANDROID)
+    target_sources(frontend_common PRIVATE shell/app_window_android.cpp)
+else()
+    target_sources(frontend_common PRIVATE shell/app_window.cpp)
+endif()
+
 # The APK's assets copied out (app_assets.h): the real copy on Android, nothing
 # to do elsewhere.
 if(ANDROID)
@@ -530,6 +538,15 @@ if(MULTITAP_BUILD_TESTS)
     add_test(NAME frontend_window_size COMMAND frontend_window_size_test)
     set_tests_properties(frontend_window_size PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
+    # ROTATE off Android (app_window.h), on SDL's offscreen video driver.
+    if(NOT ANDROID AND NOT EMSCRIPTEN)
+        frontends_common_test(app_window frontend_common)
+        add_test(NAME frontend_app_window COMMAND frontend_app_window_test)
+        set_tests_properties(frontend_app_window PROPERTIES
+                             PASS_REGULAR_EXPRESSION "app window: all checks passed"
+                             FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+    endif()
 
     frontends_common_test(localization frontend_common)
     add_test(NAME frontend_localization
