@@ -122,6 +122,9 @@ int net_probe_run_listener(uint16_t port, const char* name, const std::string* d
                             event.code + 6, net_probe_caps_text(grants).c_str());
                 break;
             }
+            case NetAccessEventType::request_expired:
+                std::printf("\"%s\"'s pairing request timed out\n", device);
+                break;
             case NetAccessEventType::guest_joined:
                 std::printf("guest \"%s\" joined (peer %u)\n", event.info.name, static_cast<unsigned>(event.peer));
                 break;
