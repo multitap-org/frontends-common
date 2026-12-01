@@ -77,4 +77,6 @@ void app_paths_fill(AppPaths* paths);
 
 // Migrates from `old_root` when it exists and paths->settings doesn't, then
 // creates every folder. `old_root` may be nullptr (nothing to migrate).
+// False only when a folder can't be created: a copy that failed is logged
+// and the old folder is left in place.
 bool app_paths_setup(const AppPaths* paths, const char* old_root, const char* old_last_used_name);

@@ -104,7 +104,11 @@ static bool migrate_last_used(const char* from, const char* to, const char* old_
 
 bool app_paths_setup(const AppPaths* paths, const char* old_root, const char* old_last_used_name)
 {
-    bool ok = true;
+    // A copy that failed is logged but doesn't fail the setup: the folders
+    // are made anyway (so the next start won't try again) and the old folder
+    // stays as it was, so nothing is lost; returning false would leave the
+    // program running without saving anything.
+    bool copied = true;
     const char* root = paths->root.c_str();
 
     if (old_root != nullptr && old_root[0] != '\0' && host_fs_exists(old_root) &&
@@ -120,7 +124,7 @@ bool app_paths_setup(const AppPaths* paths, const char* old_root, const char* ol
             std::string from = join(old_root, FOLDERS[i]);
             if (host_fs_exists(from.c_str()) && !host_fs_copy(from.c_str(), destinations[i]->c_str()))
             {
-                ok = false;
+                copied = false;
             }
         }
         if (old_last_used_name != nullptr)
@@ -129,15 +133,17 @@ bool app_paths_setup(const AppPaths* paths, const char* old_root, const char* ol
             std::string to = join(paths->settings.c_str(), "last_used.cfg");
             if (host_fs_exists(from.c_str()) && !migrate_last_used(from.c_str(), to.c_str(), old_root, root))
             {
-                ok = false;
+                copied = false;
             }
         }
-        if (!ok)
+        if (!copied)
         {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Copying from %s was not complete (see above)", old_root);
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Copying from %s was not complete (see above); it is left as it is",
+                        old_root);
         }
     }
 
+    bool ok = true;
     const std::string* folders[] = {&paths->root,  &paths->settings, &paths->cores,
                                     &paths->saves, &paths->states,   &paths->system};
     for (size_t i = 0; i < sizeof(folders) / sizeof(folders[0]); i++)

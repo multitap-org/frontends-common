@@ -138,6 +138,24 @@ static void test_migration(const char* scratch)
     check(host_fs_exists(fresh.cores.c_str()) && host_fs_exists(fresh.settings.c_str()), "folders created");
 }
 
+// A copy from the old folder that fails (here its "last used" file is a
+// folder, so it can't be read) doesn't fail the setup (low finding L4: piccolo
+// then ran without saving); the folders are made.
+static void test_failed_migration(const char* scratch)
+{
+    std::string base = scratch;
+    base += "/failed";
+    std::string old_root = base + "/.host-libretro";
+    write_text(old_root + "/saves/a.srm", "sram");
+    check(host_fs_make_directories((old_root + "/piccolo.cfg").c_str()), "an unreadable last used file");
+    AppPaths paths = {};
+    paths.root = base + "/new/piccolo";
+    app_paths_fill(&paths);
+    check(app_paths_setup(&paths, old_root.c_str(), "piccolo.cfg"), "a failed copy doesn't fail the setup");
+    check(host_fs_exists(paths.settings.c_str()) && host_fs_exists(paths.cores.c_str()), "folders made anyway");
+    check(file_is(paths.saves + "/a.srm", "sram"), "what could be copied was");
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -148,6 +166,7 @@ int main(int argc, char** argv)
 
     test_xdg_rule();
     test_migration(argv[1]);
+    test_failed_migration(argv[1]);
 
     if (g_failures == 0)
     {
