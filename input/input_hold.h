@@ -7,6 +7,12 @@
 
 #include <cstdint>
 
+// A long press of a button that means something in the UI: piccolo's hold
+// BACK (or SELECT alone) to close a window, piccoletto's hold BACK for HOME and
+// START for the quick menu. One time for both apps (piccolo's). Not the time a
+// control is held to be taken as a binding (InputSettings::hold_ms, the user's).
+constexpr uint64_t INPUT_LONG_PRESS_MS = 600;
+
 struct InputHold
 {
     uint64_t since_ms = 0;       // held since (0: not held)
