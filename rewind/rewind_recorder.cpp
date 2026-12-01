@@ -308,6 +308,10 @@ void rewind_recorder_drain(RewindRecorder* recorder)
 void rewind_recorder_pause(RewindRecorder* recorder)
 {
     std::unique_lock<std::mutex> guard(recorder->lock);
+    if (recorder->paused)
+    {
+        return;   // already the caller's; jobs queued since wait for resume (waiting here would never end)
+    }
     while (recorder->queued > 0)
         recorder->idle.wait(guard);
     recorder->paused = true;

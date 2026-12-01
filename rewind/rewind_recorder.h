@@ -118,7 +118,7 @@ bool rewind_recorder_push_event(RewindRecorder* recorder, uint8_t type, const ui
 // Waits until every queued job is in the buffer (refused, logged, while paused).
 void rewind_recorder_drain(RewindRecorder* recorder);
 // Drains, then the worker takes no job until resume: the caller owns
-// recorder->buffer meanwhile.
+// recorder->buffer meanwhile. Already paused: returns at once.
 void rewind_recorder_pause(RewindRecorder* recorder);
 void rewind_recorder_resume(RewindRecorder* recorder);
 // Drains, then forgets the history (a new game, a savestate loaded). While

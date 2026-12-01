@@ -10,8 +10,12 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 #include "rewind_recorder.h"
@@ -318,6 +322,39 @@ static void test_behind()
     rewind_recorder_destroy(&recorder);
 }
 
+static std::atomic<bool> g_second_pause_done{false};
+
+static void pause_again(RewindRecorder* recorder)
+{
+    rewind_recorder_pause(recorder);
+    g_second_pause_done = true;
+}
+
+// Paused twice with a job queued while paused (low finding, net A10): the
+// second pause returns instead of waiting for a worker that is paused.
+static void test_pause_twice()
+{
+    RewindRecorderConfig config   = make_config(1000, 1u << 20, 4, 32);
+    RewindRecorder       recorder = {};
+    check(rewind_recorder_create(&recorder, &config), "pause twice: create");
+    record_frame(&recorder, 0);
+    rewind_recorder_pause(&recorder);
+    record_frame(&recorder, 1);   // queued while paused
+    std::thread second(pause_again, &recorder);
+    for (int i = 0; i < 200 && !g_second_pause_done; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (!g_second_pause_done)
+    {
+        std::printf("FAIL pause twice: the second pause never returned\n");
+        std::fflush(stdout);
+        std::_Exit(1);   // (the thread is stuck in the wait: no clean way out)
+    }
+    second.join();
+    rewind_recorder_resume(&recorder);
+    rewind_recorder_drain(&recorder);
+    rewind_recorder_destroy(&recorder);
+}
+
 static void test_bad_config()
 {
     RewindRecorderConfig short_queue = make_config(1000, 1u << 20, 4, 4);
@@ -336,6 +373,7 @@ int main()
     test_skip();
     test_restart();
     test_behind();
+    test_pause_twice();
     test_bad_config();
     if (g_failures == 0)
         std::printf("rewind recorder: all checks passed\n");
