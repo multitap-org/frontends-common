@@ -17,12 +17,18 @@ struct SDL_Gamepad;
 struct SDL_Joystick;
 union SDL_Event;
 
+// SDL's rumble lasts this long per send; one held longer is sent again
+// after INPUT_RUMBLE_RESEND_MS, before it runs out.
+constexpr uint32_t INPUT_RUMBLE_DURATION_MS = 5000;
+constexpr uint32_t INPUT_RUMBLE_RESEND_MS = 4000;
+
 struct InputSdlGamepad
 {
     uint32_t     joystick_id = 0;   // SDL_JoystickID
     SDL_Gamepad* gamepad = nullptr;
     uint32_t     device = 0;        // InputDevice id
     uint16_t     rumble[2] = {};    // what it plays now: strong, weak
+    uint64_t     rumble_sent_ms = 0;   // when it was last sent to SDL (SDL_GetTicks)
 };
 
 // A mouse SDL tells apart (by its id; 0 = the system's, when it doesn't).
@@ -99,3 +105,10 @@ SDL_Gamepad* input_sdl_gamepad(const InputSdl* sdl, uint32_t device_id);
 // Plays the rumble of each port on its controller's gamepad (strong and weak
 // motor, 0..0xffff), if it changed. `rumble` is [port][strong, weak].
 void input_sdl_rumble(InputSdl* sdl, const InputSystem* system, const uint16_t rumble[][2], uint32_t port_count);
+
+// Whether a gamepad's rumble (strong, weak) must be sent to SDL at `now_ms`:
+// it changed, or a level that isn't off was sent INPUT_RUMBLE_RESEND_MS ago
+// or more. Libretro's rumble is a state ("this strong until changed"), SDL's
+// has a duration (INPUT_RUMBLE_DURATION_MS), so a level held longer is sent
+// again before it runs out.
+bool input_sdl_rumble_due(const InputSdlGamepad* gamepad, uint16_t strong, uint16_t weak, uint64_t now_ms);

@@ -7,11 +7,6 @@
 
 #include <cstdio>
 
-// Libretro rumble is a state ("this strong until changed"), SDL's has a
-// duration: 5 s, sent again only when the value changes: a level held longer
-// goes quiet.
-constexpr uint32_t RUMBLE_DURATION_MS = 5000;
-
 static InputSdlGamepad* find_gamepad(InputSdl* sdl, SDL_JoystickID id)
 {
     for (size_t i = 0; i < sdl->gamepads.size(); i++)
@@ -388,6 +383,16 @@ SDL_Gamepad* input_sdl_gamepad(const InputSdl* sdl, uint32_t device_id)
     return nullptr;
 }
 
+bool input_sdl_rumble_due(const InputSdlGamepad* gamepad, uint16_t strong, uint16_t weak, uint64_t now_ms)
+{
+    if (strong != gamepad->rumble[0] || weak != gamepad->rumble[1])
+    {
+        return true;
+    }
+    bool playing = strong != 0 || weak != 0;
+    return playing && now_ms - gamepad->rumble_sent_ms >= INPUT_RUMBLE_RESEND_MS;
+}
+
 void input_sdl_rumble(InputSdl* sdl, const InputSystem* system, const uint16_t rumble[][2], uint32_t port_count)
 {
     for (size_t i = 0; i < sdl->gamepads.size(); i++)
@@ -405,11 +410,13 @@ void input_sdl_rumble(InputSdl* sdl, const InputSystem* system, const uint16_t r
                 weak = rumble[port][1] > weak ? rumble[port][1] : weak;
             }
         }
-        if (strong != gamepad->rumble[0] || weak != gamepad->rumble[1])
+        uint64_t now = SDL_GetTicks();
+        if (input_sdl_rumble_due(gamepad, strong, weak, now))
         {
-            SDL_RumbleGamepad(gamepad->gamepad, strong, weak, strong != 0 || weak != 0 ? RUMBLE_DURATION_MS : 0);
+            SDL_RumbleGamepad(gamepad->gamepad, strong, weak, strong != 0 || weak != 0 ? INPUT_RUMBLE_DURATION_MS : 0);
             gamepad->rumble[0] = strong;
             gamepad->rumble[1] = weak;
+            gamepad->rumble_sent_ms = now;
         }
     }
 }

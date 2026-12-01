@@ -16,6 +16,7 @@
 #include "input_config.h"
 #include "input_devices.h"
 #include "input_layouts.h"
+#include "input_sdl.h"
 
 static int g_failures = 0;
 
@@ -1575,6 +1576,24 @@ static void test_keyboard_pad_buttons()
     check(input_keyboard_pad_buttons(&keys, down, 512) == pad_bit(InputAction::pad_b), "keyboard pad: rebound J = B");
 }
 
+// input_sdl_rumble_due: a change is sent at once; a level held past SDL's
+// duration is sent again before it runs out (bug rumble-5s: it went quiet
+// after 5 s); off is not sent again.
+static void test_rumble_resend()
+{
+    InputSdlGamepad gamepad = {};
+    check(!input_sdl_rumble_due(&gamepad, 0, 0, 1000), "rumble: off stays off, nothing sent");
+    check(input_sdl_rumble_due(&gamepad, 0x8000, 0, 1000), "rumble: a new level is sent");
+    gamepad.rumble[0] = 0x8000;
+    gamepad.rumble_sent_ms = 1000;
+    check(!input_sdl_rumble_due(&gamepad, 0x8000, 0, 2000), "rumble: the same level a second later: not again");
+    check(input_sdl_rumble_due(&gamepad, 0x8000, 0, 1000 + INPUT_RUMBLE_RESEND_MS), "rumble: the same level held: sent again");
+    check(INPUT_RUMBLE_RESEND_MS < INPUT_RUMBLE_DURATION_MS, "rumble: sent again before SDL's duration ends");
+    gamepad.rumble[0] = 0;
+    gamepad.rumble_sent_ms = 1000;
+    check(!input_sdl_rumble_due(&gamepad, 0, 0, 60000), "rumble: off is not sent again");
+}
+
 int main()
 {
     test_sources();
@@ -1601,6 +1620,7 @@ int main()
     test_pad_positions();
     test_conflicts();
     test_keyboard_pad_buttons();
+    test_rumble_resend();
     if (g_failures == 0)
     {
         std::printf("input: all checks passed\n");
