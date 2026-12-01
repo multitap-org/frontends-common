@@ -20,14 +20,8 @@
 //
 // Inside it: settings/, cores/, saves/, states/, system/, cache/. The settings may
 // later point some of them elsewhere; these are the defaults.
-// <program> is "piccolo" for piccolo and "host-libretro" for the test frontend.
+// <program> is "piccolo" for piccolo.
 //
-// Migration (one time): before these folders existed, everything lived in
-// ~/.host-libretro. If that exists and the program has never run here yet
-// (no settings/ folder: only the program creates it, while the build may
-// already have put the program and the test core in), its cores/, saves/ and
-// states/ are copied over. Copied, not moved: the old folder is left for the
-// user to delete. Files already in the new folder are never overwritten.
 
 #include <string>
 #include <vector>
@@ -53,13 +47,9 @@ struct AppPaths
 // none can be found.
 bool app_paths_root(const char* program_name, std::string* root);
 
-// The old folder's "last used" file (e.g. "piccolo.cfg") is copied to
-// settings/last_used.cfg, with paths into the old folder rewritten to the new
-// one. nullptr = nothing to carry over.
-//
-// Finds the program folder, migrates if needed, creates the folders.
+// Finds the program folder and creates the folders.
 // False (logged) if the folder can't be found or created.
-bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_last_used_name);
+bool app_paths_init(AppPaths* paths, const char* program_name);
 
 // The user's own folder, where browsing for files starts: the home folder on
 // desktop (SDL_GetUserFolder), the shared storage on Android (/sdcard, passed
@@ -84,8 +74,6 @@ bool app_paths_xdg_root(const char* xdg_data_home, const char* home, const char*
 // Fills the subfolder paths from paths->root.
 void app_paths_fill(AppPaths* paths);
 
-// Migrates from `old_root` when it exists and paths->settings doesn't, then
-// creates every folder. `old_root` may be nullptr (nothing to migrate).
-// False only when a folder can't be created: a copy that failed is logged
-// and the old folder is left in place.
-bool app_paths_setup(const AppPaths* paths, const char* old_root, const char* old_last_used_name);
+// Creates every folder (paths->root and the ones under it, except
+// screenshots/ and cache/, made when first needed). False if one can't be created.
+bool app_paths_setup(const AppPaths* paths);

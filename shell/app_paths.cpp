@@ -7,7 +7,6 @@
 #include <SDL3/SDL.h>
 
 #include "host_fs.h"
-#include "settings_file.h"
 
 #if defined(_WIN32)
 #include <windows.h>   // GetLogicalDrives (the drives, in app_paths_storage_volumes)
@@ -60,89 +59,8 @@ void app_paths_fill(AppPaths* paths)
     paths->cache = join(root, "cache");
 }
 
-// `value` with a leading `prefix` (followed by a separator or the end)
-// replaced by `replacement`. False if it doesn't start with it.
-static bool replace_prefix(std::string* value, const char* prefix, const char* replacement)
+bool app_paths_setup(const AppPaths* paths)
 {
-    size_t length = std::strlen(prefix);
-    if (length == 0 || value->compare(0, length, prefix) != 0)
-    {
-        return false;
-    }
-    if (value->size() > length && !is_separator((*value)[length]))
-    {
-        return false;   // "/home/u/.host-libretro-old/..." is not inside the old folder
-    }
-    value->replace(0, length, replacement);
-    return true;
-}
-
-// Copies the old "last used" file (key=value lines) to the new one, pointing
-// paths that were inside the old folder at the new folder.
-static bool migrate_last_used(const char* from, const char* to, const char* old_root, const char* new_root)
-{
-    SettingsFile file = {};
-    if (!settings_file_load(&file, from))
-    {
-        return false;
-    }
-    int32_t global = settings_file_find_section(&file, "");
-    if (global >= 0)
-    {
-        SettingsFileSection* section = &file.sections[static_cast<size_t>(global)];
-        for (size_t i = 0; i < section->entries.size(); i++)
-        {
-            std::string* value = &section->entries[i].value;
-            if (!replace_prefix(value, old_root, new_root))
-            {
-                replace_prefix(value, "~/.host-libretro", new_root);
-            }
-        }
-    }
-    return settings_file_save(&file, to, nullptr);
-}
-
-bool app_paths_setup(const AppPaths* paths, const char* old_root, const char* old_last_used_name)
-{
-    // A copy that failed is logged but doesn't fail the setup: the folders
-    // are made anyway (so the next start won't try again) and the old folder
-    // stays as it was, so nothing is lost; returning false would leave the
-    // program running without saving anything.
-    bool copied = true;
-    const char* root = paths->root.c_str();
-
-    if (old_root != nullptr && old_root[0] != '\0' && host_fs_exists(old_root) &&
-        !host_fs_exists(paths->settings.c_str()))
-    {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "First run with %s: copying cores, saves and states from %s (the old folder is left as it is)",
-                    root, old_root);
-        static const char* const FOLDERS[] = {"cores", "saves", "states"};
-        const std::string* destinations[] = {&paths->cores, &paths->saves, &paths->states};
-        for (size_t i = 0; i < sizeof(FOLDERS) / sizeof(FOLDERS[0]); i++)
-        {
-            std::string from = join(old_root, FOLDERS[i]);
-            if (host_fs_exists(from.c_str()) && !host_fs_copy(from.c_str(), destinations[i]->c_str()))
-            {
-                copied = false;
-            }
-        }
-        if (old_last_used_name != nullptr)
-        {
-            std::string from = join(old_root, old_last_used_name);
-            std::string to = join(paths->settings.c_str(), "last_used.cfg");
-            if (host_fs_exists(from.c_str()) && !migrate_last_used(from.c_str(), to.c_str(), old_root, root))
-            {
-                copied = false;
-            }
-        }
-        if (!copied)
-        {
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Copying from %s was not complete (see above); it is left as it is",
-                        old_root);
-        }
-    }
-
     bool ok = true;
     const std::string* folders[] = {&paths->root,  &paths->settings, &paths->cores,
                                     &paths->saves, &paths->states,   &paths->system};
@@ -283,7 +201,7 @@ bool app_paths_root(const char* program_name, std::string* root)
     return true;
 }
 
-bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_last_used_name)
+bool app_paths_init(AppPaths* paths, const char* program_name)
 {
     *paths = AppPaths{};
     if (!app_paths_root(program_name, &paths->root))
@@ -308,9 +226,7 @@ bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_l
         paths->cache = join(cache, program_name);
     }
 #endif
-    const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);   // ends with a separator; SDL owns it
-    std::string old_root = home != nullptr ? join(home, ".host-libretro") : std::string();
-    bool ok = app_paths_setup(paths, old_root.c_str(), old_last_used_name);
+    bool ok = app_paths_setup(paths);
 #if defined(__ANDROID__)
     // The folder is on shared storage (/sdcard or Android/media): keep state
     // thumbnails and screenshots out of the gallery apps.
