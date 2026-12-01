@@ -156,6 +156,9 @@ bool app_shell_vulkan_create(AppShell* shell, const AppShellConfig* config)
 
     if (!debug_ui_init(shell->window, &shell->vulkan, &shell->swapchain))
     {
+        // The context (and a backend that did start) would stay behind, and
+        // a fallback to the other API would make a second one.
+        debug_ui_shutdown();
         return false;
     }
     shell->debug_ui_ready = true;

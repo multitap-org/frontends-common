@@ -40,6 +40,9 @@ bool app_shell_gl_create(AppShell* shell, const AppShellConfig* config)
     shell->gl.swap_interval = SDL_GL_SetSwapInterval(1) ? 1 : 0;
     if (!debug_ui_init_gl(shell->window, shell->gl.context, gl_context_imgui_glsl_version(&shell->gl)))
     {
+        // The context (and a backend that did start) would stay behind, and
+        // a fallback to the other API would make a second one.
+        debug_ui_shutdown();
         return false;
     }
     shell->debug_ui_ready = true;
