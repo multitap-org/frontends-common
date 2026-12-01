@@ -121,6 +121,11 @@ bool app_shell_create(AppShell* shell, const AppShellConfig* config)
     // input_devices_looks_fake.)
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, "0x18D1/0x0100");
 
+    // Android: the back button reaches the app as SDL_SCANCODE_AC_BACK
+    // instead of leaving it (SDLActivity reads this when it's pressed), so
+    // every app can go back one screen. Elsewhere SDL ignores the hint.
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init failed: %s", SDL_GetError());
