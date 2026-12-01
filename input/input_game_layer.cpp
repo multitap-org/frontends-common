@@ -449,8 +449,28 @@ static uint16_t held_buttons(InputController* controller, uint32_t play_port, co
     return buttons;
 }
 
+// Whether `source` is a control that was held as the controller entered its
+// layer: bound to an action still in held_at_switch (the ACCEPT that closed
+// the menu, the START that joined).
+static bool source_held_at_switch(const InputController* controller, InputSource source)
+{
+    if (source.type == InputSourceType::none)
+    {
+        return false;
+    }
+    for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+    {
+        if (controller->held_at_switch[a] && input_is_bound(&controller->bindings, static_cast<InputAction>(a), source))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Its combos (any of a combo's inputs presses all its buttons)
-// and macros (an input plays its steps, a frame per update).
+// and macros (an input plays its steps, a frame per update). An input held
+// as the layer was entered waits until let go, as the buttons do.
 static void combos_and_macros(const InputSystem* system, InputController* controller, uint32_t index, uint32_t play_port,
                               const InputDevice* device, uint16_t* buttons)
 {
@@ -460,7 +480,15 @@ static void combos_and_macros(const InputSystem* system, InputController* contro
         const InputComboBinding* binding = &profile->combos[k];
         const InputCombo* combo = input_combo(system, system->core_name.c_str(), binding->combo);
         const InputMacro* macro = input_macro(system, system->core_name.c_str(), binding->combo);
-        float value = combo != nullptr || macro != nullptr ? input_sources_value(binding->sources, device) : 0.0f;
+        InputSource sources[INPUT_SOURCES_PER_ACTION] = {};
+        for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+        {
+            if (!source_held_at_switch(controller, binding->sources[s]))
+            {
+                sources[s] = binding->sources[s];
+            }
+        }
+        float value = combo != nullptr || macro != nullptr ? input_sources_value(sources, device) : 0.0f;
         bool down = value >= PRESSED_THRESHOLD;
         uint16_t adds = 0;
         if (combo != nullptr && down)

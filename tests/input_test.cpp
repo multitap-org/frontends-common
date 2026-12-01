@@ -1594,6 +1594,45 @@ static void test_rumble_resend()
     check(!input_sdl_rumble_due(&gamepad, 0, 0, 60000), "rumble: off is not sent again");
 }
 
+// A combo bound to the button that closed the menu (held as the GAME layer
+// is entered) waits until it is let go, like the button's own RetroPad
+// button (bug combo-layer, input A2: it fired on the first game frame).
+static void test_combo_held_at_layer_switch()
+{
+    InputSystem* system = new InputSystem{};
+    system->settings.keyboard_shares_port1 = false;
+    uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
+    InputBindingSet pad_set = {};
+    gamepad_bindings(&pad_set);
+    input_bind(&pad_set, InputAction::ui_accept, button(InputButton::south));
+    input_add_controller(system, pad, "Pad", &pad_set);
+    input_join(system, 0);
+    system->core_name = "fbneo";
+    InputFrame out = {};
+    std::string id = input_combo_add(system, "fbneo", "", static_cast<uint16_t>(PAD_BIT_A))->id;
+    InputCoreProfile* core = input_core_profile_for(system, "fbneo", "", 1, "pad-guid");
+    InputComboBinding binding = {};
+    binding.combo = id;
+    binding.sources[0] = button(InputButton::south);
+    core->combos.push_back(binding);
+
+    system->settings.ui_active = true;
+    frame(system, 0, &out);
+    input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::south), true);   // ACCEPT
+    frame(system, 16, &out);
+    system->settings.ui_active = false;   // the menu closed, south still held
+    frame(system, 32, &out);
+    check(out.pad_buttons[0] == 0, "combo: held as the game layer is entered: nothing");
+    frame(system, 48, &out);
+    check(out.pad_buttons[0] == 0, "combo: still held: still nothing");
+    input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::south), false);
+    frame(system, 64, &out);
+    input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::south), true);
+    frame(system, 80, &out);
+    check(out.pad_buttons[0] == (PAD_BIT_B | PAD_BIT_A), "combo: pressed again: its button and the combo's");
+    delete system;
+}
+
 int main()
 {
     test_sources();
@@ -1621,6 +1660,7 @@ int main()
     test_conflicts();
     test_keyboard_pad_buttons();
     test_rumble_resend();
+    test_combo_held_at_layer_switch();
     if (g_failures == 0)
     {
         std::printf("input: all checks passed\n");
