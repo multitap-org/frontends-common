@@ -1633,6 +1633,45 @@ static void test_combo_held_at_layer_switch()
     delete system;
 }
 
+// A macro playing as its core closes doesn't go on in the next core's macro
+// of the same id (bug macro-shared, input A5: "m1" is in every core).
+static void test_macro_not_shared_across_cores()
+{
+    InputSystem* system = new InputSystem{};
+    system->settings.keyboard_shares_port1 = false;
+    uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
+    InputBindingSet pad_set = {};
+    gamepad_bindings(&pad_set);
+    input_add_controller(system, pad, "Pad", &pad_set);
+    input_join(system, 0);
+    InputFrame out = {};
+    constexpr uint32_t DOWN = 1u << 5, RIGHT = 1u << 7;
+    const char* cores[2] = {"fbneo", "mame"};
+    const uint16_t buttons[2] = {static_cast<uint16_t>(DOWN), static_cast<uint16_t>(RIGHT)};
+    for (int c = 0; c < 2; c++)
+    {
+        InputMacro* macro = input_macro_add(system, cores[c], "");
+        InputMacroStep step = {buttons[c], 10};
+        macro->steps.push_back(step);
+        InputCoreProfile* core = input_core_profile_for(system, cores[c], "", 1, "pad-guid");
+        InputComboBinding binding = {};
+        binding.combo = macro->id;
+        binding.sources[0] = button(InputButton::north);
+        core->combos.push_back(binding);
+    }
+
+    system->core_name = "fbneo";
+    input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::north), true);
+    frame(system, 0, &out);
+    input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::north), false);
+    frame(system, 16, &out);
+    check(out.pad_buttons[0] == DOWN, "macro: fbneo's m1 playing");
+    system->core_name = "mame";   // the game closed mid-macro, another core started
+    frame(system, 32, &out);
+    check(out.pad_buttons[0] == 0, "macro: mame's m1 doesn't go on from fbneo's");
+    delete system;
+}
+
 int main()
 {
     test_sources();
@@ -1661,6 +1700,7 @@ int main()
     test_keyboard_pad_buttons();
     test_rumble_resend();
     test_combo_held_at_layer_switch();
+    test_macro_not_shared_across_cores();
     if (g_failures == 0)
     {
         std::printf("input: all checks passed\n");

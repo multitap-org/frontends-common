@@ -212,6 +212,8 @@ struct InputTurboState
 struct InputMacroPlay
 {
     uint32_t    port = 0;
+    std::string core;                // the core and game it plays in: macro ids
+    std::string game;                // ("m1") repeat in every core
     std::string macro;
     bool        held_last = false;   // its input, last frame
     bool        playing = false;

@@ -197,6 +197,7 @@ void input_leave_all(InputSystem* system)
         system->controllers[c].turbo_session.clear();   // a new game: no turbo from TURBO BUTTON
         system->controllers[c].turbo_states.clear();
         system->controllers[c].turbo_toggled.clear();
+        system->controllers[c].macro_plays.clear();   // and no macro left playing
     }
 }
 

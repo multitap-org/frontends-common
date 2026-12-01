@@ -92,8 +92,19 @@ static void stick_keep_furthest(const int16_t* axes, int32_t* port_reach, int16_
 
 // One frame of a macro on a port: starts when its input goes down, plays
 // to the end (and again while held, if it repeats). Its buttons this frame.
-static uint16_t macro_step(InputController* controller, uint32_t port, const InputMacro* macro, bool down)
+// Plays left from another core or game are dropped first: ids repeat ("m1"
+// in every core), so one playing as a game closed would go on in the next.
+static uint16_t macro_step(const InputSystem* system, InputController* controller, uint32_t port, const InputMacro* macro,
+                           bool down)
 {
+    for (size_t p = controller->macro_plays.size(); p > 0; p--)
+    {
+        const InputMacroPlay* old = &controller->macro_plays[p - 1];
+        if (old->core != system->core_name || old->game != system->game_name)
+        {
+            controller->macro_plays.erase(controller->macro_plays.begin() + static_cast<long>(p - 1));
+        }
+    }
     InputMacroPlay* play = nullptr;
     for (size_t p = 0; p < controller->macro_plays.size(); p++)
     {
@@ -106,6 +117,8 @@ static uint16_t macro_step(InputController* controller, uint32_t port, const Inp
     {
         InputMacroPlay fresh = {};
         fresh.port = port;
+        fresh.core = system->core_name;
+        fresh.game = system->game_name;
         fresh.macro = macro->id;
         controller->macro_plays.push_back(fresh);
         play = &controller->macro_plays.back();
@@ -497,7 +510,7 @@ static void combos_and_macros(const InputSystem* system, InputController* contro
         }
         if (macro != nullptr)
         {
-            adds = macro_step(controller, play_port, macro, down);
+            adds = macro_step(system, controller, play_port, macro, down);
         }
         for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
         {
