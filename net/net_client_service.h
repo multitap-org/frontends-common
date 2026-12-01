@@ -20,6 +20,11 @@
 // which also absorbs the drift between the host's clock and the device's);
 // a lost piece is a gap. Video is never held back for the audio.
 //
+// A speed test's data (net_speed.h, the input channel) is counted on the
+// thread too, in `speed`: at 200 Mbit/s that is 20 packets every
+// millisecond, more between two frames of the app than the queue below
+// holds, and the host's speed_report would be dropped behind them.
+//
 // Everything else NetClient reports is copied into a queue the app drains
 // once per loop (net_client_service_next). Everything else in NetClient
 // (connecting, sending, the trust list, stats, unpairing) is used as before,
@@ -39,6 +44,7 @@
 
 #include "audio_output.h"
 #include "net_client.h"
+#include "net_speed.h"
 #include "net_stream.h"
 
 constexpr uint32_t NET_CLIENT_SERVICE_QUEUE = 256;              // events between two drains
@@ -150,6 +156,10 @@ struct NetClientService
     uint32_t             count = 0;
     uint32_t             dropped = 0;          // events lost to a full queue (logged once)
     std::vector<uint8_t> current;              // the payload of the event net_client_service_next last gave
+    // A speed test's download, counted by the thread as its packets come.
+    // Locked: the app starts it (net_speed_receiver_start) when it asks the
+    // host for a step and reads it (net_speed_receiver_report) at the report.
+    NetSpeedReceiver     speed;
     std::mutex           frame_lock;           // the picture handed over, apart from `lock`
     NetClientServiceStream stream;
 };
@@ -166,8 +176,8 @@ void net_client_service_lock(NetClientService* service);
 void net_client_service_unlock(NetClientService* service);
 
 // Locked: the next queued event, oldest first; its `data` stays valid until
-// the next call. False when the queue is empty. Stream packets and
-// stream_info never come here (the thread takes them).
+// the next call. False when the queue is empty. Stream packets,
+// stream_info and speed test data never come here (the thread takes them).
 bool net_client_service_next(NetClientService* service, NetClientEvent* event);
 
 // --- remote play --------------------------------------------------------------

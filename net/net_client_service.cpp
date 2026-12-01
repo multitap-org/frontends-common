@@ -1,5 +1,6 @@
 // The client's network thread (piccoletto): polls, turns the stream's packets
-// into pictures, queues the events, asks for keyframes (net_client_service.h).
+// into pictures, counts a speed test's data, queues the events, asks for
+// keyframes (net_client_service.h).
 // The stream's audio is net_client_service_audio.cpp.
 
 #include "net_client_service.h"
@@ -144,7 +145,8 @@ static void queue_event(NetClientService* service, const NetClientEvent* event)
     service->count++;
 }
 
-// One poll: the stream taken here, everything else into the queue.
+// One poll: the stream and a speed test's data taken here, everything else
+// into the queue.
 static void poll_once(NetClientService* service)
 {
     NetClientServiceStream* stream = &service->stream;
@@ -165,6 +167,13 @@ static void poll_once(NetClientService* service)
                 stream->info = info;
                 stream->has_info = true;
             }
+            continue;
+        }
+        // Speed test data: counted here, never queued (thousands of packets a
+        // second would push the host's speed_report out of the queue).
+        if (event.type == NetClientEventType::message && event.channel == NetChannel::input &&
+            net_speed_receive(&service->speed, event.data, event.size, net_seconds()))
+        {
             continue;
         }
         if (event.type == NetClientEventType::closed || event.type == NetClientEventType::refused)
@@ -209,6 +218,7 @@ bool net_client_service_start(NetClientService* service, const NetKeypair* ident
     service->head = 0;
     service->count = 0;
     service->dropped = 0;
+    service->speed = NetSpeedReceiver{};
     service->stream.flags = 0;
     if (!net_client_create(&service->client, identity, info, trust_path))
     {

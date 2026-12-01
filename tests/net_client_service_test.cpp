@@ -379,6 +379,70 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
+    // A speed test's data while the app does not drain: counted on the
+    // client's thread, none of it queued, so the report behind it gets through.
+    check(g_host_peer != NET_NO_PEER, "the host saw the client's peer (speed)");
+    {
+        constexpr uint32_t SPEED_ID = 7;
+        constexpr uint32_t SPEED_PACKETS = NET_CLIENT_SERVICE_QUEUE * 2;
+        net_client_service_lock(client);
+        NetClientEvent discard;
+        while (net_client_service_next(client, &discard))
+        {
+        }
+        net_speed_receiver_start(&client->speed, SPEED_ID, 0, 0.0);
+        net_client_service_unlock(client);
+        uint8_t packet[NET_SPEED_PACKET_SIZE];
+        for (uint32_t i = 0; i < SPEED_PACKETS; i++)
+        {
+            size_t size = net_speed_write_data(packet, sizeof(packet), SPEED_ID, i);
+            net_service_lock(host);
+            net_access_send(&host->access, g_host_peer, NetChannel::input, packet, size);
+            net_service_unlock(host);
+            if (i % 50 == 49)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        }
+        NetSpeedReport host_report;
+        host_report.id = SPEED_ID;
+        host_report.direction = NetSpeedDirection::down;
+        host_report.packets = SPEED_PACKETS;
+        uint8_t report[64];
+        size_t report_size = net_speed_write_report(report, sizeof(report), &host_report);
+        net_service_lock(host);
+        net_access_send(&host->access, g_host_peer, NetChannel::control, report, report_size);
+        net_service_unlock(host);
+        bool saw_report = false;
+        uint32_t queued = 0;
+        for (int i = 0; i < 200 && !saw_report; i++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            net_client_service_lock(client);
+            NetClientEvent event;
+            while (net_client_service_next(client, &event))
+            {
+                queued++;
+                saw_report = saw_report || (event.type == NetClientEventType::message && event.size > 0 &&
+                                            event.data[0] == NET_SPEED_REPORT);
+            }
+            net_client_service_unlock(client);
+        }
+        net_client_service_lock(client);
+        NetSpeedReport ours;
+        net_speed_receiver_report(&client->speed, NetSpeedDirection::down, &ours);
+        uint32_t dropped = client->dropped;
+        client->speed.active = false;
+        net_client_service_unlock(client);
+        check(saw_report, "speed: the host's report comes through behind the data");
+        check(queued == 1, "speed: the data isn't queued as events");
+        check(dropped == 0, "speed: nothing dropped from the queue");
+        // The local link may lose a few; far more than the queue holds must count.
+        check(ours.packets > NET_CLIENT_SERVICE_QUEUE && ours.packets <= SPEED_PACKETS &&
+                  ours.bytes == static_cast<uint64_t>(ours.packets) * NET_SPEED_PACKET_SIZE,
+              "speed: the data is counted on the thread");
+    }
+
     // The host floods messages while the app does not drain, then the
     // connection goes: the queue's reserve keeps the client's `closed`.
     check(g_host_peer != NET_NO_PEER, "the host saw the client's peer");
