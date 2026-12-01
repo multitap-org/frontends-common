@@ -249,6 +249,14 @@ else()
     target_sources(frontend_common PRIVATE shell/app_loop.cpp shell/app_storage.cpp)
 endif()
 
+# The system clipboard (clipboard.h): SDL's everywhere but the browser, which
+# keeps SDL's inside the page; there navigator.clipboard.
+if(EMSCRIPTEN)
+    target_sources(frontend_common PRIVATE shell/clipboard_web.cpp)
+else()
+    target_sources(frontend_common PRIVATE shell/clipboard.cpp)
+endif()
+
 # The vibrator (haptics.h): SDL's haptic device on Android, the browser's
 # Vibration API under Emscripten, nothing elsewhere.
 if(ANDROID)
