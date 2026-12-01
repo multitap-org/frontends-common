@@ -44,6 +44,15 @@ struct AppPaths
     std::string cache;      // <root>/cache (files extracted from archives, content_cache.h; safe to delete)
 };
 
+// The program's folder alone, nothing created or moved: next to the
+// executable on Windows (portable), Application Support on macOS,
+// MULTITAP_DATA_DIR/<program> on Android (the Java activity sets it; the
+// app's private folder without it), $XDG_DATA_HOME/<program> or
+// ~/.local/share/<program> elsewhere. For an app that keeps only its
+// settings there (piccoletto); app_paths_init uses it. False (logged) if
+// none can be found.
+bool app_paths_root(const char* program_name, std::string* root);
+
 // The old folder's "last used" file (e.g. "piccolo.cfg") is copied to
 // settings/last_used.cfg, with paths into the old folder rewritten to the new
 // one. nullptr = nothing to carry over.

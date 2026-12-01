@@ -212,11 +212,9 @@ void app_paths_storage_volumes(std::vector<std::string>* volumes)
 #endif
 }
 
-bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_last_used_name)
+bool app_paths_root(const char* program_name, std::string* root)
 {
-    *paths = AppPaths{};
-    const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);   // ends with a separator; SDL owns it
-
+    root->clear();
 #if defined(_WIN32)
     // Portable: the folder the executable is in.
     const char* base = SDL_GetBasePath();
@@ -225,18 +223,18 @@ bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_l
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find the program's folder: %s", SDL_GetError());
         return false;
     }
-    paths->root = base;
-    host_fs_forward_slashes(paths->root.data());   // "C:\Users\me\piccolo\" -> "C:/Users/me/piccolo/"
-    while (paths->root.size() > 3 && is_separator(paths->root.back()))
+    *root = base;
+    host_fs_forward_slashes(root->data());   // "C:\Users\me\piccolo\" -> "C:/Users/me/piccolo/"
+    while (root->size() > 3 && is_separator(root->back()))
     {
-        paths->root.pop_back();
+        root->pop_back();
     }
 #elif defined(__ANDROID__)
     // Set by the Java activity before SDL_main runs (see PiccoloActivity.java).
     const char* data_dir = SDL_getenv("MULTITAP_DATA_DIR");
     if (data_dir != nullptr && data_dir[0] != '\0')
     {
-        paths->root = join(data_dir, program_name);
+        *root = join(data_dir, program_name);
     }
     else
     {
@@ -246,25 +244,26 @@ bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_l
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find a folder for %s: %s", program_name, SDL_GetError());
             return false;
         }
-        paths->root = preferences;
+        *root = preferences;
         SDL_free(preferences);
-        while (paths->root.size() > 1 && is_separator(paths->root.back()))
+        while (root->size() > 1 && is_separator(root->back()))
         {
-            paths->root.pop_back();
+            root->pop_back();
         }
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "No folder from the activity: using the app's private folder (deleted on uninstall)");
     }
 #elif defined(__APPLE__)
+    const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);   // ends with a separator; SDL owns it
     if (home == nullptr)
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find the home folder: %s", SDL_GetError());
         return false;
     }
     std::string support = join(home, "Library/Application Support");
-    paths->root = join(support.c_str(), program_name);
+    *root = join(support.c_str(), program_name);
 #else
-    if (!app_paths_xdg_root(SDL_getenv("XDG_DATA_HOME"), SDL_getenv("HOME"), program_name, &paths->root))
+    if (!app_paths_xdg_root(SDL_getenv("XDG_DATA_HOME"), SDL_getenv("HOME"), program_name, root))
     {
         // No HOME (some sandboxes, Android): the platform's own writable folder.
         char* preferences = SDL_GetPrefPath("multitap", program_name);
@@ -273,14 +272,24 @@ bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_l
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find a folder for %s: %s", program_name, SDL_GetError());
             return false;
         }
-        paths->root = preferences;
+        *root = preferences;
         SDL_free(preferences);
-        while (paths->root.size() > 1 && is_separator(paths->root.back()))
+        while (root->size() > 1 && is_separator(root->back()))
         {
-            paths->root.pop_back();
+            root->pop_back();
         }
     }
 #endif
+    return true;
+}
+
+bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_last_used_name)
+{
+    *paths = AppPaths{};
+    if (!app_paths_root(program_name, &paths->root))
+    {
+        return false;
+    }
 
     app_paths_fill(paths);
 #if defined(__ANDROID__)
@@ -299,6 +308,7 @@ bool app_paths_init(AppPaths* paths, const char* program_name, const char* old_l
         paths->cache = join(cache, program_name);
     }
 #endif
+    const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);   // ends with a separator; SDL owns it
     std::string old_root = home != nullptr ? join(home, ".host-libretro") : std::string();
     bool ok = app_paths_setup(paths, old_root.c_str(), old_last_used_name);
 #if defined(__ANDROID__)
