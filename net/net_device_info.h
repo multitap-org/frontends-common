@@ -1,7 +1,10 @@
 #pragma once
 
 // This device as its hello tells it (net_pairing.h's NetDeviceInfo): the
-// part every frontend fills the same way, with the build proof (net_build.h).
+// part every frontend fills the same way, with the build proof (net_build.h),
+// and the name a device has before the user names it.
+
+#include <cstddef>
 
 #include "net_pairing.h"
 
@@ -19,3 +22,16 @@
 // same `info` between calls.
 void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind, NetCaps offers, NetCaps uses,
                           const char* version, const char* cache_dir, bool* proof_tried);
+
+// This device's default name (SETTINGS' NAME before the user gives one), the
+// same rule in every app: the machine's host name in capitals, only its
+// first label, then " (<kind>)" (net_app_kind_name): "kitchen.local" on
+// piccolo gives "KITCHEN (piccolo)". Cut to `capacity` (the end included) at
+// a UTF-8 character with the suffix kept. `out` is "" when the host name is
+// empty or there is no room.
+void net_device_default_name(const char* host_name, NetAppKind kind, char* out, size_t capacity);
+
+// The same from this machine's name (hosts-common's platform_host_name).
+// False, and `out` "" (when `capacity` > 0), where there is none (Android,
+// the browser): the app keeps its own default (PICCOLO, MY PHONE).
+bool net_device_default_name_here(NetAppKind kind, char* out, size_t capacity);

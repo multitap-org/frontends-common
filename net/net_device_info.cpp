@@ -1,14 +1,17 @@
 // net_device_info_fill (net_device_info.h): piccolo's net_device_info and
 // piccoletto's device_info as one function; piccolo's way, which looks for
-// the program again until it is found.
+// the program again until it is found. net_device_default_name: piccolo's
+// piccolo_default_name and piccoletto's piccoletto_default_name, one rule.
 
 #include "net_device_info.h"
 
+#include <cstdio>
 #include <cstring>
 
 #include <SDL3/SDL.h>
 
 #include "build_target.h"
+#include "host_name.h"
 #include "net_build.h"
 #include "net_trust.h"
 #include "net_wire.h"
@@ -42,4 +45,47 @@ void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind
         net_build_proof_fetch_later(&build, cache_dir);
     }
     SDL_Log("Network: this build is %s", info->record_size > 0 ? "signed" : "unsigned");
+}
+
+void net_device_default_name(const char* host_name, NetAppKind kind, char* out, size_t capacity)
+{
+    if (capacity == 0)
+    {
+        return;
+    }
+    out[0] = '\0';
+    char suffix[32];
+    std::snprintf(suffix, sizeof(suffix), " (%s)", net_app_kind_name(kind));
+    size_t suffix_length = std::strlen(suffix);
+    size_t host = 0;
+    while (host_name[host] != '\0' && host_name[host] != '.')
+    {
+        host++;   // (the first label: "kitchen.local" is KITCHEN)
+    }
+    if (host == 0 || capacity <= suffix_length + 1)
+    {
+        return;
+    }
+    size_t kept = net_wire_utf8_cut(host_name, host, capacity - 1 - suffix_length);
+    for (size_t i = 0; i < kept; i++)
+    {
+        char c = host_name[i];
+        out[i] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+    }
+    std::memcpy(out + kept, suffix, suffix_length + 1);
+}
+
+bool net_device_default_name_here(NetAppKind kind, char* out, size_t capacity)
+{
+    if (capacity > 0)
+    {
+        out[0] = '\0';
+    }
+    char host_name[256];   // a host name is at most 255 bytes (POSIX), more than any device name keeps
+    if (!platform_host_name(host_name, sizeof(host_name)))
+    {
+        return false;
+    }
+    net_device_default_name(host_name, kind, out, capacity);
+    return capacity > 0 && out[0] != '\0';
 }
