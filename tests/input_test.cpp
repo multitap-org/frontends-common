@@ -690,6 +690,12 @@ static void test_hold()
     check(!input_hold_update(&hold, false, 5016, 1000) && !input_hold_fired(&hold), "hold: let go");
     check(!input_hold_update(&hold, true, 0, 1000) && !input_hold_update(&hold, true, 999, 1000), "hold: from 0 too");
     check(input_hold_update(&hold, true, 1001, 1000), "hold: from 0 fires");
+
+    InputHold long_press;
+    check(!input_hold_update(&long_press, false, 3000, INPUT_LONG_PRESS_MS), "long press: up");
+    check(!input_hold_update(&long_press, true, 3016, INPUT_LONG_PRESS_MS), "long press: down");
+    check(!input_hold_update(&long_press, true, 3016 + INPUT_LONG_PRESS_MS - 1, INPUT_LONG_PRESS_MS), "long press: not yet");
+    check(input_hold_update(&long_press, true, 3016 + INPUT_LONG_PRESS_MS, INPUT_LONG_PRESS_MS), "long press: fires");
 }
 
 static void test_menus_and_defaults()
