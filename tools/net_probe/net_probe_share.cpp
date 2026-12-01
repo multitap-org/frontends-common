@@ -32,6 +32,8 @@ static const char* share_status_text(NetShareStatus status)
         return "hash mismatch (thrown away)";
     case NetShareStatus::same:
         return "same file there already (size and date)";
+    case NetShareStatus::timed_out:
+        return "timed out (nothing moved; the part file is kept to resume)";
     default:
         return "failed";
     }
