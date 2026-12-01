@@ -166,6 +166,18 @@ static void test_messages()
               devices_read[0].name == "8BITDO SN30 1" && devices_read[1].kind == NetDeviceKind::network &&
               devices_read[1].owner == NetDeviceOwner::yours && devices_read[1].pad == 1 && devices_read[1].ports == 2,
           "devices read");
+    // A controller connected but on no port (DISABLED, u14): ports 0 goes
+    // through as it is, kept in the list.
+    NetDevice idle_pad;
+    idle_pad.controller = 3;
+    idle_pad.device = 11;
+    idle_pad.ports = 0;
+    idle_pad.name = "DUALSENSE 1";
+    device_list.push_back(idle_pad);
+    size = net_settings_write_devices(out, sizeof(out), 0, &device_list);
+    check(net_settings_read_devices(out, size, &id, &devices_read) && devices_read.size() == 3 &&
+              devices_read[2].ports == 0 && devices_read[2].controller == 3 && devices_read[2].name == "DUALSENSE 1",
+          "devices: one on no port is listed with ports 0");
     uint32_t moved_controller = 0;
     uint32_t moved_device = 0;
     int8_t moved_port = 0;

@@ -54,10 +54,11 @@
 // defines the value (bit 0 global, 1 core, 2 game); `source` is the layer the
 // effective value comes from (0 = the default).
 //
-// Devices (types 141-143, FULL access): what plays on piccolo's ports now,
-// only controllers that joined a port (START joins; nothing is kept between
-// runs): device = controller u32 | device u32 | kind u8 | ports u8 (bit per
-// port) | owner u8 | pad u8 | name. `controller` + `device` name the entry
+// Devices (types 141-143, FULL access): the controllers connected to the
+// host and where they play: device = controller u32 | device u32 | kind u8 |
+// ports u8 (bit per port) | owner u8 | pad u8 | name. ports 0 = connected but
+// on no port (both apps show it as DISABLED; START joins it again; nothing is
+// kept between runs). Older hosts sent only the ones on a port. `controller` + `device` name the entry
 // until the next `devices` (positions in the host's list, checked when a
 // device_port arrives: a stale pair is ignored and `devices` comes again).
 // device_port puts that controller on `port` only (-1 = on none: it joins
@@ -217,7 +218,7 @@ struct NetDevice
     uint32_t       controller = 0;
     uint32_t       device = 0;
     NetDeviceKind  kind = NetDeviceKind::gamepad;
-    uint8_t        ports = 0;     // bit 0 = port 1
+    uint8_t        ports = 0;     // bit 0 = port 1; 0 = on no port (DISABLED)
     NetDeviceOwner owner = NetDeviceOwner::host;
     uint8_t        pad = 0;       // network pads: which of the device's pads (0..3)
     std::string    name;          // as piccolo names it ("8BITDO SN30 1", "ANA'S PHONE 2")
