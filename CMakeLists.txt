@@ -400,6 +400,7 @@ if(TARGET multitap_net)
         net/net_client_service_audio.cpp
         net/net_stream.cpp
         net/net_input.cpp
+        net/net_device_info.cpp
         input/input_net.cpp
     )
     if(MULTITAP_ARCHIVES)
@@ -714,6 +715,13 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
                              PASS_REGULAR_EXPRESSION "net share link beacon: all checks passed"
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endif()
+    # This device's hello (net_device_info.h).
+    frontends_common_test(net_device_info frontend_net)
+    add_test(NAME frontend_net_device_info COMMAND frontend_net_device_info_test)
+    set_tests_properties(frontend_net_device_info PROPERTIES
+                         PASS_REGULAR_EXPRESSION "net device info: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
     # Settings and actions from a client: messages, pages, the host's side.
     frontends_common_test(net_settings frontend_net)
     add_test(NAME frontend_net_settings COMMAND frontend_net_settings_test)
