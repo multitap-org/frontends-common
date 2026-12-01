@@ -16,9 +16,11 @@
 typedef SOCKET LinkSocket;
 typedef int LinkLength;      // send / recv's length
 static const LinkSocket NO_SOCKET = INVALID_SOCKET;
+static const int SEND_FLAGS = 0;
 #elif !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 #include <cerrno>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -27,6 +29,9 @@ static const LinkSocket NO_SOCKET = INVALID_SOCKET;
 typedef int LinkSocket;
 typedef size_t LinkLength;   // send / recv's length
 static const LinkSocket NO_SOCKET = -1;
+// A copy that dies between our connect and send must not kill this launch
+// with SIGPIPE (nothing ignores it, and SDL isn't started yet).
+static const int SEND_FLAGS = MSG_NOSIGNAL;
 #endif
 
 bool app_links_is_link(const char* text, const char* scheme)
@@ -163,12 +168,36 @@ static void set_receive_timeout(LinkSocket fd, int milliseconds)
 #endif
 }
 
+// Whether the socket at `path` is this user's. In /tmp (no runtime folder)
+// another local user could listen there first and be handed our links; a
+// socket someone else owns is never connected to (links stay in this copy).
+// Windows: the temporary folder is the user's own.
+static bool socket_is_ours(const std::string& path)
+{
+#if defined(_WIN32)
+    (void)path;
+    return true;
+#else
+    struct stat info = {};
+    if (lstat(path.c_str(), &info) != 0)
+    {
+        return false;   // (nothing there: nobody to hand over to)
+    }
+    if (!S_ISSOCK(info.st_mode) || info.st_uid != getuid())
+    {
+        host_log(LogLevel::warning, "Links: %s isn't this user's socket: not used", path.c_str());
+        return false;
+    }
+    return true;
+#endif
+}
+
 // Whether a copy listens at `path` (connecting succeeds); `link` (or nothing)
 // is sent to it then.
 static bool hand_over(const std::string& path, const char* link)
 {
     sockaddr_un address;
-    if (!make_address(path, &address))
+    if (!make_address(path, &address) || !socket_is_ours(path))
     {
         return false;
     }
@@ -186,7 +215,7 @@ static bool hand_over(const std::string& path, const char* link)
     size_t sent = 0;
     while (sent < size)
     {
-        int n = static_cast<int>(send(fd, link + sent, static_cast<LinkLength>(size - sent), 0));
+        int n = static_cast<int>(send(fd, link + sent, static_cast<LinkLength>(size - sent), SEND_FLAGS));
         if (n <= 0)
         {
             break;
