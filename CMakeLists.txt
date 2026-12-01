@@ -6,6 +6,11 @@
 #   frontend_download  signature checks, HTTP downloads, SHA-256 of files (where a backend exists)
 #   frontend_net       the network's frontend half, on top of multitap-net (when it is there)
 #   net_probe          the network from the command line (needs frontend_net)
+# frontend_common and frontend_net come in two names: X_core is the library,
+# which shows nothing of ImGui to what links it (a frontend's logic, blind to
+# its screens: an #include "imgui.h" there fails to compile); X is X_core plus
+# ImGui's headers (the frontend's screens). frontend_settings and
+# frontend_download have no ImGui at all. tests/no_imgui_test.cpp checks it.
 #   multitap_strings_generator  a frontend's strings.txt -> string IDs, English table, .pot
 # Plain static libraries, no frontend-specific code. Links host_common for its
 # file helpers (host_fs: atomic writes); the other direction (hosts using
@@ -150,7 +155,14 @@ target_include_directories(frontend_settings PUBLIC ${FRONTENDS_COMMON_FOLDERS})
 target_link_libraries(frontend_settings PUBLIC SDL3::SDL3 host_common)
 multitap_set_project_flags(frontend_settings)
 
-add_library(frontend_common STATIC
+# frontend_common_core: all of frontend_common's code, with ImGui linked
+# PRIVATE: the ImGui glue (debug_ui, app_shell, vk_context's descriptor pool)
+# is compiled here with ImGui's headers, but nothing of ImGui is in what a
+# target linking it sees (no include path, no definitions; only the library to
+# link). A frontend's logic links this (and frontend_net_core) so a stray
+# #include "imgui.h" there fails to compile. frontend_common, after it, is this
+# plus ImGui, for the frontend's screens.
+add_library(frontend_common_core STATIC
     # the app: window, shell, debug UI, where it keeps its files
     shell/app_shell.cpp
     shell/app_shell_gl.cpp
@@ -229,14 +241,14 @@ set_source_files_properties(shell/build_target.cpp PROPERTIES COMPILE_DEFINITION
 message(STATUS "frontends-common: build target \"${MULTITAP_BUILD_TARGET}\"")
 # app_links: AF_UNIX sockets (Winsock) and the per-user scheme in the registry.
 if(WIN32)
-    target_link_libraries(frontend_common PRIVATE ws2_32 advapi32)
+    target_link_libraries(frontend_common_core PRIVATE ws2_32 advapi32)
 endif()
 if(MULTITAP_GPU_VULKAN)
-    target_sources(frontend_common PRIVATE vulkan/vk_context.cpp vulkan/vk_barrier.cpp vulkan/vk_swapchain.cpp vulkan/vk_renderer.cpp vulkan/vk_texture.cpp
+    target_sources(frontend_common_core PRIVATE vulkan/vk_context.cpp vulkan/vk_barrier.cpp vulkan/vk_swapchain.cpp vulkan/vk_renderer.cpp vulkan/vk_texture.cpp
                    vulkan/vk_picture.cpp vulkan/vk_screen_effect.cpp shell/app_shell_vulkan.cpp shell/debug_ui_vulkan.cpp)
-    target_link_libraries(frontend_common PUBLIC Vulkan::Vulkan)
+    target_link_libraries(frontend_common_core PUBLIC Vulkan::Vulkan)
 else()
-    target_sources(frontend_common PRIVATE vulkan/vk_none.cpp shell/app_shell_vulkan_none.cpp shell/debug_ui_vulkan_none.cpp)
+    target_sources(frontend_common_core PRIVATE vulkan/vk_none.cpp shell/app_shell_vulkan_none.cpp shell/debug_ui_vulkan_none.cpp)
 endif()
 
 # Who drives the loop and where the frontend's folder lives (app_loop.h,
@@ -244,43 +256,43 @@ endif()
 # is in web/ (multitap-page.js, multitap-storage.js, sw.js), which a frontend's
 # web package copies next to its page.
 if(EMSCRIPTEN)
-    target_sources(frontend_common PRIVATE shell/app_loop_web.cpp shell/app_storage_web.cpp)
+    target_sources(frontend_common_core PRIVATE shell/app_loop_web.cpp shell/app_storage_web.cpp)
 else()
-    target_sources(frontend_common PRIVATE shell/app_loop.cpp shell/app_storage.cpp)
+    target_sources(frontend_common_core PRIVATE shell/app_loop.cpp shell/app_storage.cpp)
 endif()
 
 # The system clipboard (clipboard.h): SDL's everywhere but the browser, which
 # keeps SDL's inside the page; there navigator.clipboard.
 if(EMSCRIPTEN)
-    target_sources(frontend_common PRIVATE shell/clipboard_web.cpp)
+    target_sources(frontend_common_core PRIVATE shell/clipboard_web.cpp)
 else()
-    target_sources(frontend_common PRIVATE shell/clipboard.cpp)
+    target_sources(frontend_common_core PRIVATE shell/clipboard.cpp)
 endif()
 
 # The vibrator (haptics.h): SDL's haptic device on Android, the browser's
 # Vibration API under Emscripten, nothing elsewhere.
 if(ANDROID)
-    target_sources(frontend_common PRIVATE input/haptics_android.cpp)
+    target_sources(frontend_common_core PRIVATE input/haptics_android.cpp)
 elseif(EMSCRIPTEN)
-    target_sources(frontend_common PRIVATE input/haptics_web.cpp)
+    target_sources(frontend_common_core PRIVATE input/haptics_web.cpp)
 else()
-    target_sources(frontend_common PRIVATE input/haptics_none.cpp)
+    target_sources(frontend_common_core PRIVATE input/haptics_none.cpp)
 endif()
 
 # The phone UI's ROTATE (app_window.h): Android turns the screen, the others
 # swap the window's width and height.
 if(ANDROID)
-    target_sources(frontend_common PRIVATE shell/app_window_android.cpp)
+    target_sources(frontend_common_core PRIVATE shell/app_window_android.cpp)
 else()
-    target_sources(frontend_common PRIVATE shell/app_window.cpp)
+    target_sources(frontend_common_core PRIVATE shell/app_window.cpp)
 endif()
 
 # The APK's assets copied out (app_assets.h): the real copy on Android, nothing
 # to do elsewhere.
 if(ANDROID)
-    target_sources(frontend_common PRIVATE shell/app_assets_android.cpp)
+    target_sources(frontend_common_core PRIVATE shell/app_assets_android.cpp)
 else()
-    target_sources(frontend_common PRIVATE shell/app_assets_none.cpp)
+    target_sources(frontend_common_core PRIVATE shell/app_assets_none.cpp)
 endif()
 
 # GameMode (deps/gamemode, BSD-3-Clause): only its client header, which
@@ -288,11 +300,11 @@ endif()
 # stub, chosen here instead of #if in the code. (The Android build says
 # "Linux" to CMake, see hosts-common's cmake/android-toolchain.cmake: hence NOT ANDROID.)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    target_sources(frontend_common PRIVATE shell/game_mode_linux.cpp)
-    target_include_directories(frontend_common SYSTEM PRIVATE "${MULTITAP_DEPS_DIR}/gamemode/lib")
-    target_link_libraries(frontend_common PRIVATE ${CMAKE_DL_LIBS})
+    target_sources(frontend_common_core PRIVATE shell/game_mode_linux.cpp)
+    target_include_directories(frontend_common_core SYSTEM PRIVATE "${MULTITAP_DEPS_DIR}/gamemode/lib")
+    target_link_libraries(frontend_common_core PRIVATE ${CMAKE_DL_LIBS})
 else()
-    target_sources(frontend_common PRIVATE shell/game_mode_none.cpp)
+    target_sources(frontend_common_core PRIVATE shell/game_mode_none.cpp)
 endif()
 
 # Shader presets (shader_chain): only librashader's MIT C header from
@@ -301,26 +313,27 @@ endif()
 set(MULTITAP_LIBRASHADER_INCLUDE "${MULTITAP_DEPS_DIR}/librashader/include")
 if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
     if(MULTITAP_GPU_VULKAN)
-        target_sources(frontend_common PRIVATE vulkan/vk_shader_chain.cpp vulkan/shader_library.cpp)
+        target_sources(frontend_common_core PRIVATE vulkan/vk_shader_chain.cpp vulkan/shader_library.cpp)
     endif()
-    target_sources(frontend_common PRIVATE vulkan/shader_library_default.cpp)
-    target_include_directories(frontend_common SYSTEM PUBLIC "${MULTITAP_LIBRASHADER_INCLUDE}")
-    target_compile_definitions(frontend_common PUBLIC LIBRA_RUNTIME_VULKAN
+    target_sources(frontend_common_core PRIVATE vulkan/shader_library_default.cpp)
+    target_include_directories(frontend_common_core SYSTEM PUBLIC "${MULTITAP_LIBRASHADER_INCLUDE}")
+    target_compile_definitions(frontend_common_core PUBLIC LIBRA_RUNTIME_VULKAN
         PRIVATE "MULTITAP_LIBRASHADER_FILE=\"librashader${CMAKE_SHARED_LIBRARY_SUFFIX}\"")
     set(MULTITAP_HAS_SHADER_CHAIN ON PARENT_SCOPE)
 endif()
 
-target_include_directories(frontend_common PUBLIC ${FRONTENDS_COMMON_FOLDERS})
+target_include_directories(frontend_common_core PUBLIC ${FRONTENDS_COMMON_FOLDERS})
 # The GL path (gl_context.h) takes GLES 2's types and constants from SDL's own
 # copy of the Khronos headers, not the system's: the functions are looked up
 # at run time, so no GL library or header is needed to build (MSYS2's UCRT64
 # has no GLES2 headers). The guards are Khronos's, so a file that also
 # includes the system's (ImGui's GLES 2 backend) still builds.
-target_compile_definitions(frontend_common PUBLIC SDL_USE_BUILTIN_OPENGL_DEFINITIONS)
-target_link_libraries(frontend_common PUBLIC frontend_settings imgui SDL3::SDL3 host_common multitap_dep_libsamplerate)
+target_compile_definitions(frontend_common_core PUBLIC SDL_USE_BUILTIN_OPENGL_DEFINITIONS)
+target_link_libraries(frontend_common_core PUBLIC frontend_settings SDL3::SDL3 host_common multitap_dep_libsamplerate
+                      PRIVATE imgui)
 if(MULTITAP_ARCHIVES)
-    target_sources(frontend_common PRIVATE content/archive.cpp content/content_cache.cpp)
-    target_link_libraries(frontend_common PRIVATE multitap_dep_miniz multitap_dep_7z)
+    target_sources(frontend_common_core PRIVATE content/archive.cpp content/content_cache.cpp)
+    target_link_libraries(frontend_common_core PRIVATE multitap_dep_miniz multitap_dep_7z)
 endif()
 
 # Downloads (frontend_download: signature checks, HTTP downloads, SHA-256 of
@@ -375,22 +388,26 @@ if(MULTITAP_HTTP_BACKEND)
 endif()
 
 # Vulkan validation layers + debug messenger are enabled in Debug builds only.
-target_compile_definitions(frontend_common PRIVATE $<$<CONFIG:Debug>:MULTITAP_VULKAN_VALIDATION=1>)
+target_compile_definitions(frontend_common_core PRIVATE $<$<CONFIG:Debug>:MULTITAP_VULKAN_VALIDATION=1>)
 if(MULTITAP_GL_ES2)
     # ImGui's GL backend is built for GLES 2 (top-level option): ask SDL for a GLES 2.0 context.
-    target_compile_definitions(frontend_common PRIVATE MULTITAP_GL_ES2=1)
+    target_compile_definitions(frontend_common_core PRIVATE MULTITAP_GL_ES2=1)
 endif()
 
-multitap_set_project_flags(frontend_common)
+multitap_set_project_flags(frontend_common_core)
+
+# What the frontends' screens link: the code above plus ImGui's headers.
+add_library(frontend_common INTERFACE)
+target_link_libraries(frontend_common INTERFACE frontend_common_core imgui)
 
 if(TARGET multitap_net)
-    # frontend_net: the network's frontend half, on top of multitap-net (the
+    # frontend_net(_core): the network's frontend half, on top of multitap-net (the
     # core: connections, pairing, access, SHARE). What needs frontend code:
     # remote play (net_stream, frame_delta), remote pads in the router
     # (net_input, input_net), settings from a client (net_settings), the game
     # folders with archives (net_content_folders), and the threads that run it
     # all (net_service for the host, net_client_service for piccoletto).
-    add_library(frontend_net STATIC
+    add_library(frontend_net_core STATIC
         net/net_settings.cpp
         net/net_settings_host.cpp
         net/net_service.cpp
@@ -404,35 +421,40 @@ if(TARGET multitap_net)
         input/input_net.cpp
     )
     if(MULTITAP_ARCHIVES)
-        target_sources(frontend_net PRIVATE net/net_content_folders.cpp)   # the host's game folders browse archives
+        target_sources(frontend_net_core PRIVATE net/net_content_folders.cpp)   # the host's game folders browse archives
     endif()
     # Where the program is (net_build.h): the native activity's library on Android,
     # the page's hash in the browser, the executable elsewhere.
     if(ANDROID)
-        target_sources(frontend_net PRIVATE net/net_build_program_android.cpp)
+        target_sources(frontend_net_core PRIVATE net/net_build_program_android.cpp)
     elseif(EMSCRIPTEN)
-        target_sources(frontend_net PRIVATE net/net_build_program_web.cpp)
+        target_sources(frontend_net_core PRIVATE net/net_build_program_web.cpp)
     else()
-        target_sources(frontend_net PRIVATE net/net_build_program.cpp)
+        target_sources(frontend_net_core PRIVATE net/net_build_program.cpp)
     endif()
-    target_include_directories(frontend_net PUBLIC ${FRONTENDS_COMMON_FOLDERS})
+    target_include_directories(frontend_net_core PUBLIC ${FRONTENDS_COMMON_FOLDERS})
     find_package(Threads REQUIRED)   # net_service's and net_client_service's threads
-    target_link_libraries(frontend_net PUBLIC multitap_net frontend_common Threads::Threads)
+    target_link_libraries(frontend_net_core PUBLIC multitap_net frontend_common_core Threads::Threads)
     if(TARGET frontend_download)
         # Build proofs (net_build.h): signature checks and the record's download.
-        target_link_libraries(frontend_net PUBLIC frontend_download)
-        target_sources(frontend_net PRIVATE net/net_build_proof.cpp)
+        target_link_libraries(frontend_net_core PUBLIC frontend_download)
+        target_sources(frontend_net_core PRIVATE net/net_build_proof.cpp)
     elseif(EMSCRIPTEN AND TARGET multitap_dep_monocypher)
         # In the browser: signature checks only. The page hashes the program
         # and fetches the record (net_build_program_web.cpp, net_build_proof.cpp,
         # web/multitap-page.js).
-        target_sources(frontend_net PRIVATE download/signature.cpp net/net_build_proof.cpp)
-        target_link_libraries(frontend_net PRIVATE multitap_dep_monocypher)
+        target_sources(frontend_net_core PRIVATE download/signature.cpp net/net_build_proof.cpp)
+        target_link_libraries(frontend_net_core PRIVATE multitap_dep_monocypher)
     else()
         # No downloads: no proofs, every build unsigned.
-        target_sources(frontend_net PRIVATE net/net_build_none.cpp)
+        target_sources(frontend_net_core PRIVATE net/net_build_none.cpp)
     endif()
-    multitap_set_project_flags(frontend_net)
+    multitap_set_project_flags(frontend_net_core)
+    # frontend_net_core is built without ImGui and shows none (a frontend's
+    # logic links it); frontend_net is it plus frontend_common (ImGui), as
+    # before, for the frontend's screens.
+    add_library(frontend_net INTERFACE)
+    target_link_libraries(frontend_net INTERFACE frontend_net_core frontend_common)
 
     # net_probe: the network from the command line, without a frontend (discovery,
     # pairing, the beacon, pads, settings, remote play, piccolo-share).
@@ -493,6 +515,18 @@ if(MULTITAP_BUILD_TESTS)
              COMMAND frontend_settings_test "${CMAKE_CURRENT_BINARY_DIR}/settings_test")
     set_tests_properties(frontend_settings PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
+    # The _core libraries show no ImGui: the file doesn't compile if they do.
+    if(TARGET frontend_net_core)
+        frontends_common_test(no_imgui frontend_settings frontend_common_core frontend_net_core)
+        target_compile_definitions(frontend_no_imgui_test PRIVATE MULTITAP_TEST_NET)
+    else()
+        frontends_common_test(no_imgui frontend_settings frontend_common_core)
+    endif()
+    add_test(NAME frontend_no_imgui COMMAND frontend_no_imgui_test)
+    set_tests_properties(frontend_no_imgui PROPERTIES
+                         PASS_REGULAR_EXPRESSION "no imgui: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The link scheme's hand-over between copies (app_links.h): sockets, so
     # not in the browser; Android has no hand-over.
