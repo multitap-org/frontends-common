@@ -29,7 +29,7 @@ static void check(bool condition, const char* what)
     }
 }
 
-constexpr uint32_t HID_Z = 29, HID_X = 27, HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_UP = 82, HID_LEFT_SHIFT = 225;
+constexpr uint32_t HID_Z = 29, HID_X = 27, HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_F5 = 62, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
 constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67;
 constexpr uint32_t PAD_BIT_B = 1u << 0, PAD_BIT_START = 1u << 3, PAD_BIT_A = 1u << 8;
 
@@ -38,6 +38,14 @@ static InputSource button(InputButton b)
     InputSource source = {};
     source.type = InputSourceType::button;
     source.code = static_cast<uint16_t>(b);
+    return source;
+}
+
+static InputSource key_source(uint32_t code)
+{
+    InputSource source = {};
+    source.type = InputSourceType::key;
+    source.code = static_cast<uint16_t>(code);
     return source;
 }
 
@@ -776,6 +784,11 @@ static void test_menus_and_defaults()
     check(input_is_bound(&pad_set, InputAction::hotkey_enable, button(InputButton::back)), "defaults: HOTKEY ENABLE is SELECT");
     check(input_is_bound(&pad_set, InputAction::hotkey_quick_menu, button(InputButton::start)), "defaults: + START = quick menu");
     check(input_is_bound(&pad_set, InputAction::ui_open_menu, button(InputButton::west)), "defaults: Y (left) opens the menu bar");
+    InputAction first = InputAction::count;
+    check(input_is_bound(&keys, InputAction::hotkey_rewind, key_source(HID_BACKSPACE)), "defaults: REWIND is Backspace");
+    check(input_is_bound(&keys, InputAction::hotkey_dvr, key_source(HID_F5)), "defaults: the DVR is F5");
+    check(input_action_parse("hotkey.rewind", &first) && first == InputAction::hotkey_rewind, "actions: hotkey.rewind");
+    check(input_action_parse("hotkey.dvr", &first) && first == InputAction::hotkey_dvr, "actions: hotkey.dvr");
     check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::west)), "defaults: + Y (left) = main menu");
     InputAction last = InputAction::count;
     check(input_action_parse("hotkey.fast_forward", &last) && last == InputAction::hotkey_fast_forward, "actions: names line up");
