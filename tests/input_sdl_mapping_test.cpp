@@ -139,20 +139,6 @@ static void test_positions_then_roles()
     check(is_button(input_sdl_mapper_role_source(mapper, 0), InputButton::east), "mapper: role 0 is the right button");
     check(is_button(input_sdl_mapper_role_source(mapper, 1), InputButton::west), "mapper: role 1 is the left button");
 
-    // Nothing taken yet and skip_first: the wait ends the step by itself, once
-    // something is taken the positions wait again.
-    check(input_sdl_mapper_begin(mapper, id, 0, nullptr, wanted, g_now), "mapper: begins again");
-    mapper->skip_first = true;
-    input_sdl_mapper_update(mapper, g_now);
-    check(input_sdl_mapper_seconds_left(mapper, g_now) > 0, "mapper: nothing taken: the step counts down");
-    g_now += mapper->optional_wait_ms;
-    input_sdl_mapper_update(mapper, g_now);
-    check(input_sdl_mapper_control(mapper) == InputMapControl::east, "mapper: ... and is skipped");
-    input_sdl_mapper_update(mapper, g_now);
-    press(mapper, 1);
-    check(input_sdl_mapper_any_taken(mapper) && input_sdl_mapper_seconds_left(mapper, g_now) == 0,
-          "mapper: something taken: the next one waits");
-
     input_sdl_mapper_cancel(mapper);
     delete mapper;
     SDL_CloseJoystick(g_joystick);

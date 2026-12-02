@@ -245,24 +245,8 @@ static bool step_wanted(const InputSdlMapper* mapper, uint32_t step)
     return is_role_step(step) || mapper->wanted[step];
 }
 
-bool input_sdl_mapper_any_taken(const InputSdlMapper* mapper)
-{
-    for (uint32_t c = 0; c < INPUT_MAP_CONTROL_COUNT; c++)
-    {
-        if (!mapper->elements[c].empty())
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool step_optional(const InputSdlMapper* mapper, uint32_t step)
 {
-    if (!is_role_step(step) && mapper->skip_first && !input_sdl_mapper_any_taken(mapper))
-    {
-        return true;
-    }
     return is_role_step(step) ? mapper->role_optional[step - INPUT_MAP_CONTROL_COUNT]
                               : input_map_control_optional(static_cast<InputMapControl>(step));
 }
@@ -365,7 +349,6 @@ bool input_sdl_mapper_begin(InputSdlMapper* mapper, uint32_t joystick_id, uint32
         mapper->role_optional[r] = role_optional != nullptr && r < mapper->role_count && role_optional[r];
         mapper->roles[r].clear();
     }
-    mapper->skip_first = false;
     input_sdl_mapper_cancel(mapper);
     SDL_Joystick* joystick = SDL_OpenJoystick(static_cast<SDL_JoystickID>(joystick_id));
     if (joystick == nullptr)

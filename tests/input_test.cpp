@@ -552,6 +552,44 @@ static void test_touch_pad_shares_port1()
 
 // N:N: several controllers on a port (N:1), a controller on several ports
 // (1:N), START with every port taken, unplugging from several ports.
+// A controller being mapped (suspended_one): it does nothing; another one, on a
+// port or not, drives the interface and nothing else.
+static void test_suspended_one()
+{
+    InputSystem* system = new InputSystem;
+    InputBindingSet pad_set;
+    gamepad_bindings(&pad_set);
+    input_bind(&pad_set, InputAction::ui_accept, button(InputButton::south));
+    uint32_t mapped = input_devices_add(&system->devices, InputDeviceKind::gamepad, "guid-a", "Mapped");
+    uint32_t other = input_devices_add(&system->devices, InputDeviceKind::gamepad, "guid-b", "Other");
+    input_add_controller(system, mapped, "Mapped", &pad_set);
+    input_add_controller(system, other, "Other", &pad_set);
+    InputFrame out = {};
+    press_start(system, mapped, 0, &out);   // the mapped one has port 1
+    system->settings.ui_active = true;
+    system->suspended = true;
+    system->suspended_one = true;
+    system->suspended_device = mapped;
+    frame(system, 100, &out);
+    uint32_t accept = static_cast<uint32_t>(InputAction::ui_accept);
+    input_devices_set_code(&system->devices, mapped, static_cast<uint32_t>(InputButton::south), true);
+    frame(system, 116, &out);
+    check(!out.pressed[accept] && !out.gamepad_held[accept], "mapping: the mapped one presses nothing");
+    input_devices_set_code(&system->devices, other, static_cast<uint32_t>(InputButton::south), true);
+    frame(system, 132, &out);
+    check(out.pressed[accept] && out.gamepad_held[accept] && out.ui_gamepad == 1, "mapping: another one, on no port, presses the buttons");
+    input_devices_set_code(&system->devices, other, static_cast<uint32_t>(InputButton::south), false);
+    input_devices_set_code(&system->devices, mapped, static_cast<uint32_t>(InputButton::south), false);
+    press_start(system, other, 200, &out);
+    check(out.joined_port == INPUT_NO_PORT && input_controller_port(system, 1) == INPUT_NO_PORT, "mapping: START joins nothing");
+    system->suspended_one = false;
+    frame(system, 300, &out);
+    input_devices_set_code(&system->devices, other, static_cast<uint32_t>(InputButton::south), true);
+    frame(system, 316, &out);
+    check(!out.pressed[accept], "suspended for all: nobody");
+    delete system;
+}
+
 static void test_shared_ports()
 {
     InputSystem* system = new InputSystem{};
@@ -1710,6 +1748,7 @@ int main()
     test_shared_port_and_reconnects();
     test_gamepad_hotkeys();
     test_combo_and_stick();
+    test_suspended_one();
     test_shared_ports();
     test_touch_pad_shares_port1();
     test_fake_gamepad();

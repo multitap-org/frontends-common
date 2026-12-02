@@ -378,6 +378,11 @@ struct InputSystem
     // Nothing is routed (no actions, no RetroPad) while set: a controller is
     // being mapped raw, so its presses must not do anything else.
     bool                         suspended = false;
+    // While suspended: only `suspended_device` is (0: none of them), every other
+    // local controller, on a port or not, drives the interface and nothing else
+    // (a controller being mapped: another one presses the wizard's buttons).
+    bool                         suspended_one = false;
+    uint32_t                     suspended_device = 0;
 };
 
 // InputFrame::mouse_buttons bits.

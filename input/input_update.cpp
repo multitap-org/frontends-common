@@ -286,7 +286,7 @@ static void layer_interface(const InputSystem* system, const InputController* co
     }
     // The keyboard's hotkeys without the modifier, where the frontend
     // allows it; never a key the interface uses.
-    if (keyboard && system->settings.keyboard_hotkeys_free)
+    if (keyboard && system->settings.keyboard_hotkeys_free && !system->suspended)
     {
         for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
         {
@@ -376,7 +376,8 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         read_actions(controller, device, held, pressed);
 
         // Binding by pressing, or mapping: no layer at all.
-        if (system->capture.active || system->suspended)
+        bool others = system->suspended && system->suspended_one;   // only one device is suspended
+        if (system->capture.active || (system->suspended && (!others || device->id == system->suspended_device)))
         {
             controller->layer = InputLayer::none;
             controller->paused = true;
@@ -386,7 +387,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         // Joining (any time: in the UI or in a game).
         bool keyboard = device->kind == InputDeviceKind::keyboard;
         int32_t port = input_controller_port(system, index);
-        if (port == INPUT_NO_PORT && pressed[input_action_index(InputAction::pad_start)])
+        if (!others && port == INPUT_NO_PORT && pressed[input_action_index(InputAction::pad_start)])
         {
             port = input_ports_join_free(system, index);
             if (port != INPUT_NO_PORT)
@@ -399,9 +400,13 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         bool on_port1 = input_port_has(system, 0, index);
 
         bool local = !device->game_only;
-        bool hotkeys = (on_port1 || keyboard) && modifier_active(controller, held, pressed, now_ms);
-        bool drives_ui = local && (keyboard || on_port1);
+        bool hotkeys = !others && (on_port1 || keyboard) && modifier_active(controller, held, pressed, now_ms);
+        bool drives_ui = local && (keyboard || on_port1 || others);
         InputLayer layer = pick_layer(system, hotkeys, drives_ui, joined);
+        if (others)
+        {
+            layer = drives_ui ? InputLayer::interface : InputLayer::none;
+        }
         enter_layer(controller, index, layer, frame, held, pressed);
         uint32_t modifier = input_action_index(InputAction::hotkey_enable);
 
@@ -421,7 +426,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         }
 
         // SELECT held by itself on port 1's gamepad (the UI may use it: hold to go back).
-        if (local && !keyboard && on_port1 && controller->held_last[modifier] && !controller->modifier_used)
+        if (!others && local && !keyboard && on_port1 && controller->held_last[modifier] && !controller->modifier_used)
         {
             frame->gamepad_enable_alone = true;
         }

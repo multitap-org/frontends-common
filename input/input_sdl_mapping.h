@@ -107,7 +107,6 @@ struct InputSdlMapper
     uint64_t      hold_ms = 500;                     // how long a step's control must be held (positions and roles)
     uint64_t      optional_wait_ms = 5000;           // an optional step is skipped after this long
     InputMapControl end_on_skip_from = InputMapControl::count;   // an optional step from here skipped by time ends the mapping
-    bool          skip_first = false;                // nothing taken yet: a position's wait ends by itself too (optional_wait_ms)
     int32_t       taken_by = -1;                     // the position that has the control pressed last (refused), -1: none
     std::string   taken;                             // ...its raw element
     std::string   kept;                              // fields of a loaded mapping this mapper doesn't know ("touchpad:b20,")
@@ -152,8 +151,6 @@ int32_t input_sdl_mapper_taken_by(const InputSdlMapper* mapper);
 // Its number on the controller: the button's or the axis' (*axis), from 0.
 // False for a hat's direction (no number).
 bool input_sdl_mapper_taken_number(const InputSdlMapper* mapper, bool* axis, int32_t* number);
-// Some position has a control.
-bool input_sdl_mapper_any_taken(const InputSdlMapper* mapper);
 
 // Once a frame: looks for the current step's control. Returns true when the
 // mapping is complete (every step answered or skipped).
