@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 constexpr int      AXIS_PUSHED = 16000;          // past this from rest, an axis counts as pushed
@@ -244,8 +245,24 @@ static bool step_wanted(const InputSdlMapper* mapper, uint32_t step)
     return is_role_step(step) || mapper->wanted[step];
 }
 
+bool input_sdl_mapper_any_taken(const InputSdlMapper* mapper)
+{
+    for (uint32_t c = 0; c < INPUT_MAP_CONTROL_COUNT; c++)
+    {
+        if (!mapper->elements[c].empty())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool step_optional(const InputSdlMapper* mapper, uint32_t step)
 {
+    if (!is_role_step(step) && mapper->skip_first && !input_sdl_mapper_any_taken(mapper))
+    {
+        return true;
+    }
     return is_role_step(step) ? mapper->role_optional[step - INPUT_MAP_CONTROL_COUNT]
                               : input_map_control_optional(static_cast<InputMapControl>(step));
 }
@@ -260,6 +277,7 @@ static void start_step(InputSdlMapper* mapper, uint64_t now_ms)
     mapper->waiting_release = true;
     mapper->step_started_ms = now_ms;
     mapper->holding.clear();
+    mapper->taken_by = -1;
 }
 
 static void clear_step(InputSdlMapper* mapper, uint32_t step)
@@ -347,6 +365,7 @@ bool input_sdl_mapper_begin(InputSdlMapper* mapper, uint32_t joystick_id, uint32
         mapper->role_optional[r] = role_optional != nullptr && r < mapper->role_count && role_optional[r];
         mapper->roles[r].clear();
     }
+    mapper->skip_first = false;
     input_sdl_mapper_cancel(mapper);
     SDL_Joystick* joystick = SDL_OpenJoystick(static_cast<SDL_JoystickID>(joystick_id));
     if (joystick == nullptr)
@@ -489,6 +508,47 @@ float input_sdl_mapper_hold_progress(const InputSdlMapper* mapper, uint64_t now_
     return held >= mapper->hold_ms ? 1.0f : static_cast<float>(held) / static_cast<float>(mapper->hold_ms);
 }
 
+// The refused control (input_sdl_mapper_taken_by): `used` is this frame's.
+static void follow_taken(InputSdlMapper* mapper, const std::string& element, bool role, bool used, uint64_t now_ms)
+{
+    if (role || element.empty())
+    {
+        return;
+    }
+    if (!used)
+    {
+        mapper->taken_by = -1;   // a free one is held now
+        return;
+    }
+    mapper->step_started_ms = now_ms;   // the wait starts again once it's let go
+    mapper->taken = element;
+    for (uint32_t c = 0; c < mapper->step; c++)
+    {
+        if (mapper->elements[c] == element)
+        {
+            mapper->taken_by = static_cast<int32_t>(c);
+        }
+    }
+}
+
+int32_t input_sdl_mapper_taken_by(const InputSdlMapper* mapper)
+{
+    return mapper->taken_by;
+}
+
+bool input_sdl_mapper_taken_number(const InputSdlMapper* mapper, bool* axis, int32_t* number)
+{
+    const std::string& text = mapper->taken;
+    size_t letter = text.find_first_of("ab");
+    if (letter == std::string::npos)
+    {
+        return false;   // "h0.1"
+    }
+    *axis = text[letter] == 'a';
+    *number = static_cast<int32_t>(std::strtol(text.c_str() + letter + 1, nullptr, 10));
+    return true;
+}
+
 bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
 {
     if (!mapper->active)
@@ -519,6 +579,7 @@ bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
     {
         used = used || mapper->elements[c] == element;
     }
+    follow_taken(mapper, element, role, used, now_ms);
     if (role && !element.empty() && element_source(mapper, element).type == InputSourceType::none)
     {
         used = true;   // not on the mapping: wait for one that is
@@ -594,6 +655,7 @@ void input_sdl_mapper_back(InputSdlMapper* mapper, uint64_t now_ms)
             mapper->step = step;
             clear_step(mapper, step);
             mapper->holding.clear();
+            mapper->taken_by = -1;
             mapper->waiting_release = true;
             mapper->step_started_ms = now_ms;
             return;

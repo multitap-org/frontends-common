@@ -96,9 +96,22 @@ static void test_positions_then_roles()
           "mapper: RESET goes back to the phase's first input, cleared");
     press(mapper, 0);   // bottom again
     press(mapper, 1);   // right
-    press(mapper, 1);   // the same button again: not a second position
+    check(input_sdl_mapper_taken_by(mapper) == -1, "mapper: nothing refused yet");
+    set_button(1, true);   // the same button again: not a second position
+    input_sdl_mapper_update(mapper, g_now);
+    bool axis = true;
+    int32_t number = -1;
+    check(input_sdl_mapper_taken_by(mapper) == static_cast<int32_t>(InputMapControl::east), "mapper: refused, and who has it");
+    check(input_sdl_mapper_taken_number(mapper, &axis, &number) && !axis && number == 1, "mapper: its number");
+    check(input_sdl_mapper_hold_progress(mapper, g_now + 400) == 0.0f, "mapper: a refused one fills no ring");
+    g_now += mapper->hold_ms;
+    input_sdl_mapper_update(mapper, g_now);
+    set_button(1, false);
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_taken_by(mapper) == static_cast<int32_t>(InputMapControl::east), "mapper: let go: still named");
     check(input_sdl_mapper_control(mapper) == InputMapControl::west, "mapper: a position can't repeat another");
     press(mapper, 2);   // left
+    check(input_sdl_mapper_taken_by(mapper) == -1, "mapper: the next step: nothing refused");
     press(mapper, 3);   // top
     check(input_sdl_mapper_role(mapper) == 0, "mapper: then the roles");
     check(input_sdl_mapper_at_phase_start(mapper), "mapper: the first role is its phase's start (BACK goes no further)");
@@ -125,6 +138,20 @@ static void test_positions_then_roles()
     check(done, "mapper: complete after the last role");
     check(is_button(input_sdl_mapper_role_source(mapper, 0), InputButton::east), "mapper: role 0 is the right button");
     check(is_button(input_sdl_mapper_role_source(mapper, 1), InputButton::west), "mapper: role 1 is the left button");
+
+    // Nothing taken yet and skip_first: the wait ends the step by itself, once
+    // something is taken the positions wait again.
+    check(input_sdl_mapper_begin(mapper, id, 0, nullptr, wanted, g_now), "mapper: begins again");
+    mapper->skip_first = true;
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_seconds_left(mapper, g_now) > 0, "mapper: nothing taken: the step counts down");
+    g_now += mapper->optional_wait_ms;
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_control(mapper) == InputMapControl::east, "mapper: ... and is skipped");
+    input_sdl_mapper_update(mapper, g_now);
+    press(mapper, 1);
+    check(input_sdl_mapper_any_taken(mapper) && input_sdl_mapper_seconds_left(mapper, g_now) == 0,
+          "mapper: something taken: the next one waits");
 
     input_sdl_mapper_cancel(mapper);
     delete mapper;
