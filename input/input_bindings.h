@@ -124,7 +124,7 @@ enum class InputAction
     hotkey_ports,        // the frontend's ports board: who plays on which port, pads moved between them
     hotkey_pause,        // pause / resume the game (the frontend's USER pause)
     hotkey_rewind,       // held: the game rewinds (Backspace; no gamepad button by default)
-    hotkey_dvr,          // the rewind DVR (F5; no gamepad button by default)
+    hotkey_dvr,          // the rewind DVR (nothing bound by default)
     // Listed with the hotkeys (INPUT > HOTKEYS) but never fired by the router:
     // the frontend watches it held, on each controller, in the GAME layer too
     // (piccolo's HOLD START TO REMAP card; the game sees the button as well).
