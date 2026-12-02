@@ -29,7 +29,7 @@ static void check(bool condition, const char* what)
     }
 }
 
-constexpr uint32_t HID_Z = 29, HID_X = 27, HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_UP = 82, HID_LEFT_SHIFT = 225;
+constexpr uint32_t HID_Z = 29, HID_X = 27, HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
 constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67;
 constexpr uint32_t PAD_BIT_B = 1u << 0, PAD_BIT_START = 1u << 3, PAD_BIT_A = 1u << 8;
 
@@ -38,6 +38,14 @@ static InputSource button(InputButton b)
     InputSource source = {};
     source.type = InputSourceType::button;
     source.code = static_cast<uint16_t>(b);
+    return source;
+}
+
+static InputSource key_source(uint32_t code)
+{
+    InputSource source = {};
+    source.type = InputSourceType::key;
+    source.code = static_cast<uint16_t>(code);
     return source;
 }
 
@@ -776,6 +784,15 @@ static void test_menus_and_defaults()
     check(input_is_bound(&pad_set, InputAction::hotkey_enable, button(InputButton::back)), "defaults: HOTKEY ENABLE is SELECT");
     check(input_is_bound(&pad_set, InputAction::hotkey_quick_menu, button(InputButton::start)), "defaults: + START = quick menu");
     check(input_is_bound(&pad_set, InputAction::ui_open_menu, button(InputButton::west)), "defaults: Y (left) opens the menu bar");
+    InputAction first = InputAction::count;
+    check(input_is_bound(&keys, InputAction::hotkey_rewind, key_source(HID_BACKSPACE)), "defaults: REWIND is Backspace");
+    const InputSource* dvr_keys = keys.sources[static_cast<uint32_t>(InputAction::hotkey_dvr)];
+    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+    {
+        check(dvr_keys[s].type == InputSourceType::none, "defaults: the DVR has no key");
+    }
+    check(input_action_parse("hotkey.rewind", &first) && first == InputAction::hotkey_rewind, "actions: hotkey.rewind");
+    check(input_action_parse("hotkey.dvr", &first) && first == InputAction::hotkey_dvr, "actions: hotkey.dvr");
     check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::west)), "defaults: + Y (left) = main menu");
     InputAction last = InputAction::count;
     check(input_action_parse("hotkey.fast_forward", &last) && last == InputAction::hotkey_fast_forward, "actions: names line up");
@@ -838,6 +855,10 @@ static void test_config()
     start.action = InputAction::pad_start;
     start.sources[0] = f1;
     second_part.overrides.push_back(start);
+    InputBindingOverride dvr = {};   // the player's own DVR key: Backspace, REWIND's default
+    dvr.action = InputAction::hotkey_dvr;
+    dvr.sources[0] = key_source(HID_BACKSPACE);
+    second_part.overrides.push_back(dvr);
     first->profiles.push_back(second_part);
     uint32_t keyboard = input_devices_add(&first->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
     uint32_t pad = input_devices_add(&first->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
@@ -889,6 +910,8 @@ static void test_config()
               "config: unbound back");
         check(input_is_bound(&back->bindings, InputAction::pad_b, button(InputButton::south)), "config: defaults kept");
         check(second->controllers[1].name == "Keyboard right", "config: keyboard part back");
+        check(input_is_bound(&second->controllers[1].bindings, InputAction::hotkey_dvr, key_source(HID_BACKSPACE)),
+              "config: the player's own DVR key kept");
     }
 
     // A profile for a gamepad not connected now survives a write.

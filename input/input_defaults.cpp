@@ -64,9 +64,10 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F11));
     input_bind(set, InputAction::hotkey_ports, key(HID_F3));
     input_bind(set, InputAction::hotkey_pause, key(HID_RETURN));   // Shift + Enter (Enter alone is START)
-    // The rewind DVR: Backspace (kept free for it, Andrés); gamepads get no
-    // default button (decided 2026-11-21): bind one, or QUICK MENU > DVR.
-    input_bind(set, InputAction::hotkey_dvr, key(HID_BACKSPACE));
+    // REWIND (held): Backspace; the rewind DVR: no default key, the player
+    // binds one (Andrés, 2026-12-02), or QUICK MENU > GAME DVR. Gamepads get
+    // no default button for either (decided 2026-11-21).
+    input_bind(set, InputAction::hotkey_rewind, key(HID_BACKSPACE));
     input_bind(set, InputAction::hotkey_screenshot, key(HID_F8));   // RetroArch's key for it
 }
 
