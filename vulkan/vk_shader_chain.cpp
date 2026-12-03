@@ -171,6 +171,42 @@ void shader_chain_destroy(ShaderChain* chain, const ShaderLibrary* library, cons
     *chain = ShaderChain{};
 }
 
+// The preset's parameters (before the chain uses the preset up). None is no error.
+static void read_params(const ShaderLibrary* library, libra_shader_preset_t* preset, const char* preset_path,
+                        std::vector<ShaderParam>* params)
+{
+    params->clear();
+    if (library->preset_get_runtime_params == nullptr || library->preset_free_runtime_params == nullptr)
+    {
+        return;
+    }
+    libra_preset_param_list_t list = {};
+    libra_error_t error = library->preset_get_runtime_params(preset, &list);
+    if (error != nullptr)
+    {
+        log_error(library, error, preset_path);
+        return;
+    }
+    for (uint64_t i = 0; i < list.length; i++)
+    {
+        const libra_preset_param_t* from = &list.parameters[i];
+        ShaderParam param;
+        param.name = from->name;
+        param.description = from->description;
+        param.initial = from->initial;
+        param.minimum = from->minimum;
+        param.maximum = from->maximum;
+        param.step = from->step;
+        params->push_back(param);
+    }
+    error = library->preset_free_runtime_params(list);
+    if (error != nullptr)
+    {
+        log_error(library, error, preset_path);
+    }
+    shader_params_sort(params, preset_path);
+}
+
 bool shader_chain_load(ShaderChain* chain, const ShaderLibrary* library, const VulkanContext* context, uint32_t stage,
                        const char* preset_path)
 {
@@ -190,6 +226,7 @@ bool shader_chain_load(ShaderChain* chain, const ShaderLibrary* library, const V
         return false;
     }
 
+    read_params(library, &preset, preset_path, &target->params);
     libra_device_vk_t device = {
         .physical_device = context->physical_device,
         .instance        = context->instance,
@@ -220,6 +257,7 @@ bool shader_chain_load(ShaderChain* chain, const ShaderLibrary* library, const V
     if (error != nullptr)
     {
         log_error(library, error, preset_path);
+        target->params.clear();
         return false;
     }
     target->chain = created;

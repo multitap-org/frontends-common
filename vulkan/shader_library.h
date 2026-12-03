@@ -32,6 +32,9 @@ struct ShaderLibrary
     PFN_libra_error_free        error_free        = nullptr;
     PFN_libra_preset_create     preset_create     = nullptr;
     PFN_libra_preset_free       preset_free       = nullptr;
+    // A preset's parameters (nullptr: an older library, no list).
+    PFN_libra_preset_get_runtime_params  preset_get_runtime_params  = nullptr;
+    PFN_libra_preset_free_runtime_params preset_free_runtime_params = nullptr;
     PFN_libra_vk_filter_chain_create    vk_filter_chain_create    = nullptr;
     PFN_libra_vk_filter_chain_frame     vk_filter_chain_frame     = nullptr;
     PFN_libra_vk_filter_chain_set_param vk_filter_chain_set_param = nullptr;

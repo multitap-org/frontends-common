@@ -39,6 +39,7 @@
 
 #include "dynamic_library.h"
 #include "shader_library.h"
+#include "shader_param.h"
 #include "shown_image.h"
 #include "viewport.h"
 #include "vk_context.h"
@@ -64,6 +65,7 @@ struct ShaderStage
 {
     libra_vk_filter_chain_t chain = nullptr;
     std::string preset_path;     // the loaded preset ("" = none)
+    std::vector<ShaderParam> params;   // the preset's own (librashader's list)
     std::string failed_path;     // the last preset that failed to load (not retried every frame)
     uint64_t frame_count = 0;    // frames rendered through it (shaders animate with it)
 };
