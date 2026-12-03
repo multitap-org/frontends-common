@@ -15,12 +15,20 @@
 // `stamp` is the one this function left in destination/stamp last time.
 // `stamp` says which APK this is (its install time from the activity, or
 // the version); "" copies at every start. `destination` ends with a
-// separator. Files a newer APK no longer ships stay behind (harmless).
-// False if a file couldn't be written (logged); the stamp is then not
+// separator. The copy there was goes first: nothing an older
+// APK shipped stays behind. A folder gone from it (the user can reach
+// Android/media) copies again too. False if a file couldn't be written (logged); the stamp is then not
 // written, so the next start tries again.
 //
 // Elsewhere (desktop, the browser): nothing to do, true.
 bool app_assets_unpack(const char* const* folders, uint32_t count, const char* destination, const char* stamp);
+
+// The copying itself, on every platform (asset folders are plain folders
+// elsewhere: tests/app_assets_test.cpp).
+bool app_assets_copy_out(const char* const* folders, uint32_t count, const char* destination, const char* stamp);
+
+// Takes that copy away: `folders` and the stamp under `destination`, nothing else.
+void app_assets_remove_copy(const char* const* folders, uint32_t count, const char* destination);
 
 // The stamp to pass above: the APK's install time, which the frontend's
 // activity puts in the environment as MULTITAP_APK_STAMP (from
@@ -31,7 +39,10 @@ const char* app_assets_apk_stamp();
 // themes/, shaders/...), ending with a separator; "" if there's none.
 // Desktop and the browser: the program's folder (SDL_GetBasePath; "/" in the
 // browser, where the page's preloaded files are). Android: a copy of the
-// APK's asset folders in `folders` (app_assets_unpack) in the app's private
-// storage, <internal storage>/bundled/, copied again only when the APK
-// changed (app_assets_apk_stamp). `folders` is unused elsewhere.
+// APK's asset folders in `folders` (app_assets_unpack) in
+// MULTITAP_MEDIA_DIR/bundled/ (the activity sets it to Android/media/<package>,
+// where the user can look at it; Andrés, 2026-12-03), else in the app's private
+// storage, <internal storage>/bundled/; copied again only when the APK
+// changed (app_assets_apk_stamp). It is the program's: an update replaces it,
+// the user's own files go in their own folder. `folders` is unused elsewhere.
 std::string app_assets_shipped_folder(const char* const* folders, uint32_t count);

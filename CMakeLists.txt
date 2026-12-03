@@ -171,6 +171,7 @@ add_library(frontend_common_core STATIC
     shell/app_paths.cpp
     shell/app_links.cpp
     shell/app_assets.cpp
+    shell/app_assets_copy.cpp
     shell/build_target.cpp
 
     # timing and audio
@@ -541,6 +542,15 @@ if(MULTITAP_BUILD_TESTS)
     # The migration check needs a scratch folder that doesn't exist yet: a
     # fixture empties it first.
     frontends_common_test(app_paths frontend_common)
+
+    # The APK's assets copied out, from plain folders (POSIX: it changes folder).
+    if(UNIX)
+        frontends_common_test(app_assets frontend_common)
+        add_test(NAME frontend_app_assets COMMAND frontend_app_assets_test "${CMAKE_CURRENT_BINARY_DIR}/app_assets_test")
+        set_tests_properties(frontend_app_assets PROPERTIES
+                             PASS_REGULAR_EXPRESSION "app assets: all checks passed"
+                             FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+    endif()
 
     set(APP_PATHS_SCRATCH "${CMAKE_CURRENT_BINARY_DIR}/app_paths_test")
     add_test(NAME frontend_app_paths_clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${APP_PATHS_SCRATCH}")
