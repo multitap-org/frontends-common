@@ -48,6 +48,12 @@ bool video_output_stage_loaded(const VideoOutput* output, uint32_t stage)
     return output->on_gl ? output->gl_chain.stages[stage].pass_count > 0 : output->chain.stages[stage].chain != nullptr;
 }
 
+const std::vector<ShaderParam>* video_output_stage_params(const VideoOutput* output, uint32_t stage)
+{
+    const std::vector<ShaderParam>* params = &output->chain.stages[stage].params;
+    return output->on_gl || params->empty() ? nullptr : params;
+}
+
 bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t stage,
                             const char* name, float value)
 {

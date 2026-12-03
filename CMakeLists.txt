@@ -186,6 +186,7 @@ add_library(frontend_common_core STATIC
     video/video_output.cpp
     video/video_capture.cpp
     video/shown_image.cpp
+    video/shader_param.cpp
     video/screenshot_writer.cpp
     gl/gl_context.cpp
     gl/gl_texture.cpp

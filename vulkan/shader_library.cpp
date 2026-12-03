@@ -66,6 +66,11 @@ static bool open_and_check(ShaderLibrary* library, const char* path)
         find_function(library, "libra_vk_filter_chain_set_param", &all_found));
     library->vk_filter_chain_free = reinterpret_cast<PFN_libra_vk_filter_chain_free>(
         find_function(library, "libra_vk_filter_chain_free", &all_found));
+    bool listed = true;
+    library->preset_get_runtime_params = reinterpret_cast<PFN_libra_preset_get_runtime_params>(
+        find_function(library, "libra_preset_get_runtime_params", &listed));
+    library->preset_free_runtime_params = reinterpret_cast<PFN_libra_preset_free_runtime_params>(
+        find_function(library, "libra_preset_free_runtime_params", &listed));
     if (!all_found)
     {
         // A build without the Vulkan runtime, most likely.
