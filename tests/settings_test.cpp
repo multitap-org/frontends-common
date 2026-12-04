@@ -32,6 +32,8 @@ static const char* layer_text(SettingLayer layer)
         return "global";
     case SettingLayer::core:
         return "core";
+    case SettingLayer::folder:
+        return "folder";
     case SettingLayer::game:
         return "game";
     }
@@ -332,6 +334,43 @@ static void test_load_save(const char* directory)
     check_effective(&missing, "video_scaling", "auto", SettingLayer::defaults, "missing file: defaults");
 }
 
+// The folder's layer: between the core's and the game's, by the folder's name.
+static void test_folder(const char* directory)
+{
+    std::string path = directory;
+    path += "/folder.cfg";
+    Settings settings = {};
+    settings_init(&settings, DESCRIPTORS, DESCRIPTOR_COUNT);
+    check(!settings_set_context(&settings, nullptr, nullptr, "SNES"), "a folder without a core is refused");
+    check(!settings_set_context(&settings, "snes9x", "Tetris", "a\nb"), "a folder with a line break is refused");
+    check(settings_set_context(&settings, "snes9x", "Tetris"), "context: no folder");
+    check(!settings_set(&settings, SettingLayer::folder, "video_crop_top", "3"), "no folder: its layer is refused");
+    check(settings_set_context(&settings, "snes9x", "Tetris", "SNES"), "context with a folder");
+    check(settings_set(&settings, SettingLayer::core, "video_crop_top", "1"), "core value");
+    check(settings_set(&settings, SettingLayer::folder, "video_crop_top", "2"), "folder value");
+    check(!settings_set(&settings, SettingLayer::folder, "pause_on_focus_loss", "true"), "a global-only setting is refused there");
+    check_effective(&settings, "video_crop_top", "2", SettingLayer::folder, "the folder wins over the core");
+    SettingLayer source = SettingLayer::defaults;
+    const char* at_core = settings_get_at(&settings, SettingLayer::core, "video_crop_top", &source);
+    check(std::strcmp(at_core, "1") == 0 && source == SettingLayer::core, "at the core the folder isn't seen");
+    check(settings_set(&settings, SettingLayer::game, "video_crop_top", "4"), "game value");
+    check_effective(&settings, "video_crop_top", "4", SettingLayer::game, "the game wins over the folder");
+    const char* at_folder = settings_get_at(&settings, SettingLayer::folder, "video_crop_top", &source);
+    check(std::strcmp(at_folder, "2") == 0 && source == SettingLayer::folder, "at the folder the game isn't seen");
+    check(settings_layer_has_values(&settings, SettingLayer::folder), "the folder has values");
+    check(settings_save(&settings, path.c_str(), "test settings"), "save");
+
+    Settings again = {};
+    settings_init(&again, DESCRIPTORS, DESCRIPTOR_COUNT);
+    check(settings_load(&again, path.c_str()), "load");
+    check(settings_set_context(&again, "snes9x", "Other", "SNES"), "another game of the folder");
+    check_effective(&again, "video_crop_top", "2", SettingLayer::folder, "the folder's value reaches it");
+    check(settings_set_context(&again, "snes9x", "Other", "NES"), "another folder");
+    check_effective(&again, "video_crop_top", "1", SettingLayer::core, "it has the core's");
+    check(settings_set_context(&again, "mesen", "Other", "SNES"), "the same folder, another core");
+    check_effective(&again, "video_crop_top", "0", SettingLayer::defaults, "it has neither");
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -343,6 +382,7 @@ int main(int argc, char** argv)
     test_table_checks();
     test_validation();
     test_colors();
+    test_folder(argv[1]);
     test_layers();
     test_get_at_and_typed_setters();
     test_layer_has_values();

@@ -246,6 +246,17 @@ static void test_host()
     net_settings_values(&settings, "volume", &values);
     check(values.set == 1 && values.effective == "90", "back to the global value");
 
+    // The folder's layer stays out of the protocol: numbers as before, its value as the core's.
+    check(static_cast<uint8_t>(SettingLayer::core) == 2 && static_cast<uint8_t>(SettingLayer::game) == 3,
+          "the layers' numbers on the wire");
+    settings_set_context(&settings, "snes9x", "Game", "SNES");
+    check(settings_set(&settings, SettingLayer::folder, "volume", "40"), "folder value");
+    net_settings_values(&settings, "volume", &values);
+    check(values.set == 1 && values.effective == "40" && values.source == static_cast<uint8_t>(SettingLayer::core),
+          "a folder's value is sent as the core's");
+    settings_reset(&settings, SettingLayer::folder, "volume");
+    settings_set_context(&settings, "snes9x", "Game");
+
     // Pages: describe the same three settings many times, read them back
     // through small pages.
     std::vector<NetSetting> all;

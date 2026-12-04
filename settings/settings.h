@@ -1,16 +1,18 @@
 #pragma once
 
-// Settings: what each setting is (descriptors), and its value in three
-// layers: global -> core -> game. The effective value is the most specific
+// Settings: what each setting is (descriptors), and its value in four
+// layers: global -> core -> folder -> game. The effective value is the most specific
 // layer that defines a valid one, else the descriptor's default. Each
 // frontend has its own descriptor table; this module knows none of them.
 //
 // Storage is one settings file (settings_file.h), one section per layer:
 //   ""                        global
 //   "core:<core>"             one core          ("core:snes9x")
+//   "dir:<core>/<folder>"     the games in a folder with that name ("dir:snes9x/Super Nintendo")
 //   "game:<core>/<game>"      one game on one core ("game:snes9x/Super Mario World (USA)")
 // <core> is the core's short name ("snes9x" from snes9x_libretro.so) and
-// <game> the content file's stem: the same names the save files use. A game
+// <game> the content file's stem: the same names the save files use; <folder>
+// is the content folder's name, not its path, as the core options'. A game
 // override belongs to the core it was set with, since the same file name
 // exists on several systems.
 //
@@ -43,6 +45,7 @@ enum class SettingLayer
     global,
     core,
     game,
+    folder,   // between core and game; last because the numbers before it go over the network (net_settings.h)
 };
 
 // Labels and help are the frontend's string IDs (localization.h): this
@@ -82,6 +85,7 @@ struct Settings
     uint32_t descriptor_count = 0;
     SettingsFile file;
     std::string core_section;   // "core:snes9x", or "" when no core is running
+    std::string folder_section; // "dir:snes9x/<folder>", or "" when no game is running
     std::string game_section;   // "game:snes9x/<game>", or "" when no game is running
     bool dirty = false;         // changed since the last load/save
     uint32_t revision = 0;      // goes up on every change of a value or of the context (load, set,
@@ -100,10 +104,12 @@ bool settings_load(Settings* settings, const char* path);
 // comment ("piccolo settings").
 bool settings_save(Settings* settings, const char* path, const char* title);
 
-// Which core and game are running, for the core/game layers. nullptr or ""
-// for none. A game needs a core. Names may not contain line breaks, and a
-// core name may not contain '/'.
-bool settings_set_context(Settings* settings, const char* core_name, const char* game_name);
+// Which core and game are running, for the core / folder / game layers (the
+// folder: the content folder's name). nullptr or "" for none. A game and a
+// folder need a core. Names may not contain line breaks, and a core name may
+// not contain '/'.
+bool settings_set_context(Settings* settings, const char* core_name, const char* game_name,
+                          const char* folder_name = nullptr);
 
 // nullptr if `key` isn't in the table.
 const SettingDescriptor* settings_find(const Settings* settings, const char* key);
@@ -136,7 +142,7 @@ bool settings_color_from_text(const char* text, uint32_t* argb);
 
 // The value as it resolves at `layer`, ignoring the layers above it: at
 // global, the global value or the default; at core, core -> global ->
-// default. What a settings screen shows while editing that layer.
+// default; at folder, folder -> core -> global -> default. What a settings screen shows while editing that layer.
 const char* settings_get_at(const Settings* settings, SettingLayer layer, const char* key, SettingLayer* source);
 
 // Does `layer` (for what runs now) set any of our settings, in a way that

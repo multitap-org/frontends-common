@@ -48,7 +48,8 @@
 // only; FULL devices can change any port through the settings).
 //
 // `language` is a code ("es"); the host answers in it when it has it, else
-// in English. Layers are SettingLayer's numbers (1 global, 2 core, 3 game);
+// in English. Layers are SettingLayer's numbers (1 global, 2 core, 3 game; the
+// folder's layer isn't sent: a value from it has the core as its `source`);
 // `layers` says which exist now (bit 1 core, bit 2 game: a core / game is
 // running) and `core` / `game` name them. `set` has a bit per layer that
 // defines the value (bit 0 global, 1 core, 2 game); `source` is the layer the

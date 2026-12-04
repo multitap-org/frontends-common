@@ -1,4 +1,4 @@
-// Settings: descriptors, and values in three layers (global, core, game) over one file (settings.h).
+// Settings: descriptors, and values in four layers (global, core, folder, game) over one file (settings.h).
 
 #include "settings.h"
 
@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 static const char CORE_PREFIX[] = "core:";
+static const char FOLDER_PREFIX[] = "dir:";
 static const char GAME_PREFIX[] = "game:";
 
 static bool starts_with(const char* text, const char* prefix)
@@ -156,6 +157,8 @@ static const char* layer_section(const Settings* settings, SettingLayer layer)
         return "";
     case SettingLayer::core:
         return settings->core_section.empty() ? nullptr : settings->core_section.c_str();
+    case SettingLayer::folder:
+        return settings->folder_section.empty() ? nullptr : settings->folder_section.c_str();
     case SettingLayer::game:
         return settings->game_section.empty() ? nullptr : settings->game_section.c_str();
     }
@@ -172,6 +175,8 @@ static const char* layer_name(SettingLayer layer)
         return "global";
     case SettingLayer::core:
         return "core";
+    case SettingLayer::folder:
+        return "folder";
     case SettingLayer::game:
         return "game";
     }
@@ -244,6 +249,10 @@ bool settings_load(Settings* settings, const char* path)
         {
             layer = SettingLayer::core;
         }
+        else if (starts_with(section->name.c_str(), FOLDER_PREFIX))
+        {
+            layer = SettingLayer::folder;
+        }
         else if (starts_with(section->name.c_str(), GAME_PREFIX))
         {
             layer = SettingLayer::game;
@@ -288,10 +297,11 @@ bool settings_save(Settings* settings, const char* path, const char* title)
     return true;
 }
 
-bool settings_set_context(Settings* settings, const char* core_name, const char* game_name)
+bool settings_set_context(Settings* settings, const char* core_name, const char* game_name, const char* folder_name)
 {
     bool has_core = core_name != nullptr && core_name[0] != '\0';
     bool has_game = game_name != nullptr && game_name[0] != '\0';
+    bool has_folder = folder_name != nullptr && folder_name[0] != '\0';
     if (has_game && !has_core)
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Settings: a game (%s) needs a core", game_name);
@@ -308,13 +318,27 @@ bool settings_set_context(Settings* settings, const char* core_name, const char*
         return false;
     }
 
+    if (has_folder && (!has_core || has_line_break(folder_name)))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Settings: folder \"%s\" has no core or is invalid", folder_name);
+        return false;
+    }
+
     settings->revision++;
     settings->core_section.clear();
+    settings->folder_section.clear();
     settings->game_section.clear();
     if (has_core)
     {
         settings->core_section = CORE_PREFIX;
         settings->core_section += core_name;
+    }
+    if (has_folder)
+    {
+        settings->folder_section = FOLDER_PREFIX;
+        settings->folder_section += core_name;
+        settings->folder_section += "/";
+        settings->folder_section += folder_name;
     }
     if (has_game)
     {
@@ -331,7 +355,7 @@ bool settings_set_context(Settings* settings, const char* core_name, const char*
 // ---------------------------------------------------------------------------
 
 // Most specific first.
-static const SettingLayer LAYER_ORDER[] = {SettingLayer::game, SettingLayer::core, SettingLayer::global};
+static const SettingLayer LAYER_ORDER[] = {SettingLayer::game, SettingLayer::folder, SettingLayer::core, SettingLayer::global};
 
 static int32_t layer_rank(SettingLayer layer)
 {
@@ -343,8 +367,10 @@ static int32_t layer_rank(SettingLayer layer)
         return 1;
     case SettingLayer::core:
         return 2;
-    case SettingLayer::game:
+    case SettingLayer::folder:
         return 3;
+    case SettingLayer::game:
+        return 4;
     }
     return 0;
 }

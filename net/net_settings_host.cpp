@@ -90,6 +90,9 @@ void net_settings_values(const Settings* settings, const char* key, NetSettingVa
     SettingLayer source = SettingLayer::defaults;
     const char* effective = settings_get(settings, key, &source);
     values->effective = effective != nullptr ? effective : "";
+    // The folder's layer isn't in the protocol (a device that doesn't know it would
+    // refuse the whole message): shown as the core's, with the value in use.
+    source = source == SettingLayer::folder ? SettingLayer::core : source;
     values->source = static_cast<uint8_t>(source);
 }
 
@@ -104,6 +107,7 @@ NetContentStatus net_settings_apply(Settings* settings, SettingLayer layer, bool
     {
         if (layer == SettingLayer::defaults ||
             (layer == SettingLayer::core && settings->core_section.empty()) ||
+            (layer == SettingLayer::folder && settings->folder_section.empty()) ||
             (layer == SettingLayer::game && settings->game_section.empty()))
         {
             return NetContentStatus::refused;
