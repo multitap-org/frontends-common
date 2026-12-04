@@ -7,6 +7,7 @@
 
 #include <cstdio>
 
+#include "shown_image.h"
 #include "viewport.h"
 
 static int g_failures = 0;
@@ -229,8 +230,23 @@ static void test_huge_aspect()
     check(width >= 1 && width <= 65536, "huge aspect: picture size clamped");
 }
 
+// A compared picture's half (video_output_compare_image): the left half of the
+// rectangle shows the left half of the texture's part.
+static void test_left_half()
+{
+    ShownImage image = {};
+    image.x = 10.0f;
+    image.width = 200.0f;
+    image.u_min = 0.25f;
+    image.u_max = 0.75f;
+    shown_image_left_half(&image);
+    check(image.x == 10.0f && image.width == 100.0f && image.u_min == 0.25f && image.u_max == 0.5f,
+          "left half: the rectangle's and the texture's");
+}
+
 int main()
 {
+    test_left_half();
     test_snes_4_3();
     test_snes_8_7();
     test_gba();

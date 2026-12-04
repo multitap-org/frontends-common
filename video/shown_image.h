@@ -41,6 +41,10 @@ void shown_image_whole(uint64_t texture, const ViewportResult* viewport, float o
 void shown_image_part(uint64_t texture, const ViewportResult* viewport, uint32_t capacity_width,
                       uint32_t capacity_height, float origin_x, float origin_y, ShownImage* image);
 
+// Cut to its left half (the texture's left half on the rectangle's): a
+// compared picture over the shown one (video_output_compare_image).
+void shown_image_left_half(ShownImage* image);
+
 // The viewport's source rectangle in texture coordinates of a texture
 // `capacity_width` x `capacity_height` big, as x, y, width, height (what
 // the GL copy and the screen effect passes take). Not shown_image_part's

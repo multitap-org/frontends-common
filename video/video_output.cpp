@@ -7,6 +7,7 @@
 #include <SDL3/SDL_log.h>
 
 #include "app_shell.h"
+#include "ui_texture.h"
 #include "video_texture.h"
 
 // ---------------------------------------------------------------------------
@@ -62,7 +63,118 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
         static_cast<void>(library);
         return gl_shader_chain_set_param(&output->gl_chain, &shell->gl, stage, name, value);
     }
+    if (stage == 0)
+    {
+        // Kept for the compare chain's stage 0, which shows them too.
+        bool found = false;
+        for (size_t i = 0; i < output->stage0_values.size() && !found; i++)
+        {
+            if (output->stage0_values[i].first == name)
+            {
+                output->stage0_values[i].second = value;
+                found = true;
+            }
+        }
+        if (!found)
+        {
+            output->stage0_values.push_back(std::make_pair(std::string(name), value));
+        }
+        if (output->compare_chain.stages[0].chain != nullptr)
+        {
+            shader_chain_set_param(&output->compare_chain, library, 0, name, value);
+        }
+    }
     return shader_chain_set_param(&output->chain, library, stage, name, value);
+}
+
+// ---------------------------------------------------------------------------
+// Compare
+// ---------------------------------------------------------------------------
+
+// The compare chain holds the stages' presets, stage 0 at its values.
+static bool compare_chain_current(const VideoOutput* output)
+{
+    for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
+    {
+        if (output->compare_chain.stages[s].preset_path != output->chain.stages[s].preset_path)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool load_compare_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell)
+{
+    for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
+    {
+        const std::string& path = output->chain.stages[s].preset_path;
+        if (path.empty())
+        {
+            shader_chain_clear(&output->compare_chain, library, &shell->vulkan, s);
+        }
+        else if (!shader_chain_load(&output->compare_chain, library, &shell->vulkan, s, path.c_str()))
+        {
+            shader_chain_destroy(&output->compare_chain, library, &shell->vulkan);
+            return false;
+        }
+    }
+    for (size_t i = 0; i < output->stage0_values.size(); i++)
+    {
+        shader_chain_set_param(&output->compare_chain, library, 0, output->stage0_values[i].first.c_str(),
+                               output->stage0_values[i].second);
+    }
+    return true;
+}
+
+void video_output_set_compare(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, VideoCompare compare,
+                              bool keep)
+{
+    bool loaded = output->compare_chain.stages[0].chain != nullptr || output->compare_chain.stages[1].chain != nullptr;
+    if (compare == VideoCompare::defaults)
+    {
+        bool can = shell->api != GpuApi::gl && library != nullptr && output->chain.stages[1].chain != nullptr;
+        if (can && (!loaded || !compare_chain_current(output)))
+        {
+            SDL_Log("Compare: the preset at its own values, a second chain");
+            can = load_compare_chain(output, library, shell);
+        }
+        output->compare = can ? VideoCompare::defaults : VideoCompare::none;
+        return;
+    }
+    output->compare = compare;
+    if (loaded && (!keep || !compare_chain_current(output)) && shell->api != GpuApi::gl)
+    {
+        shader_chain_destroy(&output->compare_chain, library, &shell->vulkan);
+    }
+}
+
+bool video_output_compare_image(const VideoOutput* output, const VideoTexture* source, float origin_x, float origin_y,
+                                ShownImage* image)
+{
+    if (!output->compare_ready || output->effect_on)
+    {
+        return false;
+    }
+    if (output->compare == VideoCompare::defaults)
+    {
+        if (!shader_chain_shown_image(&output->compare_chain, origin_x, origin_y, image))
+        {
+            return false;
+        }
+    }
+    else if (output->on_gl)
+    {
+        shown_image_part(ui_texture_from_gl(source->gl.shown), &output->compare_viewport, source->gl.capacity_width,
+                         source->gl.capacity_height, origin_x, origin_y, image);
+    }
+    else
+    {
+        shown_image_part(source->ui_texture, &output->compare_viewport, source->vulkan.capacity_width,
+                         source->vulkan.capacity_height, origin_x, origin_y, image);
+    }
+    shown_image_left_half(image);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +296,16 @@ bool video_output_prepare(VideoOutput* output, AppShell* shell, const VideoTextu
         return false;
     }
     prepare_effect(output, shell, viewport);
+    output->compare_viewport = *viewport;
+    output->compare_ready = output->compare == VideoCompare::plain;
+    if (output->compare == VideoCompare::defaults && !output->on_gl)
+    {
+        output->compare_ready = shader_chain_prepare(&output->compare_chain, &shell->vulkan, &source->vulkan, viewport);
+    }
+    else
+    {
+        output->compare_chain.ready = false;   // records nothing
+    }
     return true;
 }
 
@@ -197,6 +319,8 @@ void video_output_skip(VideoOutput* output)
     output->picture.ready = false;
     output->gl_picture.ready = false;
     output->gl_chain.ready = false;
+    output->compare_chain.ready = false;
+    output->compare_ready = false;
 }
 
 bool video_output_shown_image(const VideoOutput* output, const VideoTexture* source, float origin_x, float origin_y,
@@ -262,6 +386,7 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
     VkCommandBuffer command_buffer = renderer_command_buffer(&shell->renderer);
     picture_record(&output->picture, command_buffer, &source->vulkan);
     shader_chain_record(&output->chain, library, command_buffer, &source->vulkan);
+    shader_chain_record(&output->compare_chain, library, command_buffer, &source->vulkan);   // (when compared)
     screen_effect_collect(&output->effect_pass, &shell->vulkan);
     if (!output->effect_on)
     {
@@ -330,6 +455,7 @@ void video_output_destroy(VideoOutput* output, const ShaderLibrary* library, App
     }
     screen_effect_destroy(&output->effect_pass, &shell->vulkan);
     picture_destroy(&output->picture, &shell->vulkan);
+    shader_chain_destroy(&output->compare_chain, library, &shell->vulkan);
     shader_chain_destroy(&output->chain, library, &shell->vulkan);
     output->shaded = false;
 }

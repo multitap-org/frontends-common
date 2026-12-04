@@ -44,3 +44,9 @@ void shown_image_source_rect(const ViewportResult* viewport, uint32_t capacity_w
     rect[2] = static_cast<float>(viewport->source_width) / width;
     rect[3] = static_cast<float>(viewport->source_height) / height;
 }
+
+void shown_image_left_half(ShownImage* image)
+{
+    image->width = image->width * 0.5f;
+    image->u_max = image->u_min + (image->u_max - image->u_min) * 0.5f;
+}

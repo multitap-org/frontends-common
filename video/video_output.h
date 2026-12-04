@@ -30,6 +30,8 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "gl_picture.h"
 #include "gl_screen_effect.h"
@@ -43,6 +45,15 @@
 
 struct AppShell;
 struct VideoTexture;
+
+// The picture before the changes, for its left half (piccolo: ALTERNATE held in
+// IMAGE SETTINGS or PARAMETERS; Andrés, 2026-12-04).
+enum class VideoCompare
+{
+    none,
+    plain,      // the core's frame as it is: no stages (IMAGE SETTINGS)
+    defaults,   // the same stages, the preset (stage 1) at its own parameter values (PARAMETERS)
+};
 
 struct VideoOutput
 {
@@ -62,6 +73,14 @@ struct VideoOutput
 
     // A capture was requested and not yet taken (see video_output_capture_lost).
     bool capture_wanted = false;
+
+    // The compare (video_output_set_compare): this frame's, and for `defaults`
+    // a second Vulkan chain with the same presets, stage 0 at the first's values.
+    VideoCompare compare = VideoCompare::none;
+    bool         compare_ready = false;   // set by video_output_prepare
+    ViewportResult compare_viewport = {};
+    ShaderChain  compare_chain = {};
+    std::vector<std::pair<std::string, float>> stage0_values;   // stage 0's parameters as set (mirrored to compare_chain)
 };
 
 // Loads `preset_path` into stage `stage` (0 or 1), replacing what it had;
@@ -129,6 +148,19 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
 // 1), once it has been written: for previews of the picture controls. False
 // when there is none.
 bool video_output_stage0_result(const VideoOutput* output, uint64_t* ui_texture, uint32_t* width, uint32_t* height);
+
+// This frame's compare (before video_output_prepare). `defaults` loads the
+// second chain when its presets differ from the stages' (waits for the GPU);
+// `keep`: it stays loaded while not compared (PARAMETERS still open), else it
+// goes. `defaults` falls back to none where it can't run (OpenGL ES's presets
+// have no parameters; no preset in stage 1).
+void video_output_set_compare(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, VideoCompare compare,
+                              bool keep);
+
+// The compared picture, cut to the left half of the shown one's rectangle.
+// False: no compare this frame (or the screen effect pass is drawing).
+bool video_output_compare_image(const VideoOutput* output, const VideoTexture* source, float origin_x, float origin_y,
+                                ShownImage* image);
 
 // Frees everything. Waits for the GPU. Safe on an empty output.
 void video_output_destroy(VideoOutput* output, const ShaderLibrary* library, AppShell* shell);
