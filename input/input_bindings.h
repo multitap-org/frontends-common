@@ -39,11 +39,17 @@
 //     Entering the GAME or INTERFACE layer from another one, what was already
 //     held is ignored, each until let go (the button that closed the menu,
 //     the START that opened it); joining, only the START that joined.
-//   - The modifier's mode is the controller's (keyboard too): HOLD = the
-//     HOTKEY layer while it is held (after a short delay, so a quick tap of
-//     it still reaches the game; at once if a hotkey is pressed with it);
+//   - A gamepad's modifier has the controller's mode: HOLD = the HOTKEY
+//     layer while it is held (after a short delay, so a quick tap of it
+//     still reaches the game; at once if a hotkey is pressed with it);
 //     ONE HOTKEY = a double tap turns it on until one hotkey fires (or a few
 //     seconds pass); STAYS ON = a double tap turns it on, another turns it off.
+//   - The keyboard has no HOTKEY MODE (Andrés, 2026-12-04, B8): in the game
+//     its hotkeys fire by themselves (F1...F4, Escape), except one whose key
+//     is also one of its game keys (PAUSE on Enter, START): that one still
+//     takes the modifier, held (Shift + Enter). GAME FOCUS
+//     (settings.keyboard_game_focus, the frontend's) turns its hotkeys off,
+//     the modifier's too: every key is the game's.
 //   - Any binding can share a source with others: one key on two RetroPad
 //     buttons is a combo (L as A + B on a GBA core).
 // Turbo (a source's `turbo`, TURBO BUTTON), combos and macros are per core /
@@ -197,6 +203,10 @@ struct InputSettings
     // (piccolo's MAIN MENU), except a key that is also one of its interface
     // keys (Escape, Enter...): the interface keeps it. Gamepads still need it.
     bool keyboard_hotkeys_free = false;
+    // GAME FOCUS (the frontend's, keyboard only): the game has every key, the
+    // keyboard fires no hotkey (with or without the modifier). Set it only
+    // while the game has the keyboard.
+    bool keyboard_game_focus = false;
     uint64_t press_ms = 5000;   // binding: how long a control waits for a press before going on (the frontend's; the router never reads it)
     uint64_t hold_ms = 500;     // binding: how long a gamepad's control must be held to be taken
 };

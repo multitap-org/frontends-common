@@ -30,7 +30,7 @@ static void check(bool condition, const char* what)
 }
 
 constexpr uint32_t HID_Z = 29, HID_X = 27, HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
-constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67;
+constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67, HID_TAB = 43, HID_F3 = 60;
 constexpr uint32_t PAD_BIT_B = 1u << 0, PAD_BIT_START = 1u << 3, PAD_BIT_A = 1u << 8;
 
 static InputSource button(InputButton b)
@@ -179,10 +179,11 @@ static void test_keyboard_join_and_play()
     frame(system, 80, &out);
     check((out.pad_buttons[0] & PAD_BIT_A) == 0, "keyboard: ...once");
 
-    // Keyboard hotkeys need the modifier (Left Shift): F1 alone is nothing in the game.
+    // The keyboard's hotkeys fire by themselves in the game (no HOTKEY MODE, B8).
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 96, &out);
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "keyboard: F1 alone is no hotkey");
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "keyboard: F1 alone is the quick menu");
+    check(system->controllers[0].layer == InputLayer::game, "keyboard: ...from the GAME layer");
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     frame(system, 112, &out);
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
@@ -202,6 +203,125 @@ static void test_keyboard_join_and_play()
     input_devices_set_code(&system->devices, keyboard, HID_Z, true);
     frame(system, 192, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) != 0, "keyboard: pressed again, it plays");
+    delete system;
+}
+
+// The keyboard has no HOTKEY MODE (B8): its hotkeys fire alone in the game,
+// except PAUSE (Enter is START too: Shift + Enter); a STAYS ON mode left in
+// its profile acts as HOLD. GAME FOCUS: no hotkey at all, every key the game's.
+static void test_keyboard_game_focus()
+{
+    InputSystem* system = new InputSystem{};
+    uint32_t keyboard = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
+    InputBindingSet keys = {};
+    input_default_keyboard_bindings(&keys);
+    input_add_controller(system, keyboard, "Keyboard", &keys);
+    system->controllers[0].hotkey_mode = InputHotkeyMode::stays_on;
+    InputFrame out = {};
+    uint32_t quick = static_cast<uint32_t>(InputAction::hotkey_quick_menu);
+    uint32_t pause = static_cast<uint32_t>(InputAction::hotkey_pause);
+    uint32_t menu = static_cast<uint32_t>(InputAction::hotkey_menu);
+    uint32_t ports = static_cast<uint32_t>(InputAction::hotkey_ports);
+    frame(system, 0, &out);
+
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
+    frame(system, 16, &out);
+    check(out.pressed[menu], "focus off: Escape alone is MENU in the game");
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
+    input_devices_set_code(&system->devices, keyboard, HID_F3, true);
+    frame(system, 32, &out);
+    check(out.pressed[ports], "focus off: F3 alone is PORTS");
+    input_devices_set_code(&system->devices, keyboard, HID_F3, false);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 48, &out);
+    check(!out.pressed[pause] && (out.pad_buttons[0] & PAD_BIT_START) != 0, "focus off: Enter alone is START, not PAUSE");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+    frame(system, 64, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 80, &out);
+    check(out.pressed[pause], "focus off: Shift + Enter is PAUSE");
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+    frame(system, 96, &out);
+
+    // STAYS ON in the keyboard's profile: a double tap of Shift turns nothing on.
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
+    frame(system, 112, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
+    frame(system, 128, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
+    frame(system, 144, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
+    frame(system, 160, &out);
+    check(!system->controllers[0].modifier_on, "keyboard: no STAYS ON (always HOLD)");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 176, &out);
+    check(!out.pressed[pause], "keyboard: Enter after a double tap of Shift is no PAUSE");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+    frame(system, 192, &out);
+
+    // GAME FOCUS: no hotkey alone nor with Shift; the RetroPad still plays.
+    system->settings.keyboard_game_focus = true;
+    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
+    frame(system, 208, &out);
+    check(!out.pressed[quick] && !out.pressed[menu], "focus on: F1 and Escape are no hotkeys");
+    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
+    frame(system, 224, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
+    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    frame(system, 240, &out);
+    check(!out.pressed[quick] && system->controllers[0].layer == InputLayer::game, "focus on: Shift + F1 is no hotkey either");
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
+    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    frame(system, 256, &out);
+    check((out.pad_buttons[0] & PAD_BIT_B) != 0, "focus on: Z still plays B");
+    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    frame(system, 272, &out);
+
+    // Off again: F1 is the quick menu.
+    system->settings.keyboard_game_focus = false;
+    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    frame(system, 288, &out);
+    check(out.pressed[quick], "focus off again: F1 is the quick menu");
+    delete system;
+}
+
+// Tab is the keyboard's RESET (Andrés, 2026-12-04), in the interface.
+static void test_keyboard_reset_key()
+{
+    InputBindingSet keys = {};
+    input_default_keyboard_bindings(&keys);
+    const InputSource* reset = keys.sources[static_cast<uint32_t>(InputAction::ui_reset)];
+    check(reset[0].type == InputSourceType::key && reset[0].code == HID_TAB, "defaults: Tab is RESET");
+    InputSource tab = key_source(HID_TAB);
+    for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+    {
+        if (a == static_cast<uint32_t>(InputAction::ui_reset))
+        {
+            continue;
+        }
+        for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+        {
+            if (keys.sources[a][s].type != InputSourceType::none && input_source_equal(keys.sources[a][s], tab))
+            {
+                check(false, "defaults: Tab is nothing else");
+            }
+        }
+    }
+
+    InputSystem* system = new InputSystem{};
+    uint32_t keyboard = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
+    input_add_controller(system, keyboard, "Keyboard", &keys);
+    system->settings.ui_active = true;
+    InputFrame out = {};
+    frame(system, 0, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_TAB, true);
+    frame(system, 16, &out);
+    check(out.pressed[static_cast<uint32_t>(InputAction::ui_reset)], "interface: Tab is RESET");
     delete system;
 }
 
@@ -1776,6 +1896,8 @@ int main()
     test_sources();
     test_keyboard_join_and_play();
     test_keyboard_hotkeys_free();
+    test_keyboard_game_focus();
+    test_keyboard_reset_key();
     test_split_keyboard();
     test_shared_port_and_reconnects();
     test_gamepad_hotkeys();
