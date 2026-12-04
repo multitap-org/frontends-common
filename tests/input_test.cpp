@@ -846,10 +846,23 @@ static void test_menus_and_defaults()
     check(input_action_parse("hotkey.rewind", &first) && first == InputAction::hotkey_rewind, "actions: hotkey.rewind");
     check(input_action_parse("hotkey.dvr", &first) && first == InputAction::hotkey_dvr, "actions: hotkey.dvr");
     check(input_action_parse("hotkey.volume_down", &first) && first == InputAction::hotkey_volume_down,
-          "actions: hotkey.volume_down (the last)");
-    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_volume_up)]) == 0 &&
+          "actions: hotkey.volume_down");
+    check(input_action_parse("hotkey.zoom_auto", &first) && first == InputAction::hotkey_zoom_auto,
+          "actions: hotkey.zoom_auto (the last)");
+    check(input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(46)) &&
+              input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(87)),
+          "defaults: VOLUME UP is = and the keypad's +");
+    check(input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(45)) &&
+              input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(86)),
+          "defaults: VOLUME DOWN is - and the keypad's -");
+    check(input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_up)]) == 0 &&
               input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_down)]) == 0,
-          "defaults: VOLUME UP / DOWN are unbound");
+          "defaults: VOLUME UP / DOWN have no gamepad button");
+    for (uint32_t a = static_cast<uint32_t>(InputAction::hotkey_zoom_in); a <= static_cast<uint32_t>(InputAction::hotkey_zoom_auto); a++)
+    {
+        check(input_sources_count(keys.sources[a]) == 0 && input_sources_count(pad_set.sources[a]) == 0,
+              "defaults: ZOOM IN / OUT / AUTO are unbound");
+    }
     check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::west)), "defaults: + Y (left) = main menu");
     InputAction last = InputAction::count;
     check(input_action_parse("hotkey.fast_forward", &last) && last == InputAction::hotkey_fast_forward, "actions: names line up");
