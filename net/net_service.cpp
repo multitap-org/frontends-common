@@ -127,6 +127,7 @@ bool net_service_start(NetService* service, uint16_t port, const NetDeviceInfo* 
     service->count = 0;
     service->dropped = 0;
     service->lost_lifecycle = 0;
+    service->discovery_failed = false;
     for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
     {
         service->stream.flags[peer] = 0;
@@ -140,6 +141,8 @@ bool net_service_start(NetService* service, uint16_t port, const NetDeviceInfo* 
         return false;
     }
     net_access_set_verify_build(&service->access, net_build_verify, nullptr);
+    service->discovery_failed = service->discovery_port != 0 &&
+                                !net_host_listen_discovery(&service->access.session.host, service->discovery_port);
     net_share_host_start(&service->share);
     service->running = true;
     service->thread = std::thread(run, service);
