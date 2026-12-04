@@ -229,11 +229,11 @@ static void test_keyboard_hotkeys_free()
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 48, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "free: F1 alone is the quick menu");
-    check(!out.pressed[static_cast<uint32_t>(InputAction::ui_open_menu)], "free: F1 is no longer OPEN MENU");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F1 is no longer OPEN MENU");
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     input_devices_set_code(&system->devices, keyboard, HID_F10, true);
     frame(system, 64, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::ui_open_menu)], "free: F10 is OPEN MENU");
+    check(out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F10 is OPEN MENU");
     input_devices_set_code(&system->devices, keyboard, HID_F10, false);
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 80, &out);
@@ -742,6 +742,16 @@ static void test_hold()
     check(!input_hold_update(&long_press, true, 3016, INPUT_LONG_PRESS_MS), "long press: down");
     check(!input_hold_update(&long_press, true, 3016 + INPUT_LONG_PRESS_MS - 1, INPUT_LONG_PRESS_MS), "long press: not yet");
     check(input_hold_update(&long_press, true, 3016 + INPUT_LONG_PRESS_MS, INPUT_LONG_PRESS_MS), "long press: fires");
+
+    InputTapHold reset;
+    check(input_tap_hold_update(&reset, true, 100, 1000) == InputTapHoldEvent::none, "tap / hold: nothing at the press");
+    check(input_tap_hold_update(&reset, true, 600, 1000) == InputTapHoldEvent::none, "tap / hold: nothing while held");
+    check(input_tap_hold_update(&reset, false, 700, 1000) == InputTapHoldEvent::tap, "tap / hold: let go early, a tap");
+    check(input_tap_hold_update(&reset, false, 800, 1000) == InputTapHoldEvent::none, "tap / hold: once");
+    check(input_tap_hold_update(&reset, true, 900, 1000) == InputTapHoldEvent::none, "tap / hold: down again");
+    check(input_tap_hold_update(&reset, true, 1900, 1000) == InputTapHoldEvent::hold, "tap / hold: held, the hold");
+    check(input_tap_hold_update(&reset, true, 2500, 1000) == InputTapHoldEvent::none, "tap / hold: the hold once");
+    check(input_tap_hold_update(&reset, false, 2600, 1000) == InputTapHoldEvent::none, "tap / hold: no tap after a hold");
 }
 
 static void test_menus_and_defaults()
@@ -821,7 +831,11 @@ static void test_menus_and_defaults()
     check(input_is_bound(&pad_set, InputAction::pad_r2, axis(InputAxis::right_trigger, true)), "defaults: R2 is the trigger");
     check(input_is_bound(&pad_set, InputAction::hotkey_enable, button(InputButton::back)), "defaults: HOTKEY ENABLE is SELECT");
     check(input_is_bound(&pad_set, InputAction::hotkey_quick_menu, button(InputButton::start)), "defaults: + START = quick menu");
-    check(input_is_bound(&pad_set, InputAction::ui_open_menu, button(InputButton::west)), "defaults: Y (left) opens the menu bar");
+    check(input_is_bound(&pad_set, InputAction::ui_alternate, button(InputButton::west)), "defaults: Y (left) opens the menu bar");
+    check(input_is_bound(&pad_set, InputAction::ui_reset, button(InputButton::north)), "defaults: the top button is RESET");
+    InputAction old_name = InputAction::count;
+    check(input_action_parse("ui.open_menu", &old_name) && old_name == InputAction::ui_alternate,
+          "an input.cfg from before: ui.open_menu is ALTERNATE");
     InputAction first = InputAction::count;
     check(input_is_bound(&keys, InputAction::hotkey_rewind, key_source(HID_BACKSPACE)), "defaults: REWIND is Backspace");
     const InputSource* dvr_keys = keys.sources[static_cast<uint32_t>(InputAction::hotkey_dvr)];
@@ -866,7 +880,7 @@ static void test_retropad_interface()
     input_devices_set_retropad(&system->devices, screen, pad_bit(InputAction::pad_start), centered);
     out = {};
     frame(system, 32, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::ui_open_menu)], "retropad ui: START opens the menu bar");
+    check(out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "retropad ui: START opens the menu bar");
     check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "retropad ui: no hotkeys");
 
     input_devices_set_retropad(&system->devices, screen, 0, centered);

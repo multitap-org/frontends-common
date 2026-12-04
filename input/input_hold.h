@@ -30,3 +30,21 @@ bool input_hold_fired(const InputHold* hold);
 
 // Forget it (the frontend stopped watching this button).
 void input_hold_reset(InputHold* hold);
+
+// A button with a tap and a hold of its own (piccolo's RESET: a tap resets the
+// row, held it's RESET ALL; ALTERNATE). The tap comes when it's let go before
+// the hold time, the hold once at that time; never both for one press.
+enum class InputTapHoldEvent
+{
+    none,
+    tap,
+    hold,
+};
+
+struct InputTapHold
+{
+    InputHold hold;
+    bool      down = false;   // held last frame
+};
+
+InputTapHoldEvent input_tap_hold_update(InputTapHold* button, bool held, uint64_t now_ms, uint64_t hold_ms);

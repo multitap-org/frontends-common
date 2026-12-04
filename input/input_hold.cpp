@@ -36,3 +36,16 @@ void input_hold_reset(InputHold* hold)
     hold->since_ms = 0;
     hold->fired = false;
 }
+
+InputTapHoldEvent input_tap_hold_update(InputTapHold* button, bool held, uint64_t now_ms, uint64_t hold_ms)
+{
+    bool was_down = button->down;
+    bool fired_before = input_hold_fired(&button->hold);
+    button->down = held;
+    if (input_hold_update(&button->hold, held, now_ms, hold_ms))
+    {
+        return InputTapHoldEvent::hold;
+    }
+    // Let go before its time: a tap.
+    return was_down && !held && !fired_before ? InputTapHoldEvent::tap : InputTapHoldEvent::none;
+}
