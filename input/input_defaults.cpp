@@ -52,7 +52,7 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::ui_back, key(HID_ESCAPE));   // Backspace is kept for rewind
     input_bind(set, InputAction::ui_page_left, key(HID_PAGE_UP));
     input_bind(set, InputAction::ui_page_right, key(HID_PAGE_DOWN));
-    input_bind(set, InputAction::ui_open_menu, key(HID_F10));   // the usual menu bar key (F1 is the quick menu's)
+    input_bind(set, InputAction::ui_alternate, key(HID_F10));   // the usual menu bar key (F1 is the quick menu's)
 
     // The modifier: Left Shift ("shift" to the HOTKEY layer; Right Shift is SELECT).
     input_bind(set, InputAction::hotkey_enable, key(HID_LEFT_SHIFT));
@@ -130,9 +130,11 @@ void input_default_gamepad_bindings(InputBindingSet* set)
     input_bind(set, InputAction::ui_back, pad_button(InputButton::east));
     input_bind(set, InputAction::ui_page_left, pad_button(InputButton::left_shoulder));
     input_bind(set, InputAction::ui_page_right, pad_button(InputButton::right_shoulder));
-    // The main menu: the left face button (RetroPad Y) in the interface, and
-    // HOTKEY ENABLE + the same button in a game (MAP CONTROLLER sets both).
-    input_bind(set, InputAction::ui_open_menu, pad_button(InputButton::west));
+    // ALTERNATE: the west face button (RetroPad Y) in the interface (on the
+    // desktop it opens the menu bar), and HOTKEY ENABLE + the same button in a
+    // game for the menu (MAP CONTROLLER sets both). RESET: the north one.
+    input_bind(set, InputAction::ui_alternate, pad_button(InputButton::west));
+    input_bind(set, InputAction::ui_reset, pad_button(InputButton::north));
 
     input_bind(set, InputAction::hotkey_enable, pad_button(InputButton::back));
     input_bind(set, InputAction::hotkey_quick_menu, pad_button(InputButton::start));

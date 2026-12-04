@@ -39,7 +39,8 @@ static uint16_t retropad_ui_mask(InputAction action)
     case InputAction::ui_back:       return pad_bit(InputAction::pad_a);
     case InputAction::ui_page_left:  return pad_bit(InputAction::pad_l);
     case InputAction::ui_page_right: return pad_bit(InputAction::pad_r);
-    case InputAction::ui_open_menu:  return static_cast<uint16_t>(pad_bit(InputAction::pad_y) | pad_bit(InputAction::pad_start));
+    case InputAction::ui_alternate:  return static_cast<uint16_t>(pad_bit(InputAction::pad_y) | pad_bit(InputAction::pad_start));
+    case InputAction::ui_reset:      return pad_bit(InputAction::pad_x);
     default:                         return 0;
     }
 }
@@ -107,7 +108,7 @@ static bool shares_interface_source(const InputController* controller, InputActi
         {
             continue;
         }
-        for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_open_menu); a++)
+        for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_reset); a++)
         {
             const InputSource* ui = controller->bindings.sources[a];
             for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION; t++)
@@ -270,7 +271,7 @@ static void layer_interface(const InputSystem* system, const InputController* co
                             const bool* held, const bool* pressed, InputFrame* frame)
 {
     uint32_t modifier = input_action_index(InputAction::hotkey_enable);
-    for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_open_menu); a++)
+    for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_reset); a++)
     {
         frame->held[a] = frame->held[a] || held[a];
         frame->pressed[a] = frame->pressed[a] || pressed[a];

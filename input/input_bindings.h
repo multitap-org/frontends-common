@@ -108,11 +108,15 @@ enum class InputAction
     ui_down,
     ui_left,
     ui_right,
+    // The four UI actions (Andrés, 2026-12-04), each with its own binding;
+    // no screen reads a raw pad button for them. Defaults: south, east, west,
+    // north (RetroPad B, A, Y, X).
     ui_accept,
-    ui_back,
+    ui_back,        // CANCEL: a tap goes up a page, a hold closes
     ui_page_left,
     ui_page_right,
-    ui_open_menu,   // the main menu bar's first menu, to start navigating without a mouse
+    ui_alternate,   // the screen's secondary action (desktop: the menu bar); was ui_open_menu
+    ui_reset,       // a tap resets the focused row; held, RESET ALL
     // Hotkeys.
     hotkey_enable,
     hotkey_menu,
