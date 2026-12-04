@@ -114,10 +114,18 @@ struct NetService
     // thread (never queued for the frontend); guarded by `lock`.
     NetShareHost   share;
     uint32_t       beacon_generation = 0;   // guarded by `lock`: a newer set_beacon wins
+    // LAN discovery's shared port (net_host_listen_discovery): set before
+    // net_service_start, NET_DISCOVERY_PORT in an app, 0 for none (tests,
+    // which mustn't answer the real LAN). `discovery_failed`: it was asked
+    // for and couldn't be opened (the rest runs; the frontend says so).
+    // Written by net_service_start before the thread starts.
+    uint16_t       discovery_port = 0;
+    bool           discovery_failed = false;
 };
 
-// Creates the NetAccess (as net_access_create, `info` = this device) and
-// starts the thread. Builds are checked with net_build_verify (net_build.h).
+// Creates the NetAccess (as net_access_create, `info` = this device), opens
+// `discovery_port` and starts the thread. Builds are checked with
+// net_build_verify (net_build.h).
 bool net_service_start(NetService* service, uint16_t port, const NetDeviceInfo* info, const NetKeypair* identity,
                        const char* trust_path);
 // Stops the thread and destroys the NetAccess. Safe on a service that
