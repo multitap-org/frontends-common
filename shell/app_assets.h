@@ -10,6 +10,17 @@
 #include <cstdint>
 #include <string>
 
+#include <SDL3/SDL_atomic.h>
+
+// How far a copy has got, for a loading screen drawn on another thread
+// while it runs (piccolo, 2026-12-04): files written of files to write.
+// Both 0 until the copy knows it has to copy; then `total` first.
+struct AppAssetsProgress
+{
+    SDL_AtomicInt done;
+    SDL_AtomicInt total;
+};
+
 // Android: copies every file under each asset folder in `folders` (e.g.
 // "layouts", "shaders"; subfolders kept) to destination/<folder>/, unless
 // `stamp` is the one this function left in destination/stamp last time.
@@ -26,6 +37,9 @@ bool app_assets_unpack(const char* const* folders, uint32_t count, const char* d
 // The copying itself, on every platform (asset folders are plain folders
 // elsewhere: tests/app_assets_test.cpp).
 bool app_assets_copy_out(const char* const* folders, uint32_t count, const char* destination, const char* stamp);
+// The same, counting into `progress` as it goes (nullptr: not counted).
+bool app_assets_copy_out_counted(const char* const* folders, uint32_t count, const char* destination, const char* stamp,
+                                 AppAssetsProgress* progress);
 
 // Takes that copy away: `folders` and the stamp under `destination`, nothing else.
 void app_assets_remove_copy(const char* const* folders, uint32_t count, const char* destination);
@@ -46,3 +60,6 @@ const char* app_assets_apk_stamp();
 // changed (app_assets_apk_stamp). It is the program's: an update replaces it,
 // the user's own files go in their own folder. `folders` is unused elsewhere.
 std::string app_assets_shipped_folder(const char* const* folders, uint32_t count);
+// The same, counting the copy into `progress` (nullptr: not counted; off
+// Android nothing is copied, so it stays 0). Safe on a thread of its own.
+std::string app_assets_shipped_folder_counted(const char* const* folders, uint32_t count, AppAssetsProgress* progress);

@@ -17,6 +17,12 @@ bool app_assets_unpack(const char* const* folders, uint32_t count, const char* d
 
 std::string app_assets_shipped_folder(const char* const* folders, uint32_t count)
 {
+    return app_assets_shipped_folder_counted(folders, count, nullptr);
+}
+
+std::string app_assets_shipped_folder_counted(const char* const* folders, uint32_t count, AppAssetsProgress* progress)
+{
+    (void)progress;
     (void)folders;
     (void)count;
     const char* program_folder = SDL_GetBasePath();   // ends with a separator; SDL owns it

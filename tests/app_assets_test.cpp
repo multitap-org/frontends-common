@@ -2,7 +2,7 @@
 // assets: the first copy (the destination isn't there yet), nothing done for
 // the same stamp, a clean copy for another one (a file no longer shipped goes,
 // a changed one changes), a folder the user removed comes back, files that
-// aren't the copy's stay, and the copy taken away.
+// aren't the copy's stay, the copy counted as it goes, and the copy taken away.
 //
 // Usage: frontend_app_assets_test <scratch folder>
 // Exit code 0 = all checks passed. Each failure is printed.
@@ -100,6 +100,16 @@ int main(int argc, char** argv)
     check(app_assets_copy_out(folders, 2, media.c_str(), "2") && holds(media + "themes/example.cfg", "theme"),
           "a folder gone: copied again");
     check(app_assets_copy_out(folders, 2, media.c_str(), "") && holds(media + "themes/example.cfg", "theme"), "no stamp: every time");
+
+    // Counted: the total first, then one per file written; nothing for the same stamp.
+    AppAssetsProgress progress = {};
+    check(app_assets_copy_out_counted(folders, 2, media.c_str(), "3", &progress), "counted copy");
+    int total = SDL_GetAtomicInt(&progress.total);
+    check(total > 0 && SDL_GetAtomicInt(&progress.done) == total, "counted copy: every file counted");
+    AppAssetsProgress again = {};
+    check(app_assets_copy_out_counted(folders, 2, media.c_str(), "3", &again) && SDL_GetAtomicInt(&again.total) == 0 &&
+              SDL_GetAtomicInt(&again.done) == 0,
+          "counted, same stamp: nothing to count");
 
     app_assets_remove_copy(folders, 2, media.c_str());
     check(!host_fs_exists((media + "shaders").c_str()) && !host_fs_exists((media + "themes").c_str()) &&

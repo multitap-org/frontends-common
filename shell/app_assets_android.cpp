@@ -17,6 +17,11 @@ bool app_assets_unpack(const char* const* folders, uint32_t count, const char* d
 
 std::string app_assets_shipped_folder(const char* const* folders, uint32_t count)
 {
+    return app_assets_shipped_folder_counted(folders, count, nullptr);
+}
+
+std::string app_assets_shipped_folder_counted(const char* const* folders, uint32_t count, AppAssetsProgress* progress)
+{
     const char* internal = SDL_GetAndroidInternalStoragePath();   // SDL owns it
     std::string private_copy = internal != nullptr ? std::string(internal) + "/bundled/" : std::string();
     // Copied again only when the APK changed (the activity's stamp; without
@@ -30,7 +35,7 @@ std::string app_assets_shipped_folder(const char* const* folders, uint32_t count
         std::string no_media = destination + ".nomedia";
         bool ready = host_fs_make_directories(destination.c_str()) &&
                      (host_fs_exists(no_media.c_str()) || host_fs_write_file(no_media.c_str(), "", 0));
-        if (ready && app_assets_copy_out(folders, count, destination.c_str(), app_assets_apk_stamp()))
+        if (ready && app_assets_copy_out_counted(folders, count, destination.c_str(), app_assets_apk_stamp(), progress))
         {
             if (!private_copy.empty())
             {
@@ -45,6 +50,6 @@ std::string app_assets_shipped_folder(const char* const* folders, uint32_t count
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Assets: no internal storage (%s)", SDL_GetError());
         return "";
     }
-    app_assets_copy_out(folders, count, private_copy.c_str(), app_assets_apk_stamp());
+    app_assets_copy_out_counted(folders, count, private_copy.c_str(), app_assets_apk_stamp(), progress);
     return private_copy;
 }

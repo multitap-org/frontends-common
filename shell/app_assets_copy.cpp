@@ -12,43 +12,47 @@
 
 #include "host_fs.h"
 
-// Every file under the asset folder `folder` to destination/folder/. SDL
-// knows the APK's whole tree, so the glob lists subfolders' files too.
-static bool copy_asset_folder(const char* folder, const std::string* destination, uint32_t* copied)
+// Every file under the asset folders, as "folder/name" (SDL knows the APK's
+// whole tree, so the glob lists subfolders' files too). Listed before any
+// copying, so the count is known first.
+static void list_asset_files(const char* const* folders, uint32_t count, std::vector<std::string>* files)
 {
-    int count = 0;
-    char** names = SDL_GlobDirectory(folder, nullptr, 0, &count);
-    if (names == nullptr)
+    for (uint32_t f = 0; f < count; f++)
     {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Assets: no %s in the APK (%s)", folder, SDL_GetError());
-        return true;   // (an APK without that folder: nothing to copy)
+        int found = 0;
+        char** names = SDL_GlobDirectory(folders[f], nullptr, 0, &found);
+        if (names == nullptr)
+        {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Assets: no %s in the APK (%s)", folders[f], SDL_GetError());
+            continue;   // (an APK without that folder: nothing to copy)
+        }
+        for (int i = 0; i < found; i++)
+        {
+            std::string from = std::string(folders[f]) + "/" + names[i];
+            SDL_PathInfo info = {};
+            if (SDL_GetPathInfo(from.c_str(), &info) && info.type == SDL_PATHTYPE_FILE)
+            {
+                files->push_back(from);   // folders are made as their files are written
+            }
+        }
+        SDL_free(names);
     }
-    bool ok = true;
-    for (int i = 0; i < count; i++)
+}
+
+// One asset file ("folder/name") to destination/folder/name.
+static bool copy_asset_file(const std::string* from, const std::string* destination)
+{
+    std::string to = *destination + *from;
+    size_t slash = to.rfind('/');
+    size_t size = 0;
+    void* data = SDL_LoadFile(from->c_str(), &size);
+    bool ok = data != nullptr && (slash == std::string::npos || host_fs_make_directories(to.substr(0, slash).c_str())) &&
+              host_fs_write_file(to.c_str(), data, size);
+    if (!ok)
     {
-        std::string from = std::string(folder) + "/" + names[i];
-        SDL_PathInfo info = {};
-        if (!SDL_GetPathInfo(from.c_str(), &info) || info.type != SDL_PATHTYPE_FILE)
-        {
-            continue;   // folders are made as their files are written
-        }
-        std::string to = *destination + from;
-        size_t slash = to.rfind('/');
-        size_t size = 0;
-        void* data = SDL_LoadFile(from.c_str(), &size);
-        if (data == nullptr || (slash != std::string::npos && !host_fs_make_directories(to.substr(0, slash).c_str())) ||
-            !host_fs_write_file(to.c_str(), data, size))
-        {
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Assets: can't copy %s to %s", from.c_str(), to.c_str());
-            ok = false;
-        }
-        else
-        {
-            (*copied)++;
-        }
-        SDL_free(data);
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Assets: can't copy %s to %s", from->c_str(), to.c_str());
     }
-    SDL_free(names);
+    SDL_free(data);
     return ok;
 }
 
@@ -115,17 +119,40 @@ static bool copy_is_current(const char* const* folders, uint32_t count, const st
 
 bool app_assets_copy_out(const char* const* folders, uint32_t count, const char* destination, const char* stamp)
 {
+    return app_assets_copy_out_counted(folders, count, destination, stamp, nullptr);
+}
+
+bool app_assets_copy_out_counted(const char* const* folders, uint32_t count, const char* destination, const char* stamp,
+                                 AppAssetsProgress* progress)
+{
     std::string root = destination;
     if (copy_is_current(folders, count, &root, stamp))
     {
         return true;
     }
     app_assets_remove_copy(folders, count, destination);   // nothing an older APK shipped stays behind
+    std::vector<std::string> files;
+    list_asset_files(folders, count, &files);
+    if (progress != nullptr)
+    {
+        SDL_SetAtomicInt(&progress->total, static_cast<int>(files.size()));
+    }
     bool ok = true;
     uint32_t copied = 0;
-    for (uint32_t i = 0; i < count; i++)
+    for (size_t i = 0; i < files.size(); i++)
     {
-        ok = copy_asset_folder(folders[i], &root, &copied) && ok;
+        if (copy_asset_file(&files[i], &root))
+        {
+            copied++;
+        }
+        else
+        {
+            ok = false;
+        }
+        if (progress != nullptr)
+        {
+            SDL_AddAtomicInt(&progress->done, 1);
+        }
     }
     std::string stamp_path = root + "stamp";
     if (ok && stamp != nullptr && stamp[0] != '\0' && !host_fs_write_file(stamp_path.c_str(), stamp, std::strlen(stamp)))
