@@ -96,10 +96,11 @@ static bool game_only_hotkey(InputAction action)
            action == InputAction::hotkey_fast_forward;
 }
 
-// One of the hotkey's keys is also one of the controller's interface keys
-// (Escape is both MENU and BACK by default): with keyboard_hotkeys_free the
-// interface keeps it.
-static bool shares_interface_source(const InputController* controller, InputAction hotkey)
+// One of the hotkey's keys is also one of the controller's actions from
+// `first` to `last`: its interface keys (Escape is both MENU and BACK by
+// default; with keyboard_hotkeys_free the interface keeps it) or its game
+// keys (Enter is both PAUSE and START: in the game, PAUSE takes the modifier).
+static bool shares_source(const InputController* controller, InputAction hotkey, InputAction first, InputAction last)
 {
     const InputSource* sources = controller->bindings.sources[input_action_index(hotkey)];
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
@@ -108,7 +109,7 @@ static bool shares_interface_source(const InputController* controller, InputActi
         {
             continue;
         }
-        for (uint32_t a = input_action_index(InputAction::ui_up); a <= input_action_index(InputAction::ui_reset); a++)
+        for (uint32_t a = input_action_index(first); a <= input_action_index(last); a++)
         {
             const InputSource* ui = controller->bindings.sources[a];
             for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION; t++)
@@ -123,16 +124,19 @@ static bool shares_interface_source(const InputController* controller, InputActi
     return false;
 }
 
-// The modifier, by the controller's mode: is the HOTKEY layer on?
-static bool modifier_active(InputController* controller, const bool* held, const bool* pressed, uint64_t now_ms)
+// The modifier, by the controller's mode (the keyboard's: always HOLD): is
+// the HOTKEY layer on?
+static bool modifier_active(InputController* controller, bool keyboard, const bool* held, const bool* pressed,
+                            uint64_t now_ms)
 {
+    InputHotkeyMode mode = keyboard ? InputHotkeyMode::hold : controller->hotkey_mode;
     uint32_t modifier = input_action_index(InputAction::hotkey_enable);
     if (pressed[modifier])
     {
         controller->modifier_down_ms = now_ms;
         controller->modifier_used = false;
     }
-    if (controller->hotkey_mode == InputHotkeyMode::hold)
+    if (mode == InputHotkeyMode::hold)
     {
         if (!held[modifier])
         {
@@ -153,7 +157,7 @@ static bool modifier_active(InputController* controller, const bool* held, const
     {
         if (controller->modifier_tap_ms != 0 && now_ms - controller->modifier_tap_ms <= DOUBLE_TAP_MS)
         {
-            controller->modifier_on = controller->hotkey_mode == InputHotkeyMode::stays_on ? !controller->modifier_on : true;
+            controller->modifier_on = mode == InputHotkeyMode::stays_on ? !controller->modifier_on : true;
             controller->modifier_on_ms = now_ms;
             controller->modifier_tap_ms = 0;
         }
@@ -162,7 +166,7 @@ static bool modifier_active(InputController* controller, const bool* held, const
             controller->modifier_tap_ms = now_ms;
         }
     }
-    if (controller->hotkey_mode == InputHotkeyMode::one_hotkey && controller->modifier_on &&
+    if (mode == InputHotkeyMode::one_hotkey && controller->modifier_on &&
         now_ms - controller->modifier_on_ms > ARMED_TIMEOUT_MS)
     {
         controller->modifier_on = false;
@@ -259,7 +263,7 @@ static void layer_hotkey(InputController* controller, uint32_t index, const Inpu
     if (fired)
     {
         controller->modifier_used = true;
-        if (controller->hotkey_mode == InputHotkeyMode::one_hotkey)
+        if (!keyboard && controller->hotkey_mode == InputHotkeyMode::one_hotkey)
         {
             controller->modifier_on = false;   // one hotkey, then back
         }
@@ -291,7 +295,7 @@ static void layer_interface(const InputSystem* system, const InputController* co
     {
         for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
         {
-            if (shares_interface_source(controller, static_cast<InputAction>(a)))
+            if (shares_source(controller, static_cast<InputAction>(a), InputAction::ui_up, InputAction::ui_reset))
             {
                 continue;
             }
@@ -299,6 +303,27 @@ static void layer_interface(const InputSystem* system, const InputController* co
             frame->pressed[a] = frame->pressed[a] || pressed[a];
             frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || pressed[a];
         }
+    }
+}
+
+// The keyboard in the game (or joined to nothing), without GAME FOCUS: its
+// hotkeys fire by themselves, except one whose key is also one of its game
+// keys (PAUSE on Enter, START: that one takes the modifier).
+static void keyboard_direct_hotkeys(const InputController* controller, const bool* held, const bool* pressed,
+                                    InputFrame* frame)
+{
+    uint32_t modifier = input_action_index(InputAction::hotkey_enable);
+    for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
+    {
+        InputAction hotkey = static_cast<InputAction>(a);
+        if (!input_action_is_fired_hotkey(hotkey) ||
+            shares_source(controller, hotkey, InputAction::pad_b, static_cast<InputAction>(input_action_index(InputAction::ui_up) - 1)))
+        {
+            continue;
+        }
+        frame->held[a] = frame->held[a] || held[a];
+        frame->pressed[a] = frame->pressed[a] || pressed[a];
+        frame->keyboard_pressed[a] = frame->keyboard_pressed[a] || pressed[a];
     }
 }
 
@@ -401,7 +426,8 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         bool on_port1 = input_port_has(system, 0, index);
 
         bool local = !device->game_only;
-        bool hotkeys = !others && (on_port1 || keyboard) && modifier_active(controller, held, pressed, now_ms);
+        bool focus = keyboard && system->settings.keyboard_game_focus;   // GAME FOCUS: no hotkey at all
+        bool hotkeys = !others && !focus && (on_port1 || keyboard) && modifier_active(controller, keyboard, held, pressed, now_ms);
         bool drives_ui = local && (keyboard || on_port1 || others);
         InputLayer layer = pick_layer(system, hotkeys, drives_ui, joined);
         if (others)
@@ -424,6 +450,11 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
             break;
         case InputLayer::none:
             break;
+        }
+        if (keyboard && !others && !focus && !system->settings.ui_active &&
+            (layer == InputLayer::game || layer == InputLayer::none))
+        {
+            keyboard_direct_hotkeys(controller, held, pressed, frame);
         }
 
         // SELECT held by itself on port 1's gamepad (the UI may use it: hold to go back).

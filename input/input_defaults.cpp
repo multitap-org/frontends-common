@@ -17,7 +17,7 @@ static InputSource key(uint16_t code)
 
 // HID usage ids for the defaults.
 constexpr uint16_t HID_A = 4, HID_E = 8, HID_Q = 20, HID_R = 21, HID_S = 22, HID_W = 26, HID_X = 27, HID_Z = 29;
-constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_SPACE = 44;
+constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44;
 constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F8 = 65, HID_F10 = 67, HID_F11 = 68;
 constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
@@ -53,8 +53,11 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::ui_page_left, key(HID_PAGE_UP));
     input_bind(set, InputAction::ui_page_right, key(HID_PAGE_DOWN));
     input_bind(set, InputAction::ui_alternate, key(HID_F10));   // the usual menu bar key (F1 is the quick menu's)
+    input_bind(set, InputAction::ui_reset, key(HID_TAB));   // Andrés, 2026-12-04
 
-    // The modifier: Left Shift ("shift" to the HOTKEY layer; Right Shift is SELECT).
+    // The modifier: Left Shift ("shift" to the HOTKEY layer; Right Shift is
+    // SELECT). In the game only PAUSE needs it (its key is START); the others
+    // fire by themselves.
     input_bind(set, InputAction::hotkey_enable, key(HID_LEFT_SHIFT));
     input_bind(set, InputAction::hotkey_menu, key(HID_ESCAPE));
     input_bind(set, InputAction::hotkey_quick_menu, key(HID_F1));
