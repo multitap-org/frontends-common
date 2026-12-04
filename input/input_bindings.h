@@ -137,6 +137,8 @@ enum class InputAction
     hotkey_reset,        // the core's own reset (nothing bound by default)
     hotkey_undo_save_state,   // the selected slot back as before its last save (nothing bound by default)
     hotkey_undo_load_state,   // the game back as before the last state load (nothing bound by default)
+    hotkey_volume_up,    // the frontend's own volume a step up (nothing bound by default; on Android the
+    hotkey_volume_down,  // hardware volume keys stay the system's) and a step down
     count,
 };
 
