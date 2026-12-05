@@ -21,14 +21,23 @@ struct AppAssetsProgress
     SDL_AtomicInt total;
 };
 
+// The list of the files the APK ships, at the assets' root: one line per
+// file, "<sha256> <size> <path>" (path from the assets' root, "/" between
+// folders), made at build time (piccolo's android/build-apk.sh). A copy keeps
+// it next to its files, so the next APK's copy writes only what differs.
+constexpr const char* APP_ASSETS_MANIFEST = "bundled-files.txt";
+
 // Android: copies every file under each asset folder in `folders` (e.g.
 // "layouts", "shaders"; subfolders kept) to destination/<folder>/, unless
 // `stamp` is the one this function left in destination/stamp last time.
 // `stamp` says which APK this is (its install time from the activity, or
 // the version); "" copies at every start. `destination` ends with a
-// separator. The copy there was goes first: nothing an older
-// APK shipped stays behind. A folder gone from it (the user can reach
-// Android/media) copies again too. False if a file couldn't be written (logged); the stamp is then not
+// separator. Nothing an older APK shipped stays behind: with the APK's
+// manifest (APP_ASSETS_MANIFEST) only the files that differ from the last
+// copy's manifest are written and the ones no longer shipped removed
+// (listing nothing through SDL, which parses the whole APK); without it the
+// copy there was goes first and everything is copied. A file or folder gone
+// from it (the user can reach Android/media) copies again too. False if a file couldn't be written (logged); the stamp is then not
 // written, so the next start tries again.
 //
 // Elsewhere (desktop, the browser): nothing to do, true.
