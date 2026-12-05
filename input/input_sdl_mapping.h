@@ -17,9 +17,12 @@
 //
 // The position steps, in order: the four face buttons (bottom, right, left, top), the
 // d-pad, L / R, SELECT / START, then the ones a pad may not have (L2 / R2,
-// stick clicks, HOME, the two sticks), which are skipped after a few seconds
-// without input. Each step waits until everything is let go, so one press
-// never lands on two steps.
+// stick clicks, HOME, the two sticks). Every step, position or role, skips
+// itself after `wait_ms` without a control of its own (INPUT TIMEOUT; Andrés,
+// 2026-12-04: a pad that lacks a button can't skip it otherwise); a control
+// another step already has doesn't restart that time, one being held does.
+// Each step waits until everything is let go, so one press never lands on
+// two steps.
 
 #include <cstdint>
 #include <string>
@@ -71,7 +74,7 @@ constexpr InputMapControl INPUT_MAP_FIRST_EXTRA = InputMapControl::left_paddle1;
 
 constexpr uint32_t INPUT_MAP_CONTROL_COUNT = static_cast<uint32_t>(InputMapControl::count);
 
-// May the pad lack it? (Then the step is skipped after a few seconds.)
+// May the pad lack it? (Then the mapping is complete without it.)
 bool input_map_control_optional(InputMapControl control);
 
 // Its name in SDL's mapping text ("a", "dpup", "leftx"...).
@@ -105,7 +108,7 @@ struct InputSdlMapper
     std::string   holding;                           // the control being held (not taken yet)
     uint64_t      holding_since_ms = 0;
     uint64_t      hold_ms = 500;                     // how long a step's control must be held (positions and roles)
-    uint64_t      optional_wait_ms = 5000;           // an optional step is skipped after this long
+    uint64_t      wait_ms = 5000;                    // every step is skipped after this long without its control
     InputMapControl end_on_skip_from = InputMapControl::count;   // an optional step from here skipped by time ends the mapping
     int32_t       taken_by = -1;                     // the position that has the control pressed last (refused), -1: none
     std::string   taken;                             // ...its raw element
@@ -114,7 +117,7 @@ struct InputSdlMapper
 
 // Starts on a connected joystick (any: known to SDL as a gamepad or not):
 // first the position steps in `wanted` (nullptr = all but the extras), then
-// `role_count` role steps (optional ones skip after a few seconds).
+// `role_count` role steps.
 bool input_sdl_mapper_begin(InputSdlMapper* mapper, uint32_t joystick_id, uint32_t role_count, const bool* role_optional,
                             const bool* wanted, uint64_t now_ms);
 
@@ -156,8 +159,8 @@ bool input_sdl_mapper_taken_number(const InputSdlMapper* mapper, bool* axis, int
 // mapping is complete (every step answered or skipped).
 bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms);
 
-// The seconds the current (optional) step still waits before skipping, or 0
-// for a step that waits as long as needed.
+// The seconds the current step still waits before skipping itself (0: none
+// now: done, or waiting for everything to be let go).
 uint32_t input_sdl_mapper_seconds_left(const InputSdlMapper* mapper, uint64_t now_ms);
 
 void input_sdl_mapper_back(InputSdlMapper* mapper, uint64_t now_ms);   // the previous step again
@@ -165,7 +168,7 @@ void input_sdl_mapper_skip(InputSdlMapper* mapper, uint64_t now_ms);   // this s
 void input_sdl_mapper_cancel(InputSdlMapper* mapper);
 
 // The current step starts over (after a pause in which update wasn't called:
-// waits for everything to be let go, and an optional step's time restarts).
+// waits for everything to be let go, and the step's time restarts).
 void input_sdl_mapper_restart_step(InputSdlMapper* mapper, uint64_t now_ms);
 
 // The mapping made so far as SDL's text (positions, loaded fields, this

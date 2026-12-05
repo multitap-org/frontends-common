@@ -245,12 +245,6 @@ static bool step_wanted(const InputSdlMapper* mapper, uint32_t step)
     return is_role_step(step) || mapper->wanted[step];
 }
 
-static bool step_optional(const InputSdlMapper* mapper, uint32_t step)
-{
-    return is_role_step(step) ? mapper->role_optional[step - INPUT_MAP_CONTROL_COUNT]
-                              : input_map_control_optional(static_cast<InputMapControl>(step));
-}
-
 // The next step is the next wanted one.
 static void start_step(InputSdlMapper* mapper, uint64_t now_ms)
 {
@@ -492,7 +486,7 @@ float input_sdl_mapper_hold_progress(const InputSdlMapper* mapper, uint64_t now_
 }
 
 // The refused control (input_sdl_mapper_taken_by): `used` is this frame's.
-static void follow_taken(InputSdlMapper* mapper, const std::string& element, bool role, bool used, uint64_t now_ms)
+static void follow_taken(InputSdlMapper* mapper, const std::string& element, bool role, bool used)
 {
     if (role || element.empty())
     {
@@ -503,8 +497,7 @@ static void follow_taken(InputSdlMapper* mapper, const std::string& element, boo
         mapper->taken_by = -1;   // a free one is held now
         return;
     }
-    mapper->step_started_ms = now_ms;   // the wait starts again once it's let go
-    mapper->taken = element;
+    mapper->taken = element;   // (the step's time runs on: another step's control isn't an answer)
     for (uint32_t c = 0; c < mapper->step; c++)
     {
         if (mapper->elements[c] == element)
@@ -562,7 +555,7 @@ bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
     {
         used = used || mapper->elements[c] == element;
     }
-    follow_taken(mapper, element, role, used, now_ms);
+    follow_taken(mapper, element, role, used);
     if (role && !element.empty() && element_source(mapper, element).type == InputSourceType::none)
     {
         used = true;   // not on the mapping: wait for one that is
@@ -576,7 +569,7 @@ bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
             mapper->holding = element;
             mapper->holding_since_ms = now_ms;
         }
-        mapper->step_started_ms = now_ms;   // an optional step doesn't skip while a control is held
+        mapper->step_started_ms = now_ms;   // a step doesn't skip itself while its control is held
         if (now_ms - mapper->holding_since_ms < mapper->hold_ms)
         {
             return false;
@@ -600,8 +593,9 @@ bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
         mapper->step++;
         start_step(mapper, now_ms);
     }
-    else if (step_optional(mapper, mapper->step) && element.empty() && now_ms - mapper->step_started_ms >= mapper->optional_wait_ms)
+    else if ((element.empty() || used) && now_ms - mapper->step_started_ms >= mapper->wait_ms)
     {
+        // Nothing of its own came (a control another step has doesn't count): the pad doesn't have it.
         if (!is_role_step(mapper->step) && mapper->step >= static_cast<uint32_t>(mapper->end_on_skip_from))
         {
             // "Any other buttons": none came, so there are no more. Nothing after it either.
@@ -618,12 +612,12 @@ bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
 
 uint32_t input_sdl_mapper_seconds_left(const InputSdlMapper* mapper, uint64_t now_ms)
 {
-    if (!mapper->active || mapper->step >= total_steps(mapper) || !step_optional(mapper, mapper->step) || mapper->waiting_release)
+    if (!mapper->active || mapper->step >= total_steps(mapper) || mapper->waiting_release)
     {
         return 0;
     }
     uint64_t elapsed = now_ms - mapper->step_started_ms;
-    return elapsed >= mapper->optional_wait_ms ? 0 : static_cast<uint32_t>((mapper->optional_wait_ms - elapsed + 999) / 1000);
+    return elapsed >= mapper->wait_ms ? 0 : static_cast<uint32_t>((mapper->wait_ms - elapsed + 999) / 1000);
 }
 
 void input_sdl_mapper_back(InputSdlMapper* mapper, uint64_t now_ms)

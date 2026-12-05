@@ -180,7 +180,7 @@ static void test_extras_and_skipping()
     press(mapper, 5);
     press(mapper, 6);   // misc1
     check(input_sdl_mapper_control(mapper) == InputMapControl::misc2, "extras: then the other buttons");
-    g_now += mapper->optional_wait_ms;   // none comes
+    g_now += mapper->wait_ms;   // none comes
     bool done = input_sdl_mapper_update(mapper, g_now);
     check(done, "extras: an other button that doesn't come ends them");
     std::string line;
@@ -210,6 +210,75 @@ static void test_extras_and_skipping()
     SDL_DetachVirtualJoystick(id);
 }
 
+// Every step skips itself after wait_ms without a control of its own (INPUT
+// TIMEOUT, Andrés 2026-12-04): a pad that lacks a button skips it with the
+// pad alone. A control another step has doesn't restart the time; one held
+// for this step does; the press that maps a step starts the next one's time.
+static void test_timeout()
+{
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_UNKNOWN;
+    desc.nbuttons = 12;
+    desc.name = "Virtual timeout pad";
+    SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    g_joystick = SDL_OpenJoystick(id);
+    check(g_joystick != nullptr, "timeout: opened");
+    if (g_joystick == nullptr)
+    {
+        return;
+    }
+    bool wanted[INPUT_MAP_CONTROL_COUNT] = {};
+    wanted[static_cast<uint32_t>(InputMapControl::south)] = true;
+    wanted[static_cast<uint32_t>(InputMapControl::east)] = true;
+    wanted[static_cast<uint32_t>(InputMapControl::west)] = true;
+    bool required[1] = {false};
+    InputSdlMapper* mapper = new InputSdlMapper;
+    mapper->wait_ms = 3000;
+    g_now = 1000;
+    check(input_sdl_mapper_begin(mapper, id, 1, required, wanted, g_now), "timeout: begins");
+    mapper->wait_ms = 3000;
+    input_sdl_mapper_update(mapper, g_now);
+    press(mapper, 0);   // bottom: its press starts the right one's time
+    check(input_sdl_mapper_control(mapper) == InputMapControl::east, "timeout: on the right button");
+    check(input_sdl_mapper_seconds_left(mapper, g_now) == 3, "timeout: a required position counts down too");
+    // The bottom button again (another step's): it doesn't restart the time.
+    g_now += 2000;
+    set_button(0, true);
+    input_sdl_mapper_update(mapper, g_now);
+    set_button(0, false);
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_seconds_left(mapper, g_now) == 1, "timeout: another step's button doesn't restart it");
+    g_now += 1000;
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_control(mapper) == InputMapControl::west &&
+              mapper->elements[static_cast<uint32_t>(InputMapControl::east)].empty(),
+          "timeout: the right button skipped itself (none)");
+    // A button held for this step holds the time off.
+    g_now += 100;
+    input_sdl_mapper_update(mapper, g_now);
+    set_button(2, true);
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_seconds_left(mapper, g_now + 2900) <= 1, "timeout: (the time runs while nothing is held)");
+    g_now += mapper->hold_ms / 2;
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_seconds_left(mapper, g_now) == 3, "timeout: a button held for this step restarts it");
+    set_button(2, false);
+    input_sdl_mapper_update(mapper, g_now);
+    // The role (a required one) skips itself too: the mapping completes.
+    g_now += 3000;
+    input_sdl_mapper_update(mapper, g_now);
+    check(input_sdl_mapper_role(mapper) == 0, "timeout: the left button skipped, on to the role");
+    input_sdl_mapper_update(mapper, g_now);   // everything let go: the role's time starts
+    g_now += 3000;
+    check(input_sdl_mapper_update(mapper, g_now), "timeout: a required role skips itself: complete");
+    check(input_sdl_mapper_role_source(mapper, 0).type == InputSourceType::none, "timeout: the role is none");
+    input_sdl_mapper_cancel(mapper);
+    delete mapper;
+    SDL_CloseJoystick(g_joystick);
+    SDL_DetachVirtualJoystick(id);
+}
+
 int main()
 {
     if (!SDL_Init(SDL_INIT_JOYSTICK))
@@ -219,6 +288,7 @@ int main()
     }
     test_positions_then_roles();
     test_extras_and_skipping();
+    test_timeout();
     SDL_Quit();
     if (g_failures == 0)
     {
