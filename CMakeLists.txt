@@ -222,12 +222,17 @@ add_library(frontend_common_core STATIC
 )
 
 # The platform as the release assets name it (build_target.h). Android: the
-# ABI (armeabi-v7a is only built as the legacy APK).
+# ABI; armeabi-v7a is in the main APK and, with OpenGL ES 2 only
+# (MULTITAP_GL_ES2), the legacy APK, each its own target.
 set(MULTITAP_BUILD_TARGET "")
-if(ANDROID AND ANDROID_ABI STREQUAL "arm64-v8a")
+if(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
     set(MULTITAP_BUILD_TARGET "android-arm64-v8a")
-elseif(ANDROID AND ANDROID_ABI STREQUAL "armeabi-v7a")
+elseif(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a" AND MULTITAP_GL_ES2)
     set(MULTITAP_BUILD_TARGET "android-armeabi-v7a-legacy")
+elseif(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
+    set(MULTITAP_BUILD_TARGET "android-armeabi-v7a")
+elseif(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
+    set(MULTITAP_BUILD_TARGET "android-x86_64")
 elseif(EMSCRIPTEN)
     set(MULTITAP_BUILD_TARGET "web")
 elseif(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
