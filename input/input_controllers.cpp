@@ -74,12 +74,15 @@ std::string input_controller_label(const InputSystem* system, uint32_t controlle
     {
         return name;
     }
+    // The first of a name has none; the next ones are 2, 3... (DUALSENSE,
+    // DUALSENSE 2: Andrés, 2026-12-08, so two pads never look like one
+    // device's MULTIPORT copies).
     uint32_t number = 1;
     for (uint32_t c = 0; c < controller; c++)
     {
         number += system->controllers[c].name == name ? 1u : 0u;
     }
-    return name + " " + std::to_string(number);
+    return number == 1 ? name : name + " " + std::to_string(number);
 }
 
 std::string input_controller_profile_id(const InputSystem* system, uint32_t controller)

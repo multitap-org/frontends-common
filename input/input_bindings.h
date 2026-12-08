@@ -543,10 +543,10 @@ InputProfile*       input_profile_for(InputSystem* system, const std::string& id
 // Nothing if it already has controllers (a device coming back).
 void input_add_controllers_for_device(InputSystem* system, uint32_t device_id);
 
-// A controller as the UI names it: its name with its number among the
-// controllers of that name, always ("KEYBOARD 1", "SHIELD 1", "SHIELD 2"),
-// so it doesn't change when another one comes. A name that already ends in a
-// number (a keyboard part the user named) is shown as it is.
+// A controller as the UI names it: its name, and from the second of that
+// name its number ("DUALSENSE", "DUALSENSE 2": Andrés, 2026-12-08); the
+// first's never changes when another one comes. A name that already ends in
+// a number (a keyboard part the user named) is shown as it is.
 std::string input_controller_label(const InputSystem* system, uint32_t controller);
 
 // The profile id of a controller ("keyboard", "keyboard.2", or the GUID).

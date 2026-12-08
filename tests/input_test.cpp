@@ -1575,7 +1575,7 @@ static void test_cursor()
     InputFrame out = {};
     frame(system, 0, &out);
     check(input_port_has(system, 0, 0) && input_controller_profile_id(system, 0) == "mouse", "cursor: the mouse is on port 1");
-    check(input_controller_label(system, 0) == "Mouse 1", "names: always numbered");
+    check(input_controller_label(system, 0) == "Mouse", "names: the first of a name has no number");
 
     // The only mouse: its position on the image, its motion, its buttons.
     input_devices_add_motion(&system->devices, mouse, 12.0f, -3.0f);
@@ -1633,7 +1633,7 @@ static void test_cursor()
     uint32_t second = input_devices_add(&system->devices, InputDeviceKind::mouse, "mouse", "Mouse 2");
     input_add_controllers_for_device(system, second);
     check(second != mouse && system->controllers.size() == 3, "cursor: a second mouse, its own controller");
-    check(input_controller_label(system, 2) == "Mouse 2" && input_controller_label(system, 1) == "Pad 1", "names: the second of a name");
+    check(input_controller_label(system, 2) == "Mouse 2" && input_controller_label(system, 1) == "Pad", "names: the second of a name");
     input_leave(system, 2);
     input_port_add(system, 2, 2);
     input_devices_add_motion(&system->devices, second, 32.0f, 0.0f);
