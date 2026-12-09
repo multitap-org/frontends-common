@@ -449,7 +449,10 @@ static void run_stage(ShaderStage* stage, const ShaderLibrary* library, VkComman
     frame_options.frame_direction = 1;
     frame_options.total_subframes = 1;
     frame_options.current_subframe = 1;
-    libra_error_t error = library->vk_filter_chain_frame(&stage->chain, command_buffer, stage->frame_count, input,
+    // librashader takes the count as a size_t: 32 bits on armeabi-v7a, where it
+    // wraps after 2^32 frames (over two years at 60 fps).
+    libra_error_t error = library->vk_filter_chain_frame(&stage->chain, command_buffer,
+                                                         static_cast<size_t>(stage->frame_count), input,
                                                          output, nullptr, nullptr, &frame_options);
     if (error != nullptr)
     {
