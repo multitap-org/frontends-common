@@ -968,7 +968,13 @@ static void test_menus_and_defaults()
     check(input_action_parse("hotkey.volume_down", &first) && first == InputAction::hotkey_volume_down,
           "actions: hotkey.volume_down");
     check(input_action_parse("hotkey.zoom_auto", &first) && first == InputAction::hotkey_zoom_auto,
-          "actions: hotkey.zoom_auto (the last)");
+          "actions: hotkey.zoom_auto");
+    check(input_action_parse("hotkey.quick_switch_next", &first) && first == InputAction::hotkey_quick_switch_next,
+          "actions: hotkey.quick_switch_next (the last)");
+    check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
+    check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
+              input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
+          "defaults: QUICK SWITCH is Page Up / Page Down");
     check(input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(46)) &&
               input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(87)),
           "defaults: VOLUME UP is = and the keypad's +");

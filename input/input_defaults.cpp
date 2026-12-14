@@ -19,7 +19,7 @@ static InputSource key(uint16_t code)
 constexpr uint16_t HID_A = 4, HID_E = 8, HID_Q = 20, HID_R = 21, HID_S = 22, HID_W = 26, HID_X = 27, HID_Z = 29;
 constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44, HID_MINUS = 45,
                    HID_EQUALS = 46;
-constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F8 = 65, HID_F10 = 67, HID_F11 = 68;
+constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F7 = 64, HID_F8 = 65, HID_F10 = 67, HID_F11 = 68;
 constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
 constexpr uint16_t HID_KEYPAD_MINUS = 86, HID_KEYPAD_PLUS = 87;
@@ -74,6 +74,12 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     // no default button for either (decided 2026-11-21).
     input_bind(set, InputAction::hotkey_rewind, key(HID_BACKSPACE));
     input_bind(set, InputAction::hotkey_screenshot, key(HID_F8));   // RetroArch's key for it
+    // SCREEN MANAGER: F7, usually the switch-screens Fn key on Windows laptops
+    // (Andrés, 2026-12-13). QUICK SWITCH: Page Up / Page Down (Andrés,
+    // 2026-12-13); in the INTERFACE layer they stay the pages' keys.
+    input_bind(set, InputAction::hotkey_screen_manager, key(HID_F7));
+    input_bind(set, InputAction::hotkey_quick_switch_previous, key(HID_PAGE_UP));
+    input_bind(set, InputAction::hotkey_quick_switch_next, key(HID_PAGE_DOWN));
     // VOLUME: + and - (Andrés, 2026-12-04): the main row's = (+ with Shift,
     // the modifier, on most layouts) and -, and the keypad's. ZOOM: none.
     input_bind(set, InputAction::hotkey_volume_up, key(HID_EQUALS));
