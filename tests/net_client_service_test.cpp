@@ -241,8 +241,9 @@ int main(int argc, char** argv)
         net_service_submit_frame(host, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
         net_service_submit_audio(host, audio.data(), SAMPLES, n);
         host_drain(host);
-        // Wait for this frame (on loopback it comes within a few ms).
-        for (int wait = 0; wait < 50; wait++)
+        // Wait for this frame (on loopback it comes within a few ms; a slow
+        // CI runner, macOS's, has taken longer than 100 ms).
+        for (int wait = 0; wait < 250; wait++)
         {
             uint32_t width = 0;
             uint32_t height = 0;
@@ -266,6 +267,10 @@ int main(int argc, char** argv)
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
+    }
+    if (got_frames < 55 || exact < 55)
+    {
+        std::printf("frames: %u arrived, %u exact, the last %u\n", got_frames, exact, last_frame);
     }
     check(got_frames >= 55, "frames arrived");
     check(exact >= 55, "they arrived exact, with their stream_info");
