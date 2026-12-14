@@ -28,6 +28,7 @@ struct ShownImage
     float    u_max   = 1.0f;
     float    v_max   = 1.0f;
     ShownImageFilter filter = ShownImageFilter::nearest;
+    float    alpha   = 1.0f;   // 0..1: a view fading in or out (the views' reflow, screen_layout.h)
 };
 
 // The whole of `texture` over the viewport's rectangle, (0, 0) at (origin_x,

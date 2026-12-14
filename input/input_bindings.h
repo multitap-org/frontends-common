@@ -149,6 +149,9 @@ enum class InputAction
     hotkey_zoom_in,      // the interface's size a step up, a step down, back to AUTO (nothing bound
     hotkey_zoom_out,     // by default: found once in SETTINGS and left there, Andrés 2026-12-04)
     hotkey_zoom_auto,
+    hotkey_screen_manager,          // SCREEN MANAGER, the views' layouts (F7: the switch-screens Fn key on most laptops)
+    hotkey_quick_switch_previous,   // QUICK SWITCH: the primary view back and on (Page Up / Page Down,
+    hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
     count,
 };
 
