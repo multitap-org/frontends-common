@@ -158,7 +158,18 @@ struct InputDevice
     bool    has_position = false;
     float   position_x = 0.0f;
     float   position_y = 0.0f;
+
+    // Activity, for the UI's light by a device (like a port's LED: Andrés,
+    // 2026-12-15, to tell which mouse or keyboard is which): `activity`
+    // counts presses, sticks or triggers pushed, mouse motion and wheel
+    // notches; input_update notes when it last changed (or something is held).
+    uint32_t activity = 0;
+    uint32_t activity_seen = 0;
+    uint64_t active_ms = 0;   // input_update's now_ms then (0 = not used yet)
 };
+
+// How long a device's light stays on after it was used.
+constexpr uint64_t INPUT_ACTIVE_MS = 250;
 
 struct InputDevices
 {
@@ -191,6 +202,23 @@ void input_devices_release_all(InputDevices* devices, uint32_t id);
 
 // After the frame's input was read: forget the taps and the mice's motion.
 void input_devices_end_frame(InputDevices* devices);
+
+// Used in the last INPUT_ACTIVE_MS (its light is on).
+bool input_devices_active(const InputDevice* device, uint64_t now_ms);
+
+// Notes the time of each device's last use (input_update calls it).
+void input_devices_note_activity(InputDevices* devices, uint64_t now_ms);
+
+// A device as the UI names it, by the rule of input_controller_label
+// (input_bindings.h): its name alone, or numbered from 1 when two or more
+// have that name ("MOUSE 1", "MOUSE 2").
+std::string input_devices_label(const InputDevices* devices, uint32_t id);
+
+// The numbering both labels use: names[index] alone while no other name is
+// like it, else numbered from 1 among those of that very name. A name that
+// ends in a number is kept as it is and counts as one like the name before
+// its number ("KEYBOARD" and "KEYBOARD 2": "KEYBOARD 1").
+std::string input_numbered_label(const std::vector<std::string>* names, size_t index);
 
 // A device whose axes sat at an extreme from the start and never moved.
 bool input_devices_looks_fake(const InputDevice* device);

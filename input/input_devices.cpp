@@ -4,6 +4,7 @@
 
 #include "input_devices.h"
 
+#include <cmath>
 #include <cstring>
 
 static void release(InputDevice* device)
@@ -84,6 +85,10 @@ void input_devices_set_retropad(InputDevices* devices, uint32_t id, uint16_t but
     {
         return;
     }
+    if ((buttons & ~device->retropad_buttons) != 0)
+    {
+        device->activity++;
+    }
     device->retropad_tapped = static_cast<uint16_t>(device->retropad_tapped | (buttons & ~device->retropad_buttons));
     device->retropad_buttons = buttons;
     std::memcpy(device->retropad_analog, analog, sizeof(device->retropad_analog));
@@ -99,6 +104,7 @@ void input_devices_set_code(InputDevices* devices, uint32_t id, uint32_t code, b
     if (down && device->held[code] == 0)
     {
         device->tapped[code] = 1;
+        device->activity++;
     }
     device->held[code] = down ? 1 : 0;
 }
@@ -131,6 +137,13 @@ void input_devices_set_axis(InputDevices* devices, uint32_t id, InputAxis axis, 
             device->axes_moved = true;
         }
     }
+    // Pushed out of the rest zone, or moved while out of it: used.
+    constexpr float REST = 0.3f;
+    float before = device->axes[index];
+    if ((std::fabs(value) > REST || std::fabs(before) > REST) && std::fabs(value - before) >= 0.05f)
+    {
+        device->activity++;
+    }
     device->axes[index] = value;
 }
 
@@ -141,6 +154,7 @@ void input_devices_add_motion(InputDevices* devices, uint32_t id, float dx, floa
     {
         device->motion_x += dx;
         device->motion_y += dy;
+        device->activity += dx != 0.0f || dy != 0.0f ? 1u : 0u;
     }
 }
 
@@ -161,6 +175,7 @@ void input_devices_wheel(InputDevices* devices, uint32_t id, bool up)
     if (device != nullptr)
     {
         device->tapped[static_cast<uint32_t>(up ? InputMouseButton::wheel_up : InputMouseButton::wheel_down)] = 1;
+        device->activity++;
     }
 }
 
@@ -182,6 +197,81 @@ void input_devices_end_frame(InputDevices* devices)
         devices->devices[i].motion_x = 0.0f;
         devices->devices[i].motion_y = 0.0f;
     }
+}
+
+bool input_devices_active(const InputDevice* device, uint64_t now_ms)
+{
+    return device->active_ms != 0 && now_ms >= device->active_ms && now_ms - device->active_ms < INPUT_ACTIVE_MS;
+}
+
+void input_devices_note_activity(InputDevices* devices, uint64_t now_ms)
+{
+    for (size_t i = 0; i < devices->devices.size(); i++)
+    {
+        InputDevice* device = &devices->devices[i];
+        bool held = device->retropad_buttons != 0;
+        for (uint32_t code = 0; code < INPUT_KEY_COUNT && !held && device->connected; code++)
+        {
+            held = device->held[code] != 0;
+        }
+        if (device->activity != device->activity_seen || held)
+        {
+            device->activity_seen = device->activity;
+            device->active_ms = now_ms != 0 ? now_ms : 1;   // (0 means never)
+        }
+    }
+}
+
+// "NAME 12": true, `base` = the length of "NAME".
+static bool ends_in_number(const std::string& name, size_t* base)
+{
+    size_t space = name.find_last_of(' ');
+    if (space == std::string::npos || space + 1 >= name.size() ||
+        name.find_first_not_of("0123456789", space + 1) != std::string::npos)
+    {
+        return false;
+    }
+    *base = space;
+    return true;
+}
+
+std::string input_numbered_label(const std::vector<std::string>* names, size_t index)
+{
+    if (index >= names->size())
+    {
+        return "";
+    }
+    const std::string& name = (*names)[index];
+    size_t base = 0;
+    if (ends_in_number(name, &base))
+    {
+        return name;
+    }
+    uint32_t alike = 0;
+    uint32_t number = 0;
+    for (size_t i = 0; i < names->size(); i++)
+    {
+        const std::string& other = (*names)[i];
+        size_t other_base = 0;
+        bool same = other == name;
+        bool numbered_alike = !same && ends_in_number(other, &other_base) && other_base == name.size() &&
+                              other.compare(0, other_base, name) == 0;
+        alike += same || numbered_alike ? 1u : 0u;
+        number += same && i <= index ? 1u : 0u;
+    }
+    return alike >= 2 ? name + " " + std::to_string(number) : name;
+}
+
+std::string input_devices_label(const InputDevices* devices, uint32_t id)
+{
+    std::vector<std::string> names;
+    size_t index = devices->devices.size();
+    for (size_t i = 0; i < devices->devices.size(); i++)
+    {
+        names.push_back(devices->devices[i].name);
+        index = devices->devices[i].id == id ? i : index;
+    }
+    return input_numbered_label(&names, index);
 }
 
 bool input_devices_looks_fake(const InputDevice* device)

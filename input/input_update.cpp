@@ -376,6 +376,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
 
     input_ports_seat(system);
     input_ports_follow_devices(system, frame);
+    input_devices_note_activity(&system->devices, now_ms);
 
     InputFrameSums sums = {};
     for (size_t d = 0; d < system->devices.devices.size(); d++)

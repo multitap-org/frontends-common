@@ -1598,6 +1598,7 @@ static void test_cursor()
     input_devices_wheel(&system->devices, mouse, true);
     frame(system, 16, &out);
     check(out.mouse_dx[0] == 12 && out.mouse_dy[0] == -3, "cursor: a mouse's motion");
+    check(input_devices_active(input_devices_find_const(&system->devices, mouse), 16), "activity: a mouse moved is lit");
     check(out.cursor_x[0] == 0 && out.cursor_y[0] == 0 && !out.cursor_off[0], "cursor: a lone mouse's position");
     check((out.mouse_buttons[0] & (1u << static_cast<uint32_t>(InputFrameMouse::left))) != 0 &&
               (out.mouse_buttons[0] & (1u << static_cast<uint32_t>(InputFrameMouse::wheel_up))) != 0,
@@ -1616,6 +1617,9 @@ static void test_cursor()
               (out.mouse_buttons[0] & (1u << static_cast<uint32_t>(InputFrameMouse::right))) != 0,
           "cursor: right button is right click and reload");
     input_devices_set_code(&system->devices, mouse, static_cast<uint32_t>(InputMouseButton::right), false);
+    frame(system, 80, &out);
+    check(!input_devices_active(input_devices_find_const(&system->devices, mouse), 80 + INPUT_ACTIVE_MS),
+          "activity: the light goes out once it rests");
 
     // A gamepad on port 2: its right stick moves port 2's cursor, R2 clicks.
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
@@ -1644,10 +1648,19 @@ static void test_cursor()
     input_devices_set_axis(&system->devices, pad, InputAxis::right_trigger, 0.0f);
 
     // A second mouse: positions are the system's then, motion moves each port's.
-    uint32_t second = input_devices_add(&system->devices, InputDeviceKind::mouse, "mouse", "Mouse 2");
+    uint32_t second = input_devices_add(&system->devices, InputDeviceKind::mouse, "mouse", "Mouse");
     input_add_controllers_for_device(system, second);
     check(second != mouse && system->controllers.size() == 3, "cursor: a second mouse, its own controller");
-    check(input_controller_label(system, 2) == "Mouse 2" && input_controller_label(system, 1) == "Pad", "names: the second of a name");
+    check(input_controller_label(system, 0) == "Mouse 1" && input_controller_label(system, 2) == "Mouse 2" &&
+              input_controller_label(system, 1) == "Pad",
+          "names: two of a name are numbered from 1, others not");
+    check(input_devices_label(&system->devices, mouse) == "Mouse 1" && input_devices_label(&system->devices, second) == "Mouse 2" &&
+              input_devices_label(&system->devices, pad) == "Pad",
+          "names: devices by the same rule");
+    std::vector<std::string> parts = {"Keyboard", "Keyboard 2", "Pad"};
+    check(input_numbered_label(&parts, 0) == "Keyboard 1" && input_numbered_label(&parts, 1) == "Keyboard 2" &&
+              input_numbered_label(&parts, 2) == "Pad",
+          "names: a keyboard part numbers the first one too");
     input_leave(system, 2);
     input_port_add(system, 2, 2);
     input_devices_add_motion(&system->devices, second, 32.0f, 0.0f);

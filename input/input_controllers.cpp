@@ -66,23 +66,12 @@ std::string input_controller_label(const InputSystem* system, uint32_t controlle
     {
         return "";
     }
-    const std::string& name = system->controllers[controller].name;
-    size_t space = name.find_last_of(' ');
-    bool numbered = space != std::string::npos && space + 1 < name.size() &&
-                    name.find_first_not_of("0123456789", space + 1) == std::string::npos;
-    if (numbered)
+    std::vector<std::string> names;
+    for (size_t c = 0; c < system->controllers.size(); c++)
     {
-        return name;
+        names.push_back(system->controllers[c].name);
     }
-    // The first of a name has none; the next ones are 2, 3... (DUALSENSE,
-    // DUALSENSE 2: Andrés, 2026-12-08, so two pads never look like one
-    // device's MULTIPORT copies).
-    uint32_t number = 1;
-    for (uint32_t c = 0; c < controller; c++)
-    {
-        number += system->controllers[c].name == name ? 1u : 0u;
-    }
-    return number == 1 ? name : name + " " + std::to_string(number);
+    return input_numbered_label(&names, controller);
 }
 
 std::string input_controller_profile_id(const InputSystem* system, uint32_t controller)
