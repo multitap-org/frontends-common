@@ -784,6 +784,14 @@ static void test_shared_ports()
     press_start(system, pads[2], 400, &out);
     press_start(system, pads[3], 500, &out);
     check(input_port_has(system, 2, 2) && input_port_has(system, 3, 3), "n:n: ports 3 and 4 taken");
+    // The ports past 4 taken by hand, by more pads.
+    for (uint32_t p = 4; p < INPUT_PORT_COUNT; p++)
+    {
+        char guid[16] = {};
+        std::snprintf(guid, sizeof(guid), "guid-more-%u", static_cast<unsigned>(p));
+        uint32_t more = input_devices_add(&system->devices, InputDeviceKind::gamepad, guid, "Pad");
+        input_port_add(system, p, input_add_controller(system, more, "Pad", &pad_set));
+    }
     press_start(system, pads[4], 600, &out);
     check(out.joined_port == INPUT_NO_PORT && input_controller_port(system, 4) == INPUT_NO_PORT, "n:n: all taken, START doesn't join");
     input_port_add(system, 2, 4);
