@@ -18,3 +18,9 @@ void haptics_buzz(const Haptics* haptics)
 {
     static_cast<void>(haptics);
 }
+
+void haptics_play(const Haptics* haptics, const HapticsStep* step)
+{
+    static_cast<void>(haptics);
+    static_cast<void>(step);
+}

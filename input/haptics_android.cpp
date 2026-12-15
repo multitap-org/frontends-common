@@ -46,3 +46,22 @@ void haptics_buzz(const Haptics* haptics)
         SDL_PlayHapticRumble(haptics->device, BUZZ_STRENGTH, HAPTICS_BUZZ_MS);
     }
 }
+
+void haptics_play(const Haptics* haptics, const HapticsStep* step)
+{
+    if (haptics->device == nullptr || step->kind == HapticsStepKind::none)
+    {
+        return;
+    }
+    if (step->kind == HapticsStepKind::stop)
+    {
+        SDL_StopHapticRumble(haptics->device);
+        return;
+    }
+    // SDL's Android rumble is VibrationEffect.createOneShot(length, strength
+    // * 255) from Android 8: each call replaces the one playing, so the
+    // pulse's steps join into one vibration whose strength changes. Before
+    // Android 8, or a vibrator without strength control, it plays at the
+    // vibrator's one strength.
+    SDL_PlayHapticRumble(haptics->device, step->strength, step->length_ms);
+}

@@ -277,7 +277,9 @@ else()
 endif()
 
 # The vibrator (haptics.h): SDL's haptic device on Android, the browser's
-# Vibration API under Emscripten, nothing elsewhere.
+# Vibration API under Emscripten, nothing elsewhere. Its timing (haptics.cpp)
+# is the same everywhere.
+target_sources(frontend_common_core PRIVATE input/haptics.cpp)
 if(ANDROID)
     target_sources(frontend_common_core PRIVATE input/haptics_android.cpp)
 elseif(EMSCRIPTEN)
@@ -544,6 +546,13 @@ if(MULTITAP_BUILD_TESTS)
                              PASS_REGULAR_EXPRESSION "app links: all checks passed"
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endif()
+
+    # The vibrator's timing (haptics.h): the crossing's two ticks, the pulse.
+    frontends_common_test(haptics frontend_common_core)
+    add_test(NAME frontend_haptics COMMAND frontend_haptics_test)
+    set_tests_properties(frontend_haptics PROPERTIES
+                         PASS_REGULAR_EXPRESSION "haptics: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The migration check needs a scratch folder that doesn't exist yet: a
     # fixture empties it first.
