@@ -179,7 +179,7 @@ static bool modifier_active(InputController* controller, bool keyboard, const bo
 // ---------------------------------------------------------------------------
 
 // The layer: HOTKEY > INTERFACE > GAME. Hotkeys and the interface are
-// port 1's and the keyboard's. A game-only device (remote) never
+// the GUI's and the keyboard's. A game-only device (remote) never
 // drives the interface, and of the hotkeys gets only the game's
 // (game_only_hotkey).
 static InputLayer pick_layer(const InputSystem* system, bool hotkeys, bool drives_ui, bool joined)
@@ -378,6 +378,10 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
     input_ports_follow_devices(system, frame);
     input_devices_note_activity(&system->devices, now_ms);
 
+    // GUI is never left without a gamepad: with none connected in it, the
+    // next gamepad used joins (the first one, at the start).
+    bool gui_there = input_gui_count(system) > 0;
+
     InputFrameSums sums = {};
     for (size_t d = 0; d < system->devices.devices.size(); d++)
     {
@@ -426,10 +430,27 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         bool joined = port != INPUT_NO_PORT;
         bool on_port1 = input_port_has(system, 0, index);
 
+        if (!gui_there && input_gui_eligible(system, index))
+        {
+            bool used = false;
+            for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+            {
+                used = used || pressed[a];
+            }
+            if (used)
+            {
+                controller->gui = true;
+                gui_there = true;
+            }
+        }
+
         bool local = !device->game_only;
+        bool gui = input_controller_drives_ui(system, index);   // (the keyboard and the touch pad: always)
         bool focus = keyboard && system->settings.keyboard_game_focus;   // GAME FOCUS: no hotkey at all
-        bool hotkeys = !others && !focus && (on_port1 || keyboard) && modifier_active(controller, keyboard, held, pressed, now_ms);
-        bool drives_ui = local && (keyboard || on_port1 || others);
+        // A remote pad's game hotkeys stay port 1's (it is never in GUI).
+        bool hotkey_seat = local ? gui : on_port1;
+        bool hotkeys = !others && !focus && hotkey_seat && modifier_active(controller, keyboard, held, pressed, now_ms);
+        bool drives_ui = local && (gui || others);
         InputLayer layer = pick_layer(system, hotkeys, drives_ui, joined);
         if (others)
         {
@@ -458,8 +479,8 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
             keyboard_direct_hotkeys(controller, held, pressed, frame);
         }
 
-        // SELECT held by itself on port 1's gamepad (the UI may use it: hold to go back).
-        if (!others && local && !keyboard && on_port1 && controller->held_last[modifier] && !controller->modifier_used)
+        // SELECT held by itself on a GUI gamepad (the UI may use it: hold to go back).
+        if (!others && local && !keyboard && gui && controller->held_last[modifier] && !controller->modifier_used)
         {
             frame->gamepad_enable_alone = true;
         }

@@ -281,3 +281,64 @@ void input_ports_follow_devices(InputSystem* system, InputFrame* frame)
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// GUI: who drives the UI
+// ---------------------------------------------------------------------------
+
+static const InputDevice* controller_device(const InputSystem* system, uint32_t controller)
+{
+    if (controller >= system->controllers.size())
+    {
+        return nullptr;
+    }
+    return input_devices_find_const(&system->devices, system->controllers[controller].device_id);
+}
+
+bool input_gui_eligible(const InputSystem* system, uint32_t controller)
+{
+    const InputDevice* device = controller_device(system, controller);
+    return device != nullptr && device->kind == InputDeviceKind::gamepad && !device->shares_port1 && !device->game_only;
+}
+
+bool input_controller_in_gui(const InputSystem* system, uint32_t controller)
+{
+    const InputDevice* device = controller_device(system, controller);
+    return input_gui_eligible(system, controller) && device->connected && system->controllers[controller].gui;
+}
+
+bool input_controller_drives_ui(const InputSystem* system, uint32_t controller)
+{
+    const InputDevice* device = controller_device(system, controller);
+    if (device == nullptr || !device->connected || device->game_only)
+    {
+        return false;
+    }
+    bool always = device->kind == InputDeviceKind::keyboard || device->shares_port1;
+    return always || input_controller_in_gui(system, controller);
+}
+
+uint32_t input_gui_count(const InputSystem* system)
+{
+    uint32_t count = 0;
+    for (size_t c = 0; c < system->controllers.size(); c++)
+    {
+        count += input_controller_in_gui(system, static_cast<uint32_t>(c)) ? 1u : 0u;
+    }
+    return count;
+}
+
+bool input_gui_set(InputSystem* system, uint32_t controller, bool in)
+{
+    if (!input_gui_eligible(system, controller) || system->controllers[controller].gui == in)
+    {
+        return false;
+    }
+    // Never the last one out: the UI would have no gamepad left.
+    if (!in && input_controller_in_gui(system, controller) && input_gui_count(system) <= 1)
+    {
+        return false;
+    }
+    system->controllers[controller].gui = in;
+    return true;
+}

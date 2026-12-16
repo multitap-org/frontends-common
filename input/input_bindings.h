@@ -24,17 +24,25 @@
 //     member from then on; a port with only it still counts as free, so the
 //     first gamepad's START joins it there. Without it, it joins with START
 //     like the others. The keyboard's interface and hotkey keys always work.
-//   - Only port 1's members drive the UI (interface actions) and fire
-//     hotkeys; the keyboard always does.
+//   - GUI (Andrés, 2026-12-15): the gamepads that drive the UI (interface
+//     actions) and fire hotkeys, apart from the ports: which port a pad
+//     plays never decides it. By default the first gamepad used (any
+//     action pressed while no connected gamepad is in GUI) joins it; several
+//     may be in it; it is never left without one while a GUI gamepad is
+//     connected (input_gui_set refuses the last). The keyboard and the
+//     devices that share port 1 (the touch pad) always drive the UI; a
+//     remote (game_only) pad never does. Kept for the session only (by
+//     controller: two pads of one model share a profile id, so input.cfg
+//     couldn't tell which one was in GUI).
 //   - A disconnected device leaves its ports (reported in the frame); when
 //     it comes back it is put on all of them again.
 //   - Layers (inspired by Steam Input and reWASD): each controller is in one
 //     layer at a time and only that layer's bindings do anything:
 //       HOTKEY     its modifier (hotkey_enable) is active: hotkeys only;
 //       INTERFACE  the UI is up (settings.ui_active): interface actions, for
-//                  the keyboard and port 1's controller;
+//                  the keyboard and the GUI's gamepads;
 //       GAME       otherwise, once joined: the RetroPad of its port;
-//       NONE       nothing (not joined, another port while the UI is up,
+//       NONE       nothing (not joined, not in GUI while the UI is up,
 //                  binding by pressing, mapping).
 //     Entering the GAME or INTERFACE layer from another one, what was already
 //     held is ignored, each until let go (the button that closed the menu,
@@ -255,6 +263,7 @@ struct InputController
 
     // Kept between frames by input_update().
     bool       shared_seated = false;   // its device shares_port1 and it was put on port 1 (once: a move stays)
+    bool       gui = false;             // in GUI: drives the UI (a local gamepad's; input_gui_*)
     bool       last_ports[INPUT_PORT_COUNT] = {};    // the ports it was on when its device went away
     bool       held_last[INPUT_ACTION_COUNT] = {};
     InputLayer layer = InputLayer::none;
@@ -432,8 +441,8 @@ struct InputFrame
     bool     held[INPUT_ACTION_COUNT] = {};         // interface and hotkey actions, from controllers in those layers
     bool     pressed[INPUT_ACTION_COUNT] = {};      // went down this frame
     bool     keyboard_pressed[INPUT_ACTION_COUNT] = {};   // the same, from the keyboard only
-    bool     gamepad_held[INPUT_ACTION_COUNT] = {}; // interface actions held on port 1's gamepad: to drive a UI
-    bool     gamepad_enable_alone = false;          // port 1's gamepad holds HOTKEY ENABLE and no hotkey fired with it
+    bool     gamepad_held[INPUT_ACTION_COUNT] = {}; // interface actions held on a GUI gamepad: to drive a UI
+    bool     gamepad_enable_alone = false;          // a GUI gamepad holds HOTKEY ENABLE and no hotkey fired with it
     int32_t  ui_gamepad = -1;                       // the gamepad controller whose interface action or hotkey went
                                                     // down this frame (-1 none): whose buttons a UI's hints name
     int32_t  joined_port = INPUT_NO_PORT;           // a controller joined this frame (for a message)
@@ -596,6 +605,28 @@ void input_leave_all(InputSystem* system);
 
 // Swaps two ports' members (reordering from the quick menu).
 void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b);
+
+// ---------------------------------------------------------------------------
+// GUI: who drives the UI (input_ports.cpp)
+// ---------------------------------------------------------------------------
+
+// A controller that can be in GUI: a local gamepad's (not the keyboard, a
+// mouse, a device that shares port 1 or a remote pad), connected or not.
+bool input_gui_eligible(const InputSystem* system, uint32_t controller);
+
+// In GUI now: eligible, connected and flagged.
+bool input_controller_in_gui(const InputSystem* system, uint32_t controller);
+
+// Drives the UI: in GUI, or the keyboard or a device that shares port 1
+// (always), connected and local.
+bool input_controller_drives_ui(const InputSystem* system, uint32_t controller);
+
+// How many connected controllers are in GUI.
+uint32_t input_gui_count(const InputSystem* system);
+
+// In or out of GUI. Refuses (false) a controller that isn't eligible, and
+// taking out the last connected GUI gamepad; true when it changed.
+bool input_gui_set(InputSystem* system, uint32_t controller, bool in);
 
 // ---------------------------------------------------------------------------
 // Remaps: core profiles, combos, macros (input_remaps.cpp)

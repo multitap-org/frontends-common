@@ -754,19 +754,28 @@ static void test_shared_ports()
     input_devices_set_axis(&system->devices, pads[0], InputAxis::left_x, 0.0f);
     input_devices_set_axis(&system->devices, pads[1], InputAxis::left_x, 0.0f);
 
-    // B drives the UI now (a member of port 1).
+    // GUI, not port 1, says who drives the UI: A was used first. B, on port
+    // 1 too, doesn't until it's in GUI.
+    check(input_controller_in_gui(system, 0) && !input_controller_in_gui(system, 1), "n:n: the first pad used is in GUI");
     system->settings.ui_active = true;
     input_bind(&system->controllers[1].bindings, InputAction::ui_down, button(InputButton::dpad_down));
     frame(system, 248, &out);
     input_devices_set_code(&system->devices, pads[1], static_cast<uint32_t>(InputButton::dpad_down), true);
     frame(system, 264, &out);
-    check(out.gamepad_held[static_cast<uint32_t>(InputAction::ui_down)], "n:n: any member of port 1 drives the UI");
+    check(!out.gamepad_held[static_cast<uint32_t>(InputAction::ui_down)], "n:n: a member of port 1 not in GUI doesn't drive the UI");
+    input_devices_set_code(&system->devices, pads[1], static_cast<uint32_t>(InputButton::dpad_down), false);
+    frame(system, 266, &out);
+    check(input_gui_set(system, 1, true), "n:n: B joins GUI");
+    input_devices_set_code(&system->devices, pads[1], static_cast<uint32_t>(InputButton::dpad_down), true);
+    frame(system, 268, &out);
+    check(out.gamepad_held[static_cast<uint32_t>(InputAction::ui_down)], "n:n: a GUI member drives the UI");
     check(out.ui_gamepad == 1, "n:n: the hints name the member that pressed (ui_gamepad)");
     frame(system, 270, &out);
     check(out.ui_gamepad == -1, "n:n: no press this frame: no ui_gamepad");
     input_devices_set_code(&system->devices, pads[1], static_cast<uint32_t>(InputButton::dpad_down), false);
     system->settings.ui_active = false;
     frame(system, 280, &out);
+    input_gui_set(system, 1, false);
 
     // Unplugged: off both ports; back on both.
     input_devices_disconnect(&system->devices, pads[1]);
@@ -797,14 +806,14 @@ static void test_shared_ports()
     input_port_add(system, 2, 4);
     check(input_port_has(system, 2, 4), "n:n: added by hand to a taken port");
 
-    // Hotkeys are port 1's: port 4's SELECT + START is the game's.
+    // Hotkeys are the GUI's: port 4's SELECT + START (not in GUI) is the game's.
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::back), true);
     frame(system, 700, &out);
     frame(system, 900, &out);
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::start), true);
     frame(system, 916, &out);
     check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)] && (out.pad_buttons[3] & PAD_BIT_START) != 0,
-          "n:n: hotkeys only from port 1");
+          "n:n: hotkeys only from GUI");
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::back), false);
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::start), false);
     frame(system, 932, &out);
@@ -812,6 +821,78 @@ static void test_shared_ports()
     // Swapping ports moves whole member lists.
     input_swap_ports(system, 1, 2);
     check(input_port_has(system, 1, 2) && input_port_has(system, 1, 4) && input_port_has(system, 2, 1), "n:n: swap moves the lists");
+    delete system;
+}
+
+// GUI (Andrés, 2026-12-15): who drives the UI, apart from the ports. The
+// first gamepad used joins; several may be in it; never the last one out;
+// with none connected the next one used joins; the keyboard always drives.
+static void test_gui()
+{
+    InputSystem* system = new InputSystem{};
+    uint32_t keyboard = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
+    InputBindingSet keys = {};
+    input_default_keyboard_bindings(&keys);
+    uint32_t keyboard_controller = input_add_controller(system, keyboard, "Keyboard", &keys);
+    InputBindingSet pad_set = {};
+    gamepad_bindings(&pad_set);
+    input_bind(&pad_set, InputAction::ui_down, button(InputButton::dpad_down));
+    uint32_t pad_a = input_devices_add(&system->devices, InputDeviceKind::gamepad, "guid-a", "Pad");
+    uint32_t pad_b = input_devices_add(&system->devices, InputDeviceKind::gamepad, "guid-b", "Pad");
+    uint32_t a = input_add_controller(system, pad_a, "Pad A", &pad_set);
+    uint32_t b = input_add_controller(system, pad_b, "Pad B", &pad_set);
+    uint32_t down = static_cast<uint32_t>(InputAction::ui_down);
+    InputFrame out = {};
+    system->settings.ui_active = true;
+
+    frame(system, 0, &out);
+    check(input_gui_count(system) == 0, "gui: empty until a gamepad is used");
+    check(input_controller_drives_ui(system, keyboard_controller) && !input_gui_eligible(system, keyboard_controller),
+          "gui: the keyboard always drives, never in GUI");
+
+    // The first gamepad used joins, on no port, and its press drives at once.
+    input_devices_set_code(&system->devices, pad_b, static_cast<uint32_t>(InputButton::dpad_down), true);
+    frame(system, 16, &out);
+    check(input_controller_in_gui(system, b) && !input_controller_in_gui(system, a), "gui: the first gamepad used joins");
+    check(out.gamepad_held[down] && out.ui_gamepad == static_cast<int32_t>(b), "gui: its first press drives the UI");
+    input_devices_set_code(&system->devices, pad_b, static_cast<uint32_t>(InputButton::dpad_down), false);
+    frame(system, 32, &out);
+
+    // The other one, used next, doesn't.
+    input_devices_set_code(&system->devices, pad_a, static_cast<uint32_t>(InputButton::dpad_down), true);
+    frame(system, 48, &out);
+    check(!input_controller_in_gui(system, a) && !out.gamepad_held[down], "gui: the next pad used isn't in GUI");
+    input_devices_set_code(&system->devices, pad_a, static_cast<uint32_t>(InputButton::dpad_down), false);
+    frame(system, 64, &out);
+
+    // Ports don't decide it: B on port 2, A on port 1.
+    input_port_add(system, 0, a);
+    input_port_add(system, 1, b);
+    input_devices_set_code(&system->devices, pad_b, static_cast<uint32_t>(InputButton::dpad_down), true);
+    frame(system, 80, &out);
+    check(out.gamepad_held[down], "gui: a GUI pad on port 2 drives the UI");
+    input_devices_set_code(&system->devices, pad_b, static_cast<uint32_t>(InputButton::dpad_down), false);
+    frame(system, 96, &out);
+
+    // Never the last one out; several may be in.
+    check(!input_gui_set(system, b, false) && input_controller_in_gui(system, b), "gui: the last one can't leave");
+    check(input_gui_set(system, a, true) && input_gui_count(system) == 2, "gui: a second one joins");
+    check(input_gui_set(system, b, false) && input_gui_count(system) == 1, "gui: then one may leave");
+    check(!input_gui_set(system, a, false), "gui: ...but not the last again");
+    check(!input_gui_set(system, keyboard_controller, true), "gui: the keyboard isn't a member");
+
+    // The last GUI pad unplugged: the next gamepad used joins.
+    input_devices_disconnect(&system->devices, pad_a);
+    frame(system, 112, &out);
+    check(input_gui_count(system) == 0, "gui: its pad gone, GUI has nobody connected");
+    input_devices_set_code(&system->devices, pad_b, static_cast<uint32_t>(InputButton::dpad_down), true);
+    frame(system, 128, &out);
+    check(input_controller_in_gui(system, b) && out.gamepad_held[down], "gui: the next one used joins");
+    input_devices_set_code(&system->devices, pad_b, static_cast<uint32_t>(InputButton::dpad_down), false);
+    frame(system, 144, &out);
+    input_devices_add(&system->devices, InputDeviceKind::gamepad, "guid-a", "Pad");
+    frame(system, 160, &out);
+    check(input_controller_in_gui(system, a) && input_gui_count(system) == 2, "gui: back, it is in GUI again");
     delete system;
 }
 
@@ -1191,7 +1272,8 @@ static void test_capture_and_remove()
     // the window it was bound in) until pressed again.
     system->settings.ui_active = true;
     system->ports[0].clear();
-    input_port_add(system, 0, 1);   // the gamepad drives the interface
+    input_port_add(system, 0, 1);
+    input_gui_set(system, 1, true);   // the gamepad drives the interface
     uint32_t back = static_cast<uint32_t>(InputAction::ui_back);
     input_capture_begin(system, pad);
     frame(system, 10000, &out);
@@ -1931,6 +2013,7 @@ int main()
     test_combo_and_stick();
     test_suspended_one();
     test_shared_ports();
+    test_gui();
     test_touch_pad_shares_port1();
     test_fake_gamepad();
     test_hold();
