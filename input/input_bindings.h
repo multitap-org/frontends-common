@@ -122,7 +122,7 @@ enum class InputAction
     ui_page_left,
     ui_page_right,
     ui_alternate,   // the screen's secondary action (desktop: the menu bar); was ui_open_menu
-    ui_reset,       // a tap resets the focused row; held, RESET ALL
+    ui_reset,       // a tap resets the focused row at the scope edited; held, at every scope
     // Hotkeys.
     hotkey_enable,
     hotkey_menu,
