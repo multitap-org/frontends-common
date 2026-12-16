@@ -27,6 +27,13 @@
 // (vk_screen_effect.h / gl_screen_effect.h) after the stages, before the UI.
 // The same pass makes GPU screenshots: video_output_request_capture(), then
 // video_output_take_capture() a few frames later.
+//
+// Views (several pictures on screen: a DS's screens, the link cable's
+// consoles): instead of video_output_prepare(), each view shown this frame
+// gets video_output_prepare_view() and video_output_view_image(); its own
+// chain holds the stages' presets and parameters, with its own images and
+// frame history, at that view's size. video_output_free_views() frees the
+// views' chains that went. No screen effect and no compare on views.
 
 #include <cstdint>
 #include <string>
@@ -45,6 +52,19 @@
 
 struct AppShell;
 struct VideoTexture;
+
+constexpr uint32_t VIDEO_OUTPUT_MAX_VIEWS = 16;
+
+// One view's chain (video_output_prepare_view): the same presets and
+// parameters as the stages, its own images and history.
+struct VideoOutputView
+{
+    ShaderChain   chain    = {};
+    GlShaderChain gl_chain = {};
+    VideoTexture* source   = nullptr;   // this frame's picture (set by video_output_prepare_view)
+    bool          ready    = false;     // records this frame
+    bool          used     = false;     // has had a chain since it was last freed
+};
 
 // The picture before the changes, for its left half (piccolo: ALTERNATE held in
 // IMAGE SETTINGS or PARAMETERS; Andrés, 2026-12-04).
@@ -80,7 +100,11 @@ struct VideoOutput
     bool         compare_ready = false;   // set by video_output_prepare
     ViewportResult compare_viewport = {};
     ShaderChain  compare_chain = {};
-    std::vector<std::pair<std::string, float>> stage0_values;   // stage 0's parameters as set (mirrored to compare_chain)
+    // Each stage's parameters as set since its preset was loaded (mirrored to
+    // compare_chain's stage 0 and to the views' chains).
+    std::vector<std::pair<std::string, float>> stage_values[SHADER_CHAIN_STAGES];
+
+    VideoOutputView views[VIDEO_OUTPUT_MAX_VIEWS] = {};
 };
 
 // Loads `preset_path` into stage `stage` (0 or 1), replacing what it had;
@@ -161,6 +185,23 @@ void video_output_set_compare(VideoOutput* output, const ShaderLibrary* library,
 // False: no compare this frame (or the screen effect pass is drawing).
 bool video_output_compare_image(const VideoOutput* output, const VideoTexture* source, float origin_x, float origin_y,
                                 ShownImage* image);
+
+// View `index` (below VIDEO_OUTPUT_MAX_VIEWS) of `source` this frame, through
+// its own chain: loaded with the stages' presets and parameters when they
+// differ (waits for the GPU), images made at the viewport's size when that
+// changes. False: draw that view plain (no stages, no picture, or its chain
+// can't run). After video_output_skip(), while building the UI; `source`
+// must live until video_output_record().
+bool video_output_prepare_view(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t index,
+                               VideoTexture* source, const ViewportResult* viewport);
+
+// What the GUI draws for view `index` (its output 1:1 at the viewport's
+// place). False when it wasn't prepared this frame.
+bool video_output_view_image(const VideoOutput* output, uint32_t index, ShownImage* image);
+
+// Frees the chains of views `from` and up (the views went). Waits for the GPU
+// only when one had a chain.
+void video_output_free_views(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t from);
 
 // Frees everything. Waits for the GPU. Safe on an empty output.
 void video_output_destroy(VideoOutput* output, const ShaderLibrary* library, AppShell* shell);
