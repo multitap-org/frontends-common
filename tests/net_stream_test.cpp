@@ -206,6 +206,22 @@ int main()
               read_console.short_name == "GBA 3" && read_console.full_name == "GAME BOY ADVANCE 3",
           "stream_console read");
     check(!net_stream_read_console(out, console_size - 1, &read_console), "a short stream_console refused");
+    // console_offer: the same fields, nothing offered allowed; console_start.
+    uint8_t offer_out[256];
+    NetStreamConsole none;
+    none.number = 0;   // nothing offered
+    size_t offer_size = net_stream_write_console_offer(offer_out, sizeof(offer_out), &none);
+    check(net_stream_read_console_offer(offer_out, offer_size, &read_console) && read_console.number == 0,
+          "console_offer of nothing read");
+    offer_size = net_stream_write_console_offer(offer_out, sizeof(offer_out), &console);
+    check(net_stream_read_console_offer(offer_out, offer_size, &read_console) && read_console.number == 3 &&
+              read_console.short_name == "GBA 3",
+          "console_offer read");
+    check(!net_stream_read_console(offer_out, offer_size, &read_console), "a console_offer isn't a stream_console");
+    uint32_t number = 0;
+    size_t console_start_size = net_stream_write_console_start(offer_out, sizeof(offer_out), 2);
+    check(net_stream_read_console_start(offer_out, console_start_size, &number) && number == 2, "console_start read");
+    check(net_stream_write_console_start(offer_out, sizeof(offer_out), 0) == 0, "console_start of console 0 refused");
     out[1] = 0;
     check(!net_stream_read_console(out, console_size, &read_console), "a stream_console for console 0 refused");
     console.number = 0;

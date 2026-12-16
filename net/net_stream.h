@@ -81,6 +81,12 @@ constexpr uint8_t NET_STREAM_GO_HEADLESS = 76;
 constexpr uint8_t NET_STREAM_HEADLESS_STATE = 77;
 // 78 is NET_GUEST_PORT_MESSAGE (multitap-net's net_guest.h).
 constexpr uint8_t NET_STREAM_CONSOLE = 79;
+// console_offer (host -> a streaming device): the link cable console the
+// device may start on its port (number | short name | full name; number 0 =
+// none), sent when it changes. console_start (device -> host): start it
+// (number); the host checks it's still the one offered.
+constexpr uint8_t NET_STREAM_CONSOLE_OFFER = 80;
+constexpr uint8_t NET_STREAM_CONSOLE_START = 81;
 constexpr uint8_t NET_STREAM_MAX_DELAY_MS = 50;
 constexpr uint8_t NET_STREAM_MAX_RUN_AHEAD = 4;
 
@@ -150,6 +156,12 @@ bool   net_stream_read_headless_state(const uint8_t* data, size_t size, bool* on
 size_t net_stream_write_console(uint8_t* out, size_t capacity, const NetStreamConsole* console);
 // False on a damaged message or a number 0.
 bool   net_stream_read_console(const uint8_t* data, size_t size, NetStreamConsole* console);
+// The same fields; number 0 (nothing offered) allowed.
+size_t net_stream_write_console_offer(uint8_t* out, size_t capacity, const NetStreamConsole* console);
+bool   net_stream_read_console_offer(const uint8_t* data, size_t size, NetStreamConsole* console);
+size_t net_stream_write_console_start(uint8_t* out, size_t capacity, uint32_t number);
+// False on a damaged message or a number 0.
+bool   net_stream_read_console_start(const uint8_t* data, size_t size, uint32_t* number);
 
 // --- sending ------------------------------------------------------------------
 
