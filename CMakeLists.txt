@@ -150,6 +150,7 @@ add_library(frontend_settings STATIC
     settings/settings.cpp
     settings/localization.cpp
     settings/screen_effect_params.cpp
+    settings/screen_effect_signal.cpp
 )
 target_include_directories(frontend_settings PUBLIC ${FRONTENDS_COMMON_FOLDERS})
 target_link_libraries(frontend_settings PUBLIC SDL3::SDL3 host_common)
