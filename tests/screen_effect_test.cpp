@@ -268,8 +268,14 @@ int main(int argc, char** argv)
         all.desaturate = 0.5f;
         all.flash = 0.25f;
         all.bars = 0.1f;
+        all.noise = 0.4f;
+        all.roll = 0.3f;
+        all.tracking_y = 0.5f;
+        all.tracking_height = 0.18f;
+        all.tracking_fill = 0.5f;
         for (uint32_t i = 0; i < 4; i++)
         {
+            all.seed = static_cast<float>(i);
             run_frame(&shell, &output, &texture, rgb565, &nearest, &all);
         }
         capture_and_check(&shell, &output, &texture, rgb565, &nearest, &all, "capture during an effect");

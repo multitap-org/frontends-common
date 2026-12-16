@@ -20,6 +20,8 @@ struct ScreenEffectPush
     float source_rect[4];
     float knobs[4];         // zoom, desaturate, flash, bars
     float flash_color[4];
+    float signal[4];        // noise, roll, seed
+    float tracking[4];      // the tracking bar: center y, height, fill
 };
 
 // ---------------------------------------------------------------------------
@@ -732,14 +734,14 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
                             &effect->sets[frame_index], 0, nullptr);
     // A capture shows the picture itself: the knobs at rest.
     bool capture = effect->capture_state == ScreenEffectCaptureState::requested;
-    float knobs[4] = {};
-    float flash_color[4] = {};
-    screen_effect_params_shader_values(params, capture, knobs, flash_color);
-    ScreenEffectPush push = {
-        .source_rect = { source->rect[0], source->rect[1], source->rect[2], source->rect[3] },
-        .knobs       = { knobs[0], knobs[1], knobs[2], knobs[3] },
-        .flash_color = { flash_color[0], flash_color[1], flash_color[2], flash_color[3] },
-    };
+    ScreenEffectShaderValues values = {};
+    screen_effect_params_shader_values(params, capture, &values);
+    ScreenEffectPush push = {};
+    std::memcpy(push.source_rect, source->rect, sizeof(push.source_rect));
+    std::memcpy(push.knobs, values.knobs, sizeof(push.knobs));
+    std::memcpy(push.flash_color, values.flash_color, sizeof(push.flash_color));
+    std::memcpy(push.signal, values.signal, sizeof(push.signal));
+    std::memcpy(push.tracking, values.tracking, sizeof(push.tracking));
     vkCmdPushConstants(command_buffer, effect->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);
 

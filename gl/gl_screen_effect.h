@@ -41,6 +41,8 @@ struct GlScreenEffect
     GLint  source_rect   = -1;
     GLint  knobs         = -1;
     GLint  flash_color   = -1;
+    GLint  signal        = -1;
+    GLint  tracking      = -1;
     bool   failed        = false;   // the program didn't build: never tried again
 
     GLuint   texture     = 0;   // the target

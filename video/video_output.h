@@ -33,7 +33,7 @@
 // gets video_output_prepare_view() and video_output_view_image(); its own
 // chain holds the stages' presets and parameters, with its own images and
 // frame history, at that view's size. video_output_free_views() frees the
-// views' chains that went. No screen effect and no compare on views. A view
+// views' chains that went. No compare on views. A view
 // drawn without the stages (one smaller than the main one, or where its chain
 // can't run) gets video_output_prepare_view_plain(): the plain picture with
 // the viewport's filter (vk_picture.h / gl_picture.h, sharp bilinear
@@ -73,6 +73,13 @@ struct VideoOutputView
     bool          ready      = false;     // records this frame
     bool          plain      = false;     // this frame through `picture`, not the chain
     bool          used       = false;     // has had a chain or a picture since it was last freed
+    // Its screen effect (video_output_set_view_effect): `effect` waits for the
+    // next prepare, which moves it to `effect_shown` and puts it back at rest.
+    ScreenEffectParams effect       = {};
+    ScreenEffectParams effect_shown = {};
+    bool               effect_on    = false;   // this frame goes through the view's effect pass
+    ScreenEffect       effect_pass  = {};
+    GlScreenEffect     gl_effect    = {};
 };
 
 // The picture before the changes, for its left half (piccolo: ALTERNATE held in
@@ -214,6 +221,10 @@ bool video_output_prepare_view_plain(VideoOutput* output, AppShell* shell, uint3
 // Frees view `index`'s chain (it's drawn plain now). Waits for the GPU only
 // when it had one.
 void video_output_free_view_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t index);
+
+// The screen effect knobs of view `index` for its next prepare (one frame:
+// each frame that wants the effect sets it again). No captures on views.
+void video_output_set_view_effect(VideoOutput* output, uint32_t index, const ScreenEffectParams* params);
 
 // What the GUI draws for view `index` (a chain's output 1:1 at the
 // viewport's place; a plain one with its filter). False when it wasn't

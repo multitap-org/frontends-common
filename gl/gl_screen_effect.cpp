@@ -31,19 +31,49 @@ static const char* EFFECT_FRAGMENT_SHADER =
     "precision mediump float;\n"
     "#endif\n"
     "uniform sampler2D u_source;\n"
-    "uniform vec4 u_source_rect;\n"   // x, y, width, height
-    "uniform vec4 u_knobs;\n"         // zoom, desaturate, flash, bars
+    "uniform vec4 u_source_rect;\n"
+    "uniform vec4 u_knobs;\n"
     "uniform vec4 u_flash_color;\n"
+    "uniform vec4 u_signal;\n"
+    "uniform vec4 u_tracking;\n"
     "varying vec2 v_coord;\n"
+    "float hash(vec2 cell, float seed)\n"
+    "{\n"
+    "    vec3 p = fract(vec3(cell.xyx + seed) * 0.1031);\n"
+    "    p += dot(p, p.yzx + 33.33);\n"
+    "    return fract((p.x + p.y) * p.z);\n"
+    "}\n"
     "void main()\n"
     "{\n"
     "    vec2 coord = (v_coord - 0.5) / u_knobs.x + 0.5;\n"
+    "    coord.y = fract(coord.y + u_signal.y);\n"
+    "    bool blank = u_signal.y > 0.0 && coord.y > 0.96;\n"
+    "    float bar = 0.0;\n"
+    "    if (u_tracking.y > 0.0)\n"
+    "    {\n"
+    "        float off_center = abs(v_coord.y - u_tracking.x) / (0.5 * u_tracking.y);\n"
+    "        if (off_center < 1.0)\n"
+    "        {\n"
+    "            bar = 1.0 - off_center * off_center;\n"
+    "            coord.x += (hash(vec2(floor(v_coord.y * 240.0), 0.0), u_signal.z) - 0.5) * 0.05 * bar;\n"
+    "        }\n"
+    "    }\n"
+    "    coord = clamp(coord, 0.0, 1.0);\n"
     "    vec3 color = texture2D(u_source, u_source_rect.xy + coord * u_source_rect.zw).rgb;\n"
     "    float luma = dot(color, vec3(0.299, 0.587, 0.114));\n"
     "    color = mix(color, vec3(luma), u_knobs.y);\n"
     "    color = mix(color, u_flash_color.rgb, u_knobs.z);\n"
+    "    float noise = clamp(u_signal.x + 0.6 * bar, 0.0, 1.0);\n"
+    "    if (noise > 0.0)\n"
+    "    {\n"
+    "        color = mix(color, vec3(hash(floor(gl_FragCoord.xy * 0.5), u_signal.z)), noise);\n"
+    "    }\n"
+    "    if (bar > 0.0 && v_coord.x < u_tracking.z)\n"
+    "    {\n"
+    "        color = mix(color, vec3(1.0), 0.3 * bar);\n"
+    "    }\n"
     "    float edge = min(v_coord.y, 1.0 - v_coord.y);\n"
-    "    if (edge < u_knobs.w)\n"
+    "    if (edge < u_knobs.w || blank)\n"
     "    {\n"
     "        color = vec3(0.0);\n"
     "    }\n"
@@ -109,6 +139,8 @@ static bool create_program(GlScreenEffect* effect, GlContext* context)
     effect->source_rect = gl->GetUniformLocation(effect->program, "u_source_rect");
     effect->knobs = gl->GetUniformLocation(effect->program, "u_knobs");
     effect->flash_color = gl->GetUniformLocation(effect->program, "u_flash_color");
+    effect->signal = gl->GetUniformLocation(effect->program, "u_signal");
+    effect->tracking = gl->GetUniformLocation(effect->program, "u_tracking");
     return true;
 }
 
@@ -288,9 +320,10 @@ void gl_screen_effect_record(GlScreenEffect* effect, GlContext* context, const G
     }
     GlFunctions* gl = &context->gl;
     bool capture = effect->capture_state == ScreenEffectCaptureState::requested;
-    float knobs[4] = {};
-    float flash_color[4] = {};
-    screen_effect_params_shader_values(params, capture, knobs, flash_color);   // a capture shows the picture itself
+    ScreenEffectShaderValues values = {};
+    screen_effect_params_shader_values(params, capture, &values);   // a capture shows the picture itself
+    const float* knobs = values.knobs;
+    const float* flash_color = values.flash_color;
 
     gl->BindFramebuffer(GL_FRAMEBUFFER, effect->framebuffer);
     gl->Viewport(0, 0, static_cast<GLsizei>(effect->width), static_cast<GLsizei>(effect->height));
@@ -310,6 +343,8 @@ void gl_screen_effect_record(GlScreenEffect* effect, GlContext* context, const G
     gl->Uniform4f(effect->source_rect, source->rect[0], source->rect[1], source->rect[2], source->rect[3]);
     gl->Uniform4f(effect->knobs, knobs[0], knobs[1], knobs[2], knobs[3]);
     gl->Uniform4f(effect->flash_color, flash_color[0], flash_color[1], flash_color[2], flash_color[3]);
+    gl->Uniform4f(effect->signal, values.signal[0], values.signal[1], values.signal[2], values.signal[3]);
+    gl->Uniform4f(effect->tracking, values.tracking[0], values.tracking[1], values.tracking[2], values.tracking[3]);
     gl->BindBuffer(GL_ARRAY_BUFFER, context->copy.quad);
     gl->VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     gl->EnableVertexAttribArray(0);

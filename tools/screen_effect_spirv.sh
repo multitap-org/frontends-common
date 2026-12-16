@@ -2,7 +2,7 @@
 # Regenerates vulkan/screen_effect_spirv.h from shaders/screen_effect.{vert,frag}.
 # The SPIR-V is checked in so the build needs no shader compiler. Needs
 # glslangValidator (glslang-tools), or the Flatpak SDK's:
-#   GLSLANG="flatpak run --command=glslangValidator org.freedesktop.Sdk//25.08" tools/screen_effect_spirv.sh
+#   GLSLANG="flatpak run --filesystem=host --command=glslangValidator org.freedesktop.Sdk//25.08" tools/screen_effect_spirv.sh
 set -e
 cd "$(dirname "$0")/.."
 GLSLANG=${GLSLANG:-glslangValidator}
