@@ -30,10 +30,19 @@ struct InputNetPad
     uint32_t last_frame = 0;     // the newest state applied
 };
 
+// Where a peer's pads join and what they may drive (input_net_set_join).
+struct InputNetJoin
+{
+    uint8_t from = 0;          // START: the first free port from this one (0-based)
+    bool    beside = false;    // ...or that port itself, beside whoever is there
+    bool    interface = false; // may drive piccolo's menus (GUI), not only play
+};
+
 struct InputNet
 {
-    InputNetPad pads[NET_MAX_PEERS][NET_INPUT_MAX_PADS];
-    bool        hotkeys[NET_MAX_PEERS] = {};   // the peer's pads may use the game's hotkeys
+    InputNetPad  pads[NET_MAX_PEERS][NET_INPUT_MAX_PADS];
+    bool         hotkeys[NET_MAX_PEERS] = {};   // the peer's pads may use the game's hotkeys
+    InputNetJoin join[NET_MAX_PEERS] = {};
 };
 
 // A packet on an authorized peer's input channel. `key` is its device key,
@@ -46,6 +55,14 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
 // (Andrés, 2026-11-20), so a GAMEPAD device can't reach them by its pad
 // either. Off until set; call it with each packet (levels change live).
 void input_net_set_hotkeys(InputNet* net, InputSystem* system, uint32_t peer, bool allowed);
+
+// Where this peer's pads go on START and whether they may drive the
+// interface (Andrés, 2026-12-16): the owner's own device on port 1 beside
+// whoever plays there, with the interface; its other devices and invited
+// guests on the first free port from 2, game only. The frontend decides who
+// is who; this applies it to the peer's pads, now and as they plug in.
+// Default (until set): the first free port from 1, game only.
+void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const InputNetJoin* join);
 
 // The port of the peer's first pad that's on one, or INPUT_NO_PORT (none
 // joined yet, or no port was free: a guest that watches).

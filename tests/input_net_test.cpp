@@ -16,7 +16,9 @@
 //   - a sender's frame counter that jumps or starts over doesn't freeze its
 //     pad (test_frame_counter);
 //   - a guest with no free port watches and plays once one frees up
-//     (test_guest_ports).
+//     (test_guest_ports);
+//   - the owner's device joins port 1 beside who is there and may drive the
+//     interface; guests take the first free port from 2 (test_join_rule).
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
@@ -135,6 +137,59 @@ static void test_guest_ports()
     check(input_join(system, static_cast<uint32_t>(controllers[last])), "a port freed: it joins");
     check(input_net_peer_port(net, system, last) == 1, "on the freed port");
     check(input_net_peer_port(net, system, NET_MAX_PEERS) == INPUT_NO_PORT, "a peer out of range has none");
+    delete net;
+    delete system;
+}
+
+// A peer's pad, plugged in by its first packet; its controller.
+static int32_t plug_pad(InputNet* net, InputSystem* system, uint32_t peer, const char* name)
+{
+    uint8_t key[32] = {};
+    key[0] = static_cast<uint8_t>(peer + 1);
+    NetPadSender sender;
+    NetPadState none;
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+    size_t size = net_input_push(&sender, 0, &none, packet, sizeof(packet));
+    input_net_receive(net, system, peer, key, name, packet, size);
+    return input_first_controller(system, net->pads[peer][0].device);
+}
+
+// The join rule (Andrés, 2026-12-16): the owner's device on port 1 beside the
+// local pad there, with the interface; invited guests on the first free port
+// from 2, game only; a rule set after the pad plugged in applies to it too.
+static void test_join_rule()
+{
+    InputSystem* system = new InputSystem{};
+    InputNet* net = new InputNet{};
+    uint32_t local = input_devices_add(&system->devices, InputDeviceKind::gamepad, "local", "Local Pad");
+    input_add_controllers_for_device(system, local);
+    input_port_add(system, 0, static_cast<uint32_t>(input_first_controller(system, local)));
+
+    InputNetJoin owner;
+    owner.from = 0;
+    owner.beside = true;
+    owner.interface = true;
+    input_net_set_join(net, system, 0, &owner);
+    int32_t owner_pad = plug_pad(net, system, 0, "OWNER");
+    InputNetJoin guest;
+    guest.from = 1;
+    int32_t guest_a = plug_pad(net, system, 1, "GUEST A");
+    input_net_set_join(net, system, 1, &guest);   // after it plugged in
+    input_net_set_join(net, system, 2, &guest);
+    int32_t guest_b = plug_pad(net, system, 2, "GUEST B");
+
+    check(owner_pad >= 0 && input_join(system, static_cast<uint32_t>(owner_pad)), "the owner joins");
+    check(input_net_peer_port(net, system, 0) == 0, "the owner is on port 1, beside the local pad");
+    check(input_port_has(system, 0, static_cast<uint32_t>(input_first_controller(system, local))),
+          "the local pad stays on port 1");
+    check(input_gui_eligible(system, static_cast<uint32_t>(owner_pad)), "the owner's pad may drive the interface");
+    check(guest_a >= 0 && input_join(system, static_cast<uint32_t>(guest_a)), "guest A joins");
+    check(input_net_peer_port(net, system, 1) == 1, "guest A on port 2");
+    check(guest_b >= 0 && input_join(system, static_cast<uint32_t>(guest_b)), "guest B joins");
+    check(input_net_peer_port(net, system, 2) == 2, "guest B on port 3");
+    check(!input_gui_eligible(system, static_cast<uint32_t>(guest_a)), "a guest's pad only plays");
+    input_net_peer_gone(net, system, 1);
+    check(net->join[1].from == 0 && !net->join[1].beside, "a gone peer's rule is cleared for the slot's next device");
     delete net;
     delete system;
 }
@@ -396,6 +451,7 @@ static void test_remote_pads()
 int main()
 {
     test_guest_ports();
+    test_join_rule();
     test_frame_counter();
     test_packets();
     test_remote_pads();

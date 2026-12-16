@@ -142,14 +142,24 @@ static bool port_free(const InputSystem* system, uint32_t port)
     return true;
 }
 
-// START: the first free port, if it is on none. INPUT_NO_PORT if none was free.
+static const InputDevice* controller_device(const InputSystem* system, uint32_t controller);   // (below)
+
+// START: the first free port, if it is on none (from the device's
+// join_from; join_beside: that port itself). INPUT_NO_PORT if none was free.
 int32_t input_ports_join_free(InputSystem* system, uint32_t controller)
 {
     if (input_controller_port(system, controller) != INPUT_NO_PORT)
     {
         return INPUT_NO_PORT;
     }
-    for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
+    const InputDevice* device = controller_device(system, controller);
+    uint32_t from = device != nullptr ? device->join_from : 0;
+    if (device != nullptr && device->join_beside && from < INPUT_PORT_COUNT)
+    {
+        system->ports[from].push_back(controller);
+        return static_cast<int32_t>(from);
+    }
+    for (uint32_t p = from; p < INPUT_PORT_COUNT; p++)
     {
         if (port_free(system, p))
         {

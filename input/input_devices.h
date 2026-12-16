@@ -138,6 +138,12 @@ struct InputDevice
     // remote devices (input_net): someone on the network plays, the menus
     // stay with the people at this machine.
     bool    game_only = false;
+    // Where START puts it when it's on no port (Andrés, 2026-12-16, for
+    // remote devices): the first free port from `join_from` (0-based); with
+    // `join_beside`, port `join_from` itself, beside whoever plays there (the
+    // owner's own device on port 1). Invited guests: from port 2.
+    uint8_t join_from = 0;
+    bool    join_beside = false;
     // A game-only device may use those game hotkeys at all (input_net: only
     // devices with STREAM access or above; Andrés, 2026-11-20).
     bool    game_hotkeys = true;

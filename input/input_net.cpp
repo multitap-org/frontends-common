@@ -46,8 +46,10 @@ static uint32_t pad_device(InputNet* net, InputSystem* system, uint32_t peer, ui
     InputDevice* device = input_devices_find(&system->devices, entry->device);
     if (device != nullptr)
     {
-        device->game_only = true;   // plays (and the game's hotkeys); never the menus
+        device->game_only = !net->join[peer].interface;   // plays (and the game's hotkeys); the menus only if let
         device->game_hotkeys = net->hotkeys[peer];
+        device->join_from = net->join[peer].from;
+        device->join_beside = net->join[peer].beside;
         // Never "looks fake": a phone's stick may be held at an edge when its
         // first state arrives, which the router would take for a stuck receiver.
         device->ignore = InputIgnore::no;
@@ -175,6 +177,34 @@ int32_t input_net_peer_port(const InputNet* net, const InputSystem* system, uint
     return INPUT_NO_PORT;
 }
 
+void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const InputNetJoin* join)
+{
+    if (peer >= NET_MAX_PEERS)
+    {
+        return;
+    }
+    InputNetJoin* now = &net->join[peer];
+    if (now->from == join->from && now->beside == join->beside && now->interface == join->interface)
+    {
+        return;
+    }
+    *now = *join;
+    for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
+    {
+        if (!net->pads[peer][pad].active)
+        {
+            continue;
+        }
+        InputDevice* device = input_devices_find(&system->devices, net->pads[peer][pad].device);
+        if (device != nullptr)
+        {
+            device->game_only = !join->interface;
+            device->join_from = join->from;
+            device->join_beside = join->beside;
+        }
+    }
+}
+
 void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer)
 {
     if (peer >= NET_MAX_PEERS)
@@ -182,6 +212,7 @@ void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer)
         return;
     }
     net->hotkeys[peer] = false;   // the slot may go to another device
+    net->join[peer] = InputNetJoin{};
     for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
     {
         InputNetPad* entry = &net->pads[peer][pad];
