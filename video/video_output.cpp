@@ -346,8 +346,11 @@ void video_output_skip(VideoOutput* output)
     {
         VideoOutputView* view = &output->views[i];
         view->ready = false;
+        view->plain = false;
         view->chain.ready = false;
         view->gl_chain.ready = false;
+        view->picture.ready = false;
+        view->gl_picture.ready = false;
         view->source = nullptr;
     }
 }
@@ -388,7 +391,11 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
         for (uint32_t i = 0; i < VIDEO_OUTPUT_MAX_VIEWS; i++)
         {
             VideoOutputView* view = &output->views[i];
-            if (view->ready && view->source != nullptr)
+            if (view->ready && view->source != nullptr && view->plain)
+            {
+                gl_picture_record(&view->gl_picture, &shell->gl, &view->source->gl);
+            }
+            else if (view->ready && view->source != nullptr)
             {
                 gl_shader_chain_record(&view->gl_chain, &shell->gl, &view->source->gl);
             }
@@ -425,12 +432,17 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
     shader_chain_record(&output->chain, library, command_buffer, &source->vulkan);
     shader_chain_record(&output->compare_chain, library, command_buffer, &source->vulkan);   // (when compared)
     // The views', one after another. Two views of one texture (a DS's
-    // screens) each blit their part: each chain's barriers take the texture
-    // from sampled to transfer source and back, so they chain in order.
+    // screens) each blit their part: each chain's (and each picture's)
+    // barriers take the texture from sampled to transfer source and back, so
+    // they chain in order.
     for (uint32_t i = 0; i < VIDEO_OUTPUT_MAX_VIEWS; i++)
     {
         VideoOutputView* view = &output->views[i];
-        if (view->ready && view->source != nullptr)
+        if (view->ready && view->source != nullptr && view->plain)
+        {
+            picture_record(&view->picture, command_buffer, &view->source->vulkan);
+        }
+        else if (view->ready && view->source != nullptr)
         {
             shader_chain_record(&view->chain, library, command_buffer, &view->source->vulkan);
         }
@@ -556,8 +568,11 @@ bool video_output_prepare_view(VideoOutput* output, const ShaderLibrary* library
     }
     VideoOutputView* view = &output->views[index];
     view->ready = false;
+    view->plain = false;
     view->source = source;
     view->used = true;
+    view->picture.ready = false;
+    view->gl_picture.ready = false;
     if (!view_stages_current(output, library, shell, view))
     {
         return false;
@@ -574,6 +589,49 @@ bool video_output_prepare_view(VideoOutput* output, const ShaderLibrary* library
     return view->ready;
 }
 
+bool video_output_prepare_view_plain(VideoOutput* output, AppShell* shell, uint32_t index, VideoTexture* source,
+                                     const ViewportResult* viewport)
+{
+    if (index >= VIDEO_OUTPUT_MAX_VIEWS || source == nullptr)
+    {
+        return false;
+    }
+    VideoOutputView* view = &output->views[index];
+    view->ready = false;
+    view->plain = true;
+    view->source = source;
+    view->used = true;
+    view->chain.ready = false;   // records nothing this frame
+    view->gl_chain.ready = false;
+    if (shell->api == GpuApi::gl)
+    {
+        output->on_gl = true;
+        view->ready = gl_picture_prepare(&view->gl_picture, &shell->gl, &source->gl, source->has_content, viewport);
+    }
+    else
+    {
+        view->ready = picture_prepare(&view->picture, &shell->vulkan, &source->vulkan, viewport);
+    }
+    return view->ready;
+}
+
+void video_output_free_view_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t index)
+{
+    if (index >= VIDEO_OUTPUT_MAX_VIEWS)
+    {
+        return;
+    }
+    VideoOutputView* view = &output->views[index];
+    if (shell->api == GpuApi::gl)
+    {
+        gl_shader_chain_destroy(&view->gl_chain, &shell->gl);
+    }
+    else
+    {
+        shader_chain_destroy(&view->chain, library, &shell->vulkan);
+    }
+}
+
 bool video_output_view_image(const VideoOutput* output, uint32_t index, ShownImage* image)
 {
     if (index >= VIDEO_OUTPUT_MAX_VIEWS || !output->views[index].ready)
@@ -581,6 +639,14 @@ bool video_output_view_image(const VideoOutput* output, uint32_t index, ShownIma
         return false;
     }
     const VideoOutputView* view = &output->views[index];
+    if (view->plain && view->source != nullptr)
+    {
+        if (output->on_gl)
+        {
+            return gl_picture_shown_image(&view->gl_picture, &view->source->gl, 0.0f, 0.0f, image);
+        }
+        return picture_shown_image(&view->picture, &view->source->vulkan, view->source->ui_texture, 0.0f, 0.0f, image);
+    }
     if (output->on_gl)
     {
         return gl_shader_chain_shown_image(&view->gl_chain, 0.0f, 0.0f, image);
@@ -600,10 +666,12 @@ void video_output_free_views(VideoOutput* output, const ShaderLibrary* library, 
         if (shell->api == GpuApi::gl)
         {
             gl_shader_chain_destroy(&view->gl_chain, &shell->gl);
+            gl_picture_destroy(&view->gl_picture, &shell->gl);
         }
         else
         {
             shader_chain_destroy(&view->chain, library, &shell->vulkan);
+            picture_destroy(&view->picture, &shell->vulkan);
         }
         *view = VideoOutputView{};
     }

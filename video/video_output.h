@@ -33,7 +33,12 @@
 // gets video_output_prepare_view() and video_output_view_image(); its own
 // chain holds the stages' presets and parameters, with its own images and
 // frame history, at that view's size. video_output_free_views() frees the
-// views' chains that went. No screen effect and no compare on views.
+// views' chains that went. No screen effect and no compare on views. A view
+// drawn without the stages (one smaller than the main one, or where its chain
+// can't run) gets video_output_prepare_view_plain(): the plain picture with
+// the viewport's filter (vk_picture.h / gl_picture.h, sharp bilinear
+// included), its own copy; video_output_free_view_chain() frees the chain of
+// a view that stops needing it.
 
 #include <cstdint>
 #include <string>
@@ -56,14 +61,18 @@ struct VideoTexture;
 constexpr uint32_t VIDEO_OUTPUT_MAX_VIEWS = 16;
 
 // One view's chain (video_output_prepare_view): the same presets and
-// parameters as the stages, its own images and history.
+// parameters as the stages, its own images and history. Or, drawn plain
+// (video_output_prepare_view_plain), its own picture with the filter's copy.
 struct VideoOutputView
 {
-    ShaderChain   chain    = {};
-    GlShaderChain gl_chain = {};
-    VideoTexture* source   = nullptr;   // this frame's picture (set by video_output_prepare_view)
-    bool          ready    = false;     // records this frame
-    bool          used     = false;     // has had a chain since it was last freed
+    ShaderChain   chain      = {};
+    GlShaderChain gl_chain   = {};
+    Picture       picture    = {};
+    GlPicture     gl_picture = {};
+    VideoTexture* source     = nullptr;   // this frame's picture (set by the prepare)
+    bool          ready      = false;     // records this frame
+    bool          plain      = false;     // this frame through `picture`, not the chain
+    bool          used       = false;     // has had a chain or a picture since it was last freed
 };
 
 // The picture before the changes, for its left half (piccolo: ALTERNATE held in
@@ -195,8 +204,20 @@ bool video_output_compare_image(const VideoOutput* output, const VideoTexture* s
 bool video_output_prepare_view(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t index,
                                VideoTexture* source, const ViewportResult* viewport);
 
-// What the GUI draws for view `index` (its output 1:1 at the viewport's
-// place). False when it wasn't prepared this frame.
+// View `index` of `source` this frame without the stages: the plain picture
+// with the viewport's filter (its prescale for sharp bilinear), from its own
+// copy (made when its size changes, which waits for the GPU). The view's
+// chain is left as it is. False: nothing to draw. After video_output_skip().
+bool video_output_prepare_view_plain(VideoOutput* output, AppShell* shell, uint32_t index, VideoTexture* source,
+                                     const ViewportResult* viewport);
+
+// Frees view `index`'s chain (it's drawn plain now). Waits for the GPU only
+// when it had one.
+void video_output_free_view_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t index);
+
+// What the GUI draws for view `index` (a chain's output 1:1 at the
+// viewport's place; a plain one with its filter). False when it wasn't
+// prepared this frame.
 bool video_output_view_image(const VideoOutput* output, uint32_t index, ShownImage* image);
 
 // Frees the chains of views `from` and up (the views went). Waits for the GPU
