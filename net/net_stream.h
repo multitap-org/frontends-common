@@ -51,6 +51,18 @@
 // tray, the device leaving or stopping its stream: then the game pauses).
 // A go_headless the host can't do (no game, not streaming, another device
 // holds it) is answered with the current state.
+//
+//   host -> client  stream_console  number u8 | short name | full name
+//
+// Which console the stream shows (Andrés, 2026-12-16: a piccoletto guest
+// plays the link cable console of its own port): number 1 is the game's own
+// console, 2.. the link cable's (GBA 2, GAME BOY ADVANCE 2: the names come
+// from the host, which knows the system). Sent with stream_info at the start
+// and whenever the peer's console changes (a PORT MANAGER move, a console
+// starting or stopping); a new console's picture starts with a keyframe.
+// A host that runs one console may send it or not: no stream_console means
+// console 1. A client that doesn't know the type ignores it (control
+// messages it doesn't read are dropped), so old clients keep working.
 
 #include <cstddef>
 #include <cstdint>
@@ -67,6 +79,8 @@ constexpr uint8_t NET_STREAM_TUNING = 74;
 constexpr uint8_t NET_STREAM_TUNING_RESULT = 75;
 constexpr uint8_t NET_STREAM_GO_HEADLESS = 76;
 constexpr uint8_t NET_STREAM_HEADLESS_STATE = 77;
+// 78 is NET_GUEST_PORT_MESSAGE (multitap-net's net_guest.h).
+constexpr uint8_t NET_STREAM_CONSOLE = 79;
 constexpr uint8_t NET_STREAM_MAX_DELAY_MS = 50;
 constexpr uint8_t NET_STREAM_MAX_RUN_AHEAD = 4;
 
@@ -89,6 +103,16 @@ struct NetStreamInfo
     double           aspect = 0.0;        // as the core's geometry says (0 = width / height)
     double           fps = 0.0;
     double           sample_rate = 0.0;
+};
+
+// stream_console's names are cut to this many bytes (on a UTF-8 boundary).
+constexpr size_t NET_STREAM_CONSOLE_NAME_MAX = 64;
+
+struct NetStreamConsole
+{
+    uint32_t    number = 1;    // 1 = the game's own console; 2.. the link cable's
+    std::string short_name;    // GBA 2 ("" for console 1 alone: nothing to tell apart)
+    std::string full_name;     // GAME BOY ADVANCE 2
 };
 
 enum class NetStreamDelay : uint8_t
@@ -123,6 +147,9 @@ size_t net_stream_write_go_headless(uint8_t* out, size_t capacity, bool on);
 bool   net_stream_read_go_headless(const uint8_t* data, size_t size, bool* on);
 size_t net_stream_write_headless_state(uint8_t* out, size_t capacity, bool on, bool yours);
 bool   net_stream_read_headless_state(const uint8_t* data, size_t size, bool* on, bool* yours);
+size_t net_stream_write_console(uint8_t* out, size_t capacity, const NetStreamConsole* console);
+// False on a damaged message or a number 0.
+bool   net_stream_read_console(const uint8_t* data, size_t size, NetStreamConsole* console);
 
 // --- sending ------------------------------------------------------------------
 

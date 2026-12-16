@@ -1,6 +1,7 @@
-// Remote play on the host's thread: codes the frame the frontend handed over
-// and sends video, audio and stream info per peer (net_service.h). The thread
-// itself is net_service.cpp.
+// Remote play on the host's thread: codes the frame each source handed over
+// and sends video, audio, stream info and stream console per peer, each peer
+// from the source it watches (net_service.h). The thread itself is
+// net_service.cpp.
 
 #include "net_service.h"
 
@@ -19,8 +20,11 @@ void net_service_stream_peer_clear(NetServiceStream* stream, uint32_t peer)
         return;
     }
     stream->flags[peer] = 0;
+    stream->source[peer] = 0;
     stream->keyframe_wanted[peer] = false;
     stream->info_wanted[peer] = false;
+    stream->console_wanted[peer] = false;
+    stream->console_sent_serial[peer] = 0;
 }
 
 static bool same_info(const NetStreamInfo* a, const NetStreamInfo* b)
@@ -29,40 +33,80 @@ static bool same_info(const NetStreamInfo* a, const NetStreamInfo* b)
            a->fps == b->fps && a->sample_rate == b->sample_rate;
 }
 
-// Remote play: takes what the frontend handed over, codes it (without the
-// lock: only the thread uses the encoders), then sends it to the peers
-// streaming (with the lock: NetAccess). Called after each poll.
-void net_service_stream_send(NetService* service)
+// What one source has for this pass, taken under `frame_lock`.
+struct SourceTake
+{
+    bool             video = false;
+    uint32_t         width = 0;
+    uint32_t         height = 0;
+    FramePixelFormat format = FramePixelFormat::rgb565;
+    uint32_t         frame = 0;
+    uint32_t         audio_frame = 0;
+    NetStreamInfo    info;
+};
+
+// Under `frame_lock`: the frame and audio the frontend handed over move to
+// the thread's side. The last stream_info handed over is taken even when
+// there is no new frame: audio goes out with its sample rate. A piece sent
+// with rate 0 (audio submitted before the frame, or a core repeating frames)
+// is thrown away by the client (net_client_service_audio.cpp), a dropout
+// every time. A new stream_console is copied only when it changed.
+static void source_take(NetServiceSource* source, SourceTake* take)
+{
+    if (source->video_ready)
+    {
+        source->pixels.swap(source->work_pixels);
+        take->width = source->width;
+        take->height = source->height;
+        take->format = source->format;
+        take->frame = source->frame;
+        source->video_ready = false;
+        take->video = true;
+    }
+    take->info = source->info;
+    source->work_audio.clear();
+    source->work_audio.swap(source->audio);
+    take->audio_frame = source->audio_frame;
+    if (source->work_console_serial != source->console_serial)
+    {
+        source->work_console = source->console;
+        source->work_console_serial = source->console_serial;
+    }
+}
+
+// Sends one coded frame to a peer in chunks; false when the frame had no
+// chunk to send.
+static bool send_video(NetService* service, uint32_t peer, uint32_t frame, bool keyframe, const uint8_t* coded,
+                       size_t size)
 {
     NetServiceStream* stream = &service->stream;
-    bool video = false;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    FramePixelFormat format = FramePixelFormat::rgb565;
-    uint32_t frame = 0;
-    uint32_t audio_frame = 0;
-    NetStreamInfo info;
-    service->frame_lock.lock();
-    if (stream->video_ready)
+    uint8_t* packet = stream->packet.data();
+    uint32_t chunks = net_stream_chunk_count(size);
+    for (uint32_t chunk = 0; chunk < chunks; chunk++)
     {
-        stream->pixels.swap(stream->work_pixels);
-        width = stream->width;
-        height = stream->height;
-        format = stream->format;
-        frame = stream->frame;
-        stream->video_ready = false;
-        video = true;
+        size_t packet_size = net_stream_write_video(packet, stream->packet.size(), frame, keyframe, coded, size, chunk);
+        if (packet_size == 0)
+        {
+            // Nothing was written: a frame over NET_STREAM_MAX_CHUNKS (a
+            // noisy picture's keyframe) has no chunk to send. Not a 0-byte
+            // packet per chunk: the frame is skipped, and a keyframe stays
+            // wanted.
+            return false;
+        }
+        net_access_send(&service->access, peer, NetChannel::stream, packet, packet_size);
     }
-    // The last stream_info handed over, even when this poll has no new frame:
-    // audio goes out with its sample rate. A piece sent with rate 0 (audio
-    // submitted before the frame, or a core repeating frames) is thrown away
-    // by the client (net_client_service_audio.cpp), a dropout every time.
-    info = stream->info;
-    stream->work_audio.clear();
-    stream->work_audio.swap(stream->audio);
-    audio_frame = stream->audio_frame;
-    service->frame_lock.unlock();
-    if (!video && stream->work_audio.empty())
+    return true;
+}
+
+// One source's pass: codes its frame when a peer on it wants video, then
+// sends each peer on it what it is owed. Takes `lock` itself.
+static void source_send(NetService* service, uint32_t index, const SourceTake* take)
+{
+    NetServiceStream* stream = &service->stream;
+    NetServiceSource* source = &stream->sources[index];
+    // Nothing new: no lock taken (the thread polls every millisecond). An
+    // owed stream_console goes with the source's next frame or audio.
+    if (!take->video && source->work_audio.empty())
     {
         return;
     }
@@ -72,6 +116,10 @@ void net_service_stream_send(NetService* service)
     bool any_video = false;
     for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
     {
+        if (stream->flags[peer] == 0 || stream->source[peer] != index)
+        {
+            continue;
+        }
         bool wants_video = (stream->flags[peer] & NET_STREAM_WANT_VIDEO) != 0;
         any_video = any_video || wants_video;
         any_key = any_key || (wants_video && stream->keyframe_wanted[peer]);
@@ -80,85 +128,104 @@ void net_service_stream_send(NetService* service)
 
     size_t coded_size = 0;
     size_t key_size = 0;
-    if (video && any_video)
+    if (take->video && any_video)
     {
-        size_t most = frame_delta_max_size(width, height, format);
-        stream->coded.resize(most);
-        coded_size = frame_delta_encode(&stream->encoder, stream->work_pixels.data(), width, height, format, false,
-                                        stream->coded.data());
+        size_t most = frame_delta_max_size(take->width, take->height, take->format);
+        source->coded.resize(most);
+        coded_size = frame_delta_encode(&source->encoder, source->work_pixels.data(), take->width, take->height,
+                                        take->format, false, source->coded.data());
         if (any_key)
         {
-            stream->key_coded.resize(most);
-            key_size = frame_delta_encode(&stream->key_encoder, stream->work_pixels.data(), width, height, format,
-                                          true, stream->key_coded.data());
+            source->key_coded.resize(most);
+            key_size = frame_delta_encode(&source->key_encoder, source->work_pixels.data(), take->width, take->height,
+                                          take->format, true, source->key_coded.data());
         }
     }
-    bool keyframe_delta = frame_delta_is_keyframe(stream->coded.data(), coded_size);   // the first, or a new size
+    bool keyframe_delta = frame_delta_is_keyframe(source->coded.data(), coded_size);   // the first, or a new size
 
-    stream->packet.resize(NET_STREAM_VIDEO_HEADER + NET_STREAM_CHUNK + NET_STREAM_AUDIO_HEADER +
-                          NET_STREAM_AUDIO_PIECE * 4);
     uint8_t* packet = stream->packet.data();
     service->lock.lock();
-    bool info_changed = video && !same_info(&info, &stream->sent_info);
+    bool info_changed = take->video && !same_info(&take->info, &source->sent_info);
     for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
     {
         uint8_t flags = stream->flags[peer];
-        if (flags == 0)
+        if (flags == 0 || stream->source[peer] != index)
         {
             continue;
         }
-        if (video && (info_changed || stream->info_wanted[peer]))
+        if (take->video && (info_changed || stream->info_wanted[peer]))
         {
-            size_t size = net_stream_write_info(packet, stream->packet.size(), &info);
+            size_t size = net_stream_write_info(packet, stream->packet.size(), &take->info);
             // Owed again when the send fails: a stream_info that never went
             // is never resent otherwise, and the client plays with its
             // fallbacks (fps 60, no size) without knowing why.
             stream->info_wanted[peer] = !net_access_send(&service->access, peer, NetChannel::control, packet, size);
         }
+        if (stream->console_wanted[peer] || stream->console_sent_serial[peer] != source->work_console_serial)
+        {
+            size_t size = net_stream_write_console(packet, stream->packet.size(), &source->work_console);
+            // Owed again when the send fails, like stream_info.
+            bool sent = size > 0 && net_access_send(&service->access, peer, NetChannel::control, packet, size);
+            stream->console_wanted[peer] = !sent;
+            if (sent)
+            {
+                stream->console_sent_serial[peer] = source->work_console_serial;
+            }
+        }
         if (coded_size > 0 && (flags & NET_STREAM_WANT_VIDEO) != 0)
         {
             bool key = stream->keyframe_wanted[peer] && key_size > 0 && !keyframe_delta;
-            const uint8_t* coded = key ? stream->key_coded.data() : stream->coded.data();
+            // Owed a keyframe that wasn't made: no delta either, it would
+            // land on another picture (a source switch, a lost frame).
+            bool skip = stream->keyframe_wanted[peer] && !key && !keyframe_delta;
+            const uint8_t* coded = key ? source->key_coded.data() : source->coded.data();
             size_t size = key ? key_size : coded_size;
-            uint32_t chunks = net_stream_chunk_count(size);
-            bool all_sent = true;
-            for (uint32_t chunk = 0; chunk < chunks; chunk++)
-            {
-                size_t packet_size =
-                    net_stream_write_video(packet, stream->packet.size(), frame, key || keyframe_delta, coded, size, chunk);
-                if (packet_size == 0)
-                {
-                    // Nothing was written: a frame over NET_STREAM_MAX_CHUNKS
-                    // (a noisy picture's keyframe) has no chunk to send. Not
-                    // a 0-byte packet per chunk: the frame is skipped, and a
-                    // keyframe stays wanted.
-                    all_sent = false;
-                    break;
-                }
-                net_access_send(&service->access, peer, NetChannel::stream, packet, packet_size);
-            }
-            if (all_sent && (key || keyframe_delta))
+            if (!skip && send_video(service, peer, take->frame, key || keyframe_delta, coded, size) &&
+                (key || keyframe_delta))
             {
                 stream->keyframe_wanted[peer] = false;
             }
         }
-        if (!stream->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)
+        if (!source->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)
         {
-            uint32_t total = static_cast<uint32_t>(stream->work_audio.size() / 2);
+            uint32_t total = static_cast<uint32_t>(source->work_audio.size() / 2);
             for (uint32_t first = 0; first < total && first <= 0xFFFF; first += NET_STREAM_AUDIO_PIECE)
             {
                 uint32_t count = total - first < NET_STREAM_AUDIO_PIECE ? total - first : NET_STREAM_AUDIO_PIECE;
-                size_t size = net_stream_write_audio(packet, stream->packet.size(), audio_frame, info.sample_rate,
-                                                     stream->work_audio.data(), first, count);
+                size_t size = net_stream_write_audio(packet, stream->packet.size(), take->audio_frame,
+                                                     take->info.sample_rate, source->work_audio.data(), first, count);
                 net_access_send(&service->access, peer, NetChannel::stream, packet, size);
             }
         }
     }
     if (info_changed)
     {
-        stream->sent_info = info;
+        source->sent_info = take->info;
     }
     service->lock.unlock();
+}
+
+// Remote play: takes what the frontend handed over, codes it (without the
+// lock: only the thread uses the encoders), then sends it to the peers
+// streaming (with the lock: NetAccess). Called after each poll.
+void net_service_stream_send(NetService* service)
+{
+    NetServiceStream* stream = &service->stream;
+    SourceTake takes[NET_SERVICE_MAX_SOURCES];
+    service->frame_lock.lock();
+    for (uint32_t s = 0; s < NET_SERVICE_MAX_SOURCES; s++)
+    {
+        source_take(&stream->sources[s], &takes[s]);
+    }
+    service->frame_lock.unlock();
+
+    // The packet buffer is the thread's: sized once, the same for every source.
+    stream->packet.resize(NET_STREAM_VIDEO_HEADER + NET_STREAM_CHUNK + NET_STREAM_AUDIO_HEADER +
+                          NET_STREAM_AUDIO_PIECE * 4);
+    for (uint32_t s = 0; s < NET_SERVICE_MAX_SOURCES; s++)
+    {
+        source_send(service, s, &takes[s]);
+    }
 }
 
 void net_service_set_stream(NetService* service, uint32_t peer, uint8_t flags)
@@ -173,7 +240,22 @@ void net_service_set_stream(NetService* service, uint32_t peer, uint8_t flags)
     {
         service->stream.keyframe_wanted[peer] = true;
         service->stream.info_wanted[peer] = true;
+        service->stream.console_wanted[peer] = true;
     }
+}
+
+void net_service_set_stream_source(NetService* service, uint32_t peer, uint32_t source)
+{
+    if (peer >= NET_MAX_PEERS || source >= NET_SERVICE_MAX_SOURCES || service->stream.source[peer] == source)
+    {
+        return;
+    }
+    service->stream.source[peer] = static_cast<uint8_t>(source);
+    // The new source's picture is another one: its deltas mean nothing to
+    // the client until a keyframe; and its size, timing and name are told.
+    service->stream.keyframe_wanted[peer] = true;
+    service->stream.info_wanted[peer] = true;
+    service->stream.console_wanted[peer] = true;
 }
 
 void net_service_request_keyframe(NetService* service, uint32_t peer)
@@ -196,28 +278,62 @@ bool net_service_streaming(const NetService* service)
     return false;
 }
 
-void net_service_submit_frame(NetService* service, const uint8_t* pixels, uint32_t width, uint32_t height,
-                              FramePixelFormat format, uint32_t frame, const NetStreamInfo* info)
+bool net_service_streaming_source(const NetService* service, uint32_t source)
 {
+    for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
+    {
+        if (service->stream.flags[peer] != 0 && service->stream.source[peer] == source)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void net_service_submit_frame(NetService* service, uint32_t source, const uint8_t* pixels, uint32_t width,
+                              uint32_t height, FramePixelFormat format, uint32_t frame, const NetStreamInfo* info)
+{
+    if (source >= NET_SERVICE_MAX_SOURCES)
+    {
+        return;
+    }
     size_t bytes = static_cast<size_t>(width) * height * frame_pixel_bytes(format);
     service->frame_lock.lock();
-    NetServiceStream* stream = &service->stream;
-    stream->pixels.resize(bytes);   // grows to the largest picture once, then stays
-    std::memcpy(stream->pixels.data(), pixels, bytes);
-    stream->width = width;
-    stream->height = height;
-    stream->format = format;
-    stream->frame = frame;
-    stream->info = *info;
-    stream->video_ready = true;
+    NetServiceSource* to = &service->stream.sources[source];
+    to->pixels.resize(bytes);   // grows to the largest picture once, then stays
+    std::memcpy(to->pixels.data(), pixels, bytes);
+    to->width = width;
+    to->height = height;
+    to->format = format;
+    to->frame = frame;
+    to->info = *info;
+    to->video_ready = true;
     service->frame_lock.unlock();
 }
 
-void net_service_submit_audio(NetService* service, const int16_t* samples, size_t count, uint32_t frame)
+void net_service_submit_audio(NetService* service, uint32_t source, const int16_t* samples, size_t count,
+                              uint32_t frame)
 {
+    if (source >= NET_SERVICE_MAX_SOURCES)
+    {
+        return;
+    }
     service->frame_lock.lock();
-    NetServiceStream* stream = &service->stream;
-    stream->audio.insert(stream->audio.end(), samples, samples + count * 2);
-    stream->audio_frame = frame;
+    NetServiceSource* to = &service->stream.sources[source];
+    to->audio.insert(to->audio.end(), samples, samples + count * 2);
+    to->audio_frame = frame;
+    service->frame_lock.unlock();
+}
+
+void net_service_set_console(NetService* service, uint32_t source, const NetStreamConsole* console)
+{
+    if (source >= NET_SERVICE_MAX_SOURCES)
+    {
+        return;
+    }
+    service->frame_lock.lock();
+    NetServiceSource* to = &service->stream.sources[source];
+    to->console = *console;
+    to->console_serial++;
     service->frame_lock.unlock();
 }

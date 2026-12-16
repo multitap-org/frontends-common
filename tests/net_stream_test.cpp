@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "net_stream.h"
@@ -155,7 +156,7 @@ int main()
     info.aspect = 4.0 / 3.0;
     info.fps = 60.098811862348;
     info.sample_rate = 32040.5;
-    uint8_t out[128];
+    uint8_t out[256];
     NetStreamInfo read;
     size_t info_size = net_stream_write_info(out, sizeof(out), &info);
     check(net_stream_read_info(out, info_size, &read) && read.width == 256 && read.height == 224 &&
@@ -194,6 +195,29 @@ int main()
     headless_size = net_stream_write_headless_state(out, sizeof(out), true, false);
     check(net_stream_read_headless_state(out, headless_size, &on, &yours) && on && !yours, "headless_state read");
     check(!net_stream_read_headless_state(out, headless_size - 1, &on, &yours), "a short headless_state refused");
+
+    NetStreamConsole console;
+    console.number = 3;
+    console.short_name = "GBA 3";
+    console.full_name = "GAME BOY ADVANCE 3";
+    NetStreamConsole read_console;
+    size_t console_size = net_stream_write_console(out, sizeof(out), &console);
+    check(net_stream_read_console(out, console_size, &read_console) && read_console.number == 3 &&
+              read_console.short_name == "GBA 3" && read_console.full_name == "GAME BOY ADVANCE 3",
+          "stream_console read");
+    check(!net_stream_read_console(out, console_size - 1, &read_console), "a short stream_console refused");
+    out[1] = 0;
+    check(!net_stream_read_console(out, console_size, &read_console), "a stream_console for console 0 refused");
+    console.number = 0;
+    check(net_stream_write_console(out, sizeof(out), &console) == 0, "console 0 isn't written");
+    console.number = 2;
+    console.short_name = std::string(100, 'x');
+    console_size = net_stream_write_console(out, sizeof(out), &console);
+    check(net_stream_read_console(out, console_size, &read_console) &&
+              read_console.short_name.size() == NET_STREAM_CONSOLE_NAME_MAX,
+          "a long console name is cut");
+    NetStreamInfo not_info;
+    check(!net_stream_read_info(out, console_size, &not_info), "stream_console isn't taken for stream_info");
 
     if (g_failures == 0)
     {

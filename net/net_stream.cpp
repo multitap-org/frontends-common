@@ -127,6 +127,48 @@ bool net_stream_read_info(const uint8_t* data, size_t size, NetStreamInfo* info)
     return true;
 }
 
+static void put_name(NetWriter* writer, const std::string* name)
+{
+    size_t length = net_wire_utf8_cut(name->c_str(), name->size(), NET_STREAM_CONSOLE_NAME_MAX);
+    net_wire_put_text(writer, name->c_str(), length);
+}
+
+size_t net_stream_write_console(uint8_t* out, size_t capacity, const NetStreamConsole* console)
+{
+    if (console->number == 0 || console->number > 255)
+    {
+        return 0;
+    }
+    NetWriter writer = {out, capacity, 0, true};
+    net_wire_put_u8(&writer, NET_STREAM_CONSOLE);
+    net_wire_put_u8(&writer, static_cast<uint8_t>(console->number));
+    put_name(&writer, &console->short_name);
+    put_name(&writer, &console->full_name);
+    return writer.ok ? writer.size : 0;
+}
+
+bool net_stream_read_console(const uint8_t* data, size_t size, NetStreamConsole* console)
+{
+    NetReader reader;
+    reader.data = data;
+    reader.size = size;
+    if (net_wire_get_u8(&reader) != NET_STREAM_CONSOLE)
+    {
+        return false;
+    }
+    NetStreamConsole read;
+    read.number = net_wire_get_u8(&reader);
+    net_wire_get_text(&reader, &read.short_name);
+    net_wire_get_text(&reader, &read.full_name);
+    if (!net_wire_done(&reader) || read.number == 0 || read.short_name.size() > NET_STREAM_CONSOLE_NAME_MAX ||
+        read.full_name.size() > NET_STREAM_CONSOLE_NAME_MAX)
+    {
+        return false;
+    }
+    *console = read;
+    return true;
+}
+
 size_t net_stream_write_tuning(uint8_t* out, size_t capacity, uint8_t type, const NetStreamTuning* tuning)
 {
     if (capacity < 5)

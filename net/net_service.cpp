@@ -130,11 +130,15 @@ bool net_service_start(NetService* service, uint16_t port, const NetDeviceInfo* 
     service->discovery_failed = false;
     for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
     {
-        service->stream.flags[peer] = 0;
+        net_service_stream_peer_clear(&service->stream, peer);
     }
-    service->stream.encoder = FrameDeltaEncoder{};
-    service->stream.key_encoder = FrameDeltaEncoder{};
-    service->stream.sent_info = NetStreamInfo{};
+    for (uint32_t s = 0; s < NET_SERVICE_MAX_SOURCES; s++)
+    {
+        NetServiceSource* source = &service->stream.sources[s];
+        source->encoder = FrameDeltaEncoder{};
+        source->key_encoder = FrameDeltaEncoder{};
+        source->sent_info = NetStreamInfo{};
+    }
     if (!net_access_create(&service->access, port, info, identity, trust_path))
     {
         net_access_destroy(&service->access);

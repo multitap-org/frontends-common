@@ -57,10 +57,20 @@ struct NetServiceSlot
 };
 
 // Remote play (net_stream.h), done on the thread: the frontend hands over
-// each frame it shows and the audio of the frames it ran; the thread codes
-// the frame once (frame_delta.h: one delta for every device; a keyframe only
-// for the ones that need it) and sends both to the devices streaming.
-struct NetServiceStream
+// each frame it shows and the audio of the frames it ran, per source; the
+// thread codes each source's frame once (frame_delta.h: one delta for every
+// device on that source; a keyframe only for the ones that need it) and
+// sends both to the devices streaming it.
+//
+// A source is one console (Andrés, 2026-12-16: a piccoletto guest plays the
+// link cable console of its own port): source 0 is the game's own console,
+// source N the link cable's console N + 1. Each streaming device watches one
+// source (0 unless the frontend says otherwise); devices on the same source
+// share its coding, so a source costs one encoder however many watch it, and
+// a source nobody watches costs nothing.
+constexpr uint32_t NET_SERVICE_MAX_SOURCES = 8;   // as many as the ports (INPUT_PORT_COUNT)
+
+struct NetServiceSource
 {
     // Handed over by the frontend (under `frame_lock`).
     std::vector<uint8_t> pixels;
@@ -72,20 +82,32 @@ struct NetServiceStream
     std::vector<int16_t> audio;              // stereo pairs since the thread last took them
     uint32_t             audio_frame = 0;
     NetStreamInfo        info;
+    NetStreamConsole     console;            // what stream_console says (net_service_set_console)
+    uint32_t             console_serial = 0; // counts the changes of `console`
     // The thread's own.
     std::vector<uint8_t> work_pixels;
     std::vector<int16_t> work_audio;
-    FrameDeltaEncoder    encoder;            // the deltas everyone gets
+    FrameDeltaEncoder    encoder;            // the deltas everyone on this source gets
     FrameDeltaEncoder    key_encoder;        // keyframes, for who asks
     std::vector<uint8_t> coded;
     std::vector<uint8_t> key_coded;
-    std::vector<uint8_t> packet;
-    NetStreamInfo        sent_info;          // the last stream_info sent
+    NetStreamInfo        sent_info;          // the last stream_info sent for it
+    NetStreamConsole     work_console;       // `console` as the thread took it
+    uint32_t             work_console_serial = 0;
+};
+
+struct NetServiceStream
+{
+    NetServiceSource     sources[NET_SERVICE_MAX_SOURCES];
+    std::vector<uint8_t> packet;             // the thread's
     // Per peer, guarded by the service's `lock` (set by the frontend from
-    // stream_start / stream_stop / keyframe_request).
+    // stream_start / stream_stop / keyframe_request and the ports).
     uint8_t              flags[NET_MAX_PEERS] = {};      // NET_STREAM_WANT_*, 0 = not streaming
+    uint8_t              source[NET_MAX_PEERS] = {};     // the source it watches
     bool                 keyframe_wanted[NET_MAX_PEERS] = {};
     bool                 info_wanted[NET_MAX_PEERS] = {};
+    bool                 console_wanted[NET_MAX_PEERS] = {};      // stream_console owed (start, a new source)
+    uint32_t             console_sent_serial[NET_MAX_PEERS] = {}; // the source's console_serial it was told
 };
 
 struct NetServiceResolve;   // net_service_beacon.cpp
@@ -156,21 +178,33 @@ void net_service_set_share_folders(NetService* service, const NetShareFolderPath
 // --- remote play (net_service_stream.cpp) -------------------------------------
 
 // Locked: a peer starts (flags NET_STREAM_WANT_*) or stops (0) streaming. A
-// start gets stream_info and a keyframe first.
+// start gets stream_info, stream_console and a keyframe first.
 void net_service_set_stream(NetService* service, uint32_t peer, uint8_t flags);
+// Locked: the source a peer watches (0 = the game's own console). A change
+// sends it that source's stream_info and stream_console, then a keyframe.
+// Kept across stream_stop / stream_start; cleared when the peer goes.
+void net_service_set_stream_source(NetService* service, uint32_t peer, uint32_t source);
 // Locked: the peer lost a frame and needs a keyframe.
 void net_service_request_keyframe(NetService* service, uint32_t peer);
 // Locked: is any peer streaming? (The frontend hands frames over only then.)
 bool net_service_streaming(const NetService* service);
+// Locked: is any peer streaming this source? (Its frames are handed over
+// only then: a console nobody watches is never copied.)
+bool net_service_streaming_source(const NetService* service, uint32_t source);
 
-// Not locked (takes `frame_lock` briefly): the frame the frontend shows now,
+// Not locked (takes `frame_lock` briefly): the frame `source` shows now,
 // tightly packed in `format`, with its loop number and the stream's info. A
 // frame not taken yet is replaced (the thread codes the newest).
-void net_service_submit_frame(NetService* service, const uint8_t* pixels, uint32_t width, uint32_t height,
-                              FramePixelFormat format, uint32_t frame, const NetStreamInfo* info);
-// Not locked: the audio of the frames run in this loop (stereo pairs), added
-// to what the thread hasn't sent yet.
-void net_service_submit_audio(NetService* service, const int16_t* samples, size_t count, uint32_t frame);
+void net_service_submit_frame(NetService* service, uint32_t source, const uint8_t* pixels, uint32_t width,
+                              uint32_t height, FramePixelFormat format, uint32_t frame, const NetStreamInfo* info);
+// Not locked: the audio `source` made in this loop (stereo pairs), added to
+// what the thread hasn't sent yet.
+void net_service_submit_audio(NetService* service, uint32_t source, const int16_t* samples, size_t count,
+                              uint32_t frame);
+// Not locked: what stream_console says for `source` (its number and names);
+// the peers on it are told when it changes. Call it when it changes, not
+// every frame (the names are strings).
+void net_service_set_console(NetService* service, uint32_t source, const NetStreamConsole* console);
 
 // --- between net_service*.cpp (not for frontends) ---------------------------
 

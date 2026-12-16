@@ -167,14 +167,21 @@ int main(int argc, char** argv)
         stream_info.fps = 60.0;
         stream_info.sample_rate = 32040.0;
         std::vector<uint8_t> pixels(16 * 8 * 2, 0x55);
-        net_service_submit_frame(service, pixels.data(), 16, 8, FramePixelFormat::rgb565, 1, &stream_info);
+        net_service_submit_frame(service, 0, pixels.data(), 16, 8, FramePixelFormat::rgb565, 1, &stream_info);
         std::this_thread::sleep_for(std::chrono::milliseconds(100));   // the thread sends it
         std::vector<int16_t> audio(64 * 2, 100);
-        net_service_submit_audio(service, audio.data(), 64, 1);
+        net_service_submit_audio(service, 0, audio.data(), 64, 1);
         bool got_audio = false;
         double audio_rate = -1.0;
         for (int i = 0; i < 100 && !got_audio; i++)
         {
+            // Audio keeps coming, as from a running game, still with no new
+            // frame: ENet may drop an unreliable piece (its throttle), and
+            // one lost piece mustn't fail the check.
+            if (i % 10 == 9)
+            {
+                net_service_submit_audio(service, 0, audio.data(), 64, 1);
+            }
             NetClientEvent client_event;
             while (net_client_poll(client, &client_event))
             {
@@ -194,6 +201,95 @@ int main(int argc, char** argv)
         }
         check(got_audio, "audio alone reached the client");
         check(audio_rate == 32040.0, "audio sent without a new frame carries the stream's sample rate");
+        // Two sources (the link cable's consoles): the peer moved to source 1
+        // is told its console, then gets source 1's picture from a keyframe,
+        // never source 0's. Before the big frame below: coding that one
+        // holds the thread up, ENet's round trip jumps and its throttle then
+        // drops most unreliable packets for a while.
+        {
+            NetStreamConsole console;
+            console.number = 2;
+            console.short_name = "GBA 2";
+            console.full_name = "GAME BOY ADVANCE 2";
+            net_service_set_console(service, 1, &console);
+            net_service_lock(service);
+            net_service_set_stream_source(service, host_peer, 1);
+            check(net_service_streaming_source(service, 1), "the peer streams source 1");
+            check(!net_service_streaming_source(service, 0), "nobody streams source 0 any more");
+            net_service_unlock(service);
+            std::vector<uint8_t> first(16 * 8 * 2, 0x55);
+            std::vector<uint8_t> second(16 * 8 * 2, 0x22);
+            NetStreamReceiver receiver;
+            bool got_console = false;
+            NetStreamConsole told;
+            uint32_t pictures = 0;
+            bool only_second = true;
+            for (uint32_t n = 3; n < 303 && (!got_console || pictures < 3); n++)
+            {
+                // Something changes (a delta each frame), never the two bytes checked.
+                second[2 + n % (second.size() - 2)] = static_cast<uint8_t>(n);
+                net_service_submit_frame(service, 0, first.data(), 16, 8, FramePixelFormat::rgb565, n, &stream_info);
+                net_service_submit_frame(service, 1, second.data(), 16, 8, FramePixelFormat::rgb565, n, &stream_info);
+                // With its audio, 1 to 3 pieces a frame, as a game's. On a
+                // busy machine ENet's throttle drops unreliable packets by a
+                // counter of packets sent: with video alone every keyframe
+                // asked for can land on a dropped turn, again and again.
+                std::vector<int16_t> sound(static_cast<size_t>(NET_STREAM_AUDIO_PIECE) * 2 * (1 + n % 3), 7);
+                net_service_submit_audio(service, 1, sound.data(), sound.size() / 2, n);
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                // The host's frontend: a keyframe_request (a lost frame) as
+                // piccolo answers it.
+                net_service_lock(service);
+                NetAccessEvent host_event;
+                while (net_service_next(service, &host_event))
+                {
+                    if (host_event.type == NetAccessEventType::message && host_event.size == 1 &&
+                        host_event.data != nullptr && host_event.data[0] == NET_STREAM_KEYFRAME_REQUEST)
+                    {
+                        net_service_request_keyframe(service, host_event.peer);
+                    }
+                }
+                net_service_unlock(service);
+                NetClientEvent client_event;
+                while (net_client_poll(client, &client_event))
+                {
+                    if (client_event.type != NetClientEventType::message)
+                    {
+                        continue;
+                    }
+                    if (client_event.channel == NetChannel::control &&
+                        net_stream_read_console(client_event.data, client_event.size, &told))
+                    {
+                        got_console = true;
+                    }
+                    NetStreamResult result = NetStreamResult::nothing;
+                    if (client_event.channel == NetChannel::stream)
+                    {
+                        result = net_stream_receive_video(&receiver, client_event.data, client_event.size);
+                    }
+                    if (receiver.asked)
+                    {
+                        const uint8_t request[] = {NET_STREAM_KEYFRAME_REQUEST};
+                        net_client_send(client, NetChannel::control, request, sizeof(request));
+                        receiver.asked = false;
+                    }
+                    if (result == NetStreamResult::frame)
+                    {
+                        pictures++;
+                        only_second = only_second && receiver.decoder.frame.size() == second.size() &&
+                                      receiver.decoder.frame[0] == 0x22 && receiver.decoder.frame[1] == 0x22;
+                    }
+                }
+            }
+            check(got_console && told.number == 2 && told.short_name == "GBA 2" &&
+                      told.full_name == "GAME BOY ADVANCE 2",
+                  "the peer moved to source 1 is told its console (stream_console)");
+            check(pictures >= 3, "source 1's pictures reach the peer, a keyframe first");
+            check(only_second, "only source 1's picture reaches the peer moved there");
+            net_service_lock(service);
+            net_service_set_stream_source(service, host_peer, 0);   // back on the game's console
+            net_service_unlock(service);
+        }
         // A noisy picture too big to send (its coded size is over
         // NET_STREAM_MAX_CHUNKS packets): no 0-byte packets go out for it.
         {
@@ -208,7 +304,7 @@ int main(int argc, char** argv)
                 seed = seed * 1664525u + 1013904223u;
                 noise[i] = static_cast<uint8_t>(seed >> 24);
             }
-            net_service_submit_frame(service, noise.data(), big, big, FramePixelFormat::rgb565, 2, &big_info);
+            net_service_submit_frame(service, 0, noise.data(), big, big, FramePixelFormat::rgb565, 2, &big_info);
             uint32_t empty_packets = 0;
             for (int i = 0; i < 200; i++)
             {

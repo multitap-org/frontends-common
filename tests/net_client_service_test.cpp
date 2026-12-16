@@ -238,8 +238,8 @@ int main(int argc, char** argv)
     for (uint32_t n = 1; n <= 60; n++)
     {
         make_frame(&sent, n);
-        net_service_submit_frame(host, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
-        net_service_submit_audio(host, audio.data(), SAMPLES, n);
+        net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
+        net_service_submit_audio(host, 0, audio.data(), SAMPLES, n);
         host_drain(host);
         // Wait for this frame (on loopback it comes within a few ms; a slow
         // CI runner, macOS's, has taken longer than 100 ms).
@@ -290,7 +290,7 @@ int main(int argc, char** argv)
     for (uint32_t n = 61; n <= 63; n++)
     {
         make_frame(&sent, n);
-        net_service_submit_frame(host, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
+        net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
         // Each one coded before the next is handed over (the host's loop runs a frame at a time).
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
@@ -314,7 +314,7 @@ int main(int argc, char** argv)
     for (uint32_t n = 64; n <= 66; n++)
     {
         make_frame(&sent, n);
-        net_service_submit_frame(host, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
+        net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -359,7 +359,7 @@ int main(int argc, char** argv)
         for (uint32_t n = 1; n <= 20 && !restarted; n++)
         {
             make_frame(&sent, n);
-            net_service_submit_frame(host, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
+            net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
             host_drain(host);
             for (int wait = 0; wait < 10 && !restarted; wait++)
             {
