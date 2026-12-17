@@ -277,6 +277,24 @@ static void test_remote_pads()
 
     input_net_receive(net, system, 2, key, "ANA'S PHONE", packet, 2);
 
+    // Silent (Andrés, 2026-12-17): its pads are released and stay plugged
+    // in, on their port; its next state applies again.
+    int32_t controller = input_first_controller(system, device_id);
+    int32_t port_before = controller >= 0 ? input_controller_port(system, static_cast<uint32_t>(controller)) : -1;
+    input_net_set_silent(net, system, 2, true);
+    device = input_devices_find_const(&system->devices, device_id);
+    check(device != nullptr && device->connected && !device->held[static_cast<uint32_t>(InputButton::start)] &&
+              device->axes[static_cast<uint32_t>(InputAxis::left_x)] == 0.0f,
+          "silent: its pads at rest, still plugged in");
+    check(net->pads[2][0].active && controller >= 0 &&
+              input_controller_port(system, static_cast<uint32_t>(controller)) == port_before,
+          "silent: it keeps its place");
+    size = net_input_push(&phone, 0, &held, packet, sizeof(packet));
+    input_net_receive(net, system, 2, key, "ANA'S PHONE", packet, size);
+    device = input_devices_find_const(&system->devices, device_id);
+    check(!net->silent[2] && device != nullptr && device->held[static_cast<uint32_t>(InputButton::start)],
+          "heard again: its state applies");
+
     input_net_peer_gone(net, system, 2);
     device = input_devices_find_const(&system->devices, device_id);
     check(device != nullptr && !device->connected && !device->held[static_cast<uint32_t>(InputButton::start)],
