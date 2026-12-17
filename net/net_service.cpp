@@ -73,12 +73,16 @@ static void poll_once(NetService* service)
 // With the lock held: is any device connected (a handshake, pairing, a
 // paired device or a guest)? Then the thread keeps NET_SERVICE_POLL_MS:
 // what the frontend sends (input answers, game state) and the stream leave
-// on the next poll, and nothing on the socket wakes the wait for those.
+// on the next poll, and nothing on the socket wakes the wait for those. A
+// paired link doesn't count (net_access.h: a phone at home holds one all the
+// time, and it only pings every 150 ms: NET_SERVICE_IDLE_MS is plenty).
 static bool anyone_connected(const NetService* service)
 {
     for (uint32_t i = 0; i < NET_MAX_PEERS; i++)
     {
-        if (service->access.session.peers[i].connected || service->access.peers[i].state != NetAccessPeerState::none)
+        NetAccessPeerState state = service->access.peers[i].state;
+        bool link = state == NetAccessPeerState::link || service->access.peers[i].link;
+        if (!link && (service->access.session.peers[i].connected || state != NetAccessPeerState::none))
         {
             return true;
         }
