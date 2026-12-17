@@ -67,39 +67,40 @@ static void test_name_cut()
 static void test_default_name()
 {
     char out[NET_DEVICE_NAME_MAX + 1];
-    net_device_default_name("kitchen.local", NetAppKind::piccolo, out, sizeof(out));
-    check(std::strcmp(out, "KITCHEN (piccolo)") == 0, "default name: first label, capitals, suffix");
-    net_device_default_name("Mi-PC", NetAppKind::piccoletto, out, sizeof(out));
-    check(std::strcmp(out, "MI-PC (piccoletto)") == 0, "default name: piccoletto's suffix");
-    net_device_default_name("ca\xc3\xb1" "ada", NetAppKind::piccolo, out, sizeof(out));
-    check(std::strcmp(out, "CA\xc3\xb1" "ADA (piccolo)") == 0, "default name: only ASCII letters change case");
-    net_device_default_name("", NetAppKind::piccolo, out, sizeof(out));
+    net_device_default_name("kitchen.local", out, sizeof(out));
+    check(std::strcmp(out, "KITCHEN") == 0, "default name: first label, capitals, no app suffix");
+    net_device_default_name("Mi-PC", out, sizeof(out));
+    check(std::strcmp(out, "MI-PC") == 0, "default name: a plain host name");
+    net_device_default_name("ca\xc3\xb1" "ada", out, sizeof(out));
+    check(std::strcmp(out, "CA\xc3\xb1" "ADA") == 0, "default name: only ASCII letters change case");
+    net_device_default_name("", out, sizeof(out));
     check(out[0] == '\0', "default name: no host name, nothing");
-    net_device_default_name(".local", NetAppKind::piccolo, out, sizeof(out));
+    net_device_default_name(".local", out, sizeof(out));
     check(out[0] == '\0', "default name: an empty first label, nothing");
-    net_device_default_name("box", NetAppKind::piccolo, out, 10);
-    check(out[0] == '\0', "default name: no room for the suffix, nothing");
+    net_device_default_name("box", out, 1);
+    check(out[0] == '\0', "default name: no room, nothing");
 
-    // A long name keeps the suffix, cut at a character: 13 bytes = "A" + "\xc3\xb1" cut to "A".
-    net_device_default_name("a\xc3\xb1", NetAppKind::piccolo, out, 13);
-    check(std::strcmp(out, "A (piccolo)") == 0, "default name: cut at a character, suffix kept");
+    // Cut at a character: 3 bytes = "A" + "\xc3\xb1" cut to "A".
+    net_device_default_name("a\xc3\xb1", out, 3);
+    check(std::strcmp(out, "A") == 0, "default name: cut at a character");
     std::string long_host(300, 'x');
-    net_device_default_name(long_host.c_str(), NetAppKind::piccolo, out, sizeof(out));
-    check(std::strlen(out) == NET_DEVICE_NAME_TYPED_MAX && std::strstr(out, " (piccolo)") != nullptr,
-          "default name: a long host name fills a typed name's room, suffix kept");
+    net_device_default_name(long_host.c_str(), out, sizeof(out));
+    check(std::strlen(out) == NET_DEVICE_NAME_TYPED_MAX, "default name: a long host name fills a typed name's room");
 
-    // The typed names' limit, in characters: a long model shortened, the suffix kept.
-    net_device_default_name("Galaxy S24 Ultra 5G Enterprise Edition", NetAppKind::piccoletto, out, sizeof(out));
-    check(std::strcmp(out, "GALAXY S24 ULTRA 5G (piccoletto)") == 0, "default name: a long model shortened to 32 characters");
-    net_device_default_name("Galaxy S24 Ultra 5 Enterprise", NetAppKind::piccoletto, out, sizeof(out));
-    check(std::strcmp(out, "GALAXY S24 ULTRA 5 (piccoletto)") == 0, "default name: no space left before the suffix");
-    net_device_default_name("\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1"
-                            "\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1\xc3\xb1",
-                            NetAppKind::piccoletto, out, sizeof(out));
-    check(net_device_name_fit(out, 100) == 19 * 2 + 13 && std::strstr(out, " (piccoletto)") != nullptr,
-          "default name: counted in characters, not bytes");
-    net_device_default_name("Pixel 8", NetAppKind::piccoletto, out, sizeof(out));
-    check(std::strcmp(out, "PIXEL 8 (piccoletto)") == 0, "default name: a short one as it is");
+    // The typed names' limit, in characters: a long model shortened.
+    net_device_default_name("Galaxy S24 Ultra 5G Enterprise Edition", out, sizeof(out));
+    check(std::strcmp(out, "GALAXY S24 ULTRA 5G ENTERPRISE E") == 0, "default name: a long model shortened to 32 characters");
+    net_device_default_name("Galaxy S24 Ultra 5G Enterprise  Edition", out, sizeof(out));
+    check(std::strcmp(out, "GALAXY S24 ULTRA 5G ENTERPRISE") == 0, "default name: no space left at the end");
+    std::string enes;
+    for (int i = 0; i < 40; i++)
+    {
+        enes += "\xc3\xb1";
+    }
+    net_device_default_name(enes.c_str(), out, sizeof(out));
+    check(std::strlen(out) == 31 * 2, "default name: cut at a character, never inside one (31 two-byte characters fit the wire)");
+    net_device_default_name("Pixel 8", out, sizeof(out));
+    check(std::strcmp(out, "PIXEL 8") == 0, "default name: a short one as it is");
 
     // Typed names: cut at 32 characters, never inside one.
     char typed[NET_DEVICE_NAME_MAX + 1];
@@ -115,10 +116,9 @@ static void test_default_name()
     check(net_device_name_fit("AB", 32) == 2, "typed name: a short one whole");
 
     // This machine: whatever its name, the rule's shape (or nothing).
-    if (net_device_default_name_here(NetAppKind::piccolo, out, sizeof(out)))
+    if (net_device_default_name_here(out, sizeof(out)))
     {
-        size_t length = std::strlen(out);
-        check(length > 10 && std::strcmp(out + length - 10, " (piccolo)") == 0, "default name here: ends with the suffix");
+        check(std::strchr(out, '(') == nullptr && std::strchr(out, '.') == nullptr, "default name here: no suffix, first label");
     }
     else
     {

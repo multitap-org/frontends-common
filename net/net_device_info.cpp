@@ -71,36 +71,32 @@ void net_device_name_cut_typed(char* name)
     name[net_device_name_fit(name, NET_DEVICE_NAME_TYPED_MAX)] = '\0';
 }
 
-void net_device_default_name(const char* host_name, NetAppKind kind, char* out, size_t capacity)
+void net_device_default_name(const char* host_name, char* out, size_t capacity)
 {
     if (capacity == 0)
     {
         return;
     }
     out[0] = '\0';
-    char suffix[32];
-    std::snprintf(suffix, sizeof(suffix), " (%s)", net_app_kind_name(kind));
-    size_t suffix_length = std::strlen(suffix);   // (ASCII: as many characters as bytes)
     size_t host = 0;
     while (host_name[host] != '\0' && host_name[host] != '.')
     {
         host++;   // (the first label: "kitchen.local" is KITCHEN)
     }
-    if (host == 0 || capacity <= suffix_length + 1 || suffix_length >= NET_DEVICE_NAME_TYPED_MAX)
+    if (host == 0)
     {
         return;
     }
-    size_t kept = net_wire_utf8_cut(host_name, host, capacity - 1 - suffix_length);
-    // Typed names have a limit: the default keeps to it, the host name
-    // shortened (a long phone model) and the suffix kept.
-    uint32_t room = NET_DEVICE_NAME_TYPED_MAX - static_cast<uint32_t>(suffix_length);
+    size_t kept = net_wire_utf8_cut(host_name, host, capacity - 1);
+    // Typed names have a limit: the default keeps to it (a long phone model
+    // shortened).
     uint32_t characters = 0;
     size_t fits = 0;
     for (; fits < kept; fits++)
     {
         if ((static_cast<unsigned char>(host_name[fits]) & 0xC0u) != 0x80u)
         {
-            if (characters == room)
+            if (characters == NET_DEVICE_NAME_TYPED_MAX)
             {
                 break;
             }
@@ -110,21 +106,17 @@ void net_device_default_name(const char* host_name, NetAppKind kind, char* out, 
     kept = fits;
     while (kept > 0 && host_name[kept - 1] == ' ')
     {
-        kept--;   // "GALAXY S24 " cut before a word: no space before the suffix's own
-    }
-    if (kept == 0)
-    {
-        return;
+        kept--;   // "GALAXY S24 " cut before a word: no space at the end
     }
     for (size_t i = 0; i < kept; i++)
     {
         char c = host_name[i];
         out[i] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
     }
-    std::memcpy(out + kept, suffix, suffix_length + 1);
+    out[kept] = '\0';
 }
 
-bool net_device_default_name_here(NetAppKind kind, char* out, size_t capacity)
+bool net_device_default_name_here(char* out, size_t capacity)
 {
     if (capacity > 0)
     {
@@ -135,6 +127,6 @@ bool net_device_default_name_here(NetAppKind kind, char* out, size_t capacity)
     {
         return false;
     }
-    net_device_default_name(host_name, kind, out, capacity);
+    net_device_default_name(host_name, out, capacity);
     return capacity > 0 && out[0] != '\0';
 }

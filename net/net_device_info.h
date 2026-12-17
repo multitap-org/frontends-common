@@ -26,15 +26,14 @@ void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind
 
 // This device's default name (SETTINGS' NAME before the user gives one), the
 // same rule in every app: the machine's host name in capitals, only its
-// first label, then " (<kind>)" (net_app_kind_name): "kitchen.local" on
-// piccolo gives "KITCHEN (piccolo)". The host name is shortened so the whole
-// is at most NET_DEVICE_NAME_TYPED_MAX characters (a space it would end with
-// goes too) and `capacity` bytes (the end included), at a UTF-8 character,
-// the suffix kept: "GALAXY S24 ULTRA 5G (piccoletto)". `out` is "" when the
-// host name is empty or there is no room.
-void net_device_default_name(const char* host_name, NetAppKind kind, char* out, size_t capacity);
+// first label: "kitchen.local" gives "KITCHEN" (no app suffix: piccolo
+// shows each device's kind beside its name; Andrés, 2026-12-17). Shortened
+// to at most NET_DEVICE_NAME_TYPED_MAX characters (a space it would end with
+// goes too) and `capacity` bytes (the end included), at a UTF-8 character.
+// `out` is "" when the host name is empty or there is no room.
+void net_device_default_name(const char* host_name, char* out, size_t capacity);
 
 // The same from this machine's name (hosts-common's platform_host_name).
 // False, and `out` "" (when `capacity` > 0), where there is none (Android,
 // the browser): the app keeps its own default (PICCOLO, MY PHONE).
-bool net_device_default_name_here(NetAppKind kind, char* out, size_t capacity);
+bool net_device_default_name_here(char* out, size_t capacity);
