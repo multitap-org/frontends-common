@@ -6,6 +6,7 @@
 
 #include <cstddef>
 
+#include "device_name.h"   // NET_DEVICE_NAME_TYPED_MAX
 #include "net_pairing.h"
 
 // Fills `info` with `name` (cut to NET_DEVICE_NAME_MAX bytes at a UTF-8
@@ -26,9 +27,11 @@ void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind
 // This device's default name (SETTINGS' NAME before the user gives one), the
 // same rule in every app: the machine's host name in capitals, only its
 // first label, then " (<kind>)" (net_app_kind_name): "kitchen.local" on
-// piccolo gives "KITCHEN (piccolo)". Cut to `capacity` (the end included) at
-// a UTF-8 character with the suffix kept. `out` is "" when the host name is
-// empty or there is no room.
+// piccolo gives "KITCHEN (piccolo)". The host name is shortened so the whole
+// is at most NET_DEVICE_NAME_TYPED_MAX characters (a space it would end with
+// goes too) and `capacity` bytes (the end included), at a UTF-8 character,
+// the suffix kept: "GALAXY S24 ULTRA 5G (piccoletto)". `out` is "" when the
+// host name is empty or there is no room.
 void net_device_default_name(const char* host_name, NetAppKind kind, char* out, size_t capacity);
 
 // The same from this machine's name (hosts-common's platform_host_name).

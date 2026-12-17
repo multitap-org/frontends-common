@@ -66,7 +66,7 @@ struct SettingDescriptor
     const char* default_value = nullptr;   // text form, as written in the file
     bool overridable = false;              // may be set per core / per game
     int32_t min = 0;                       // integer
-    int32_t max = 0;
+    int32_t max = 0;                       // (text: the most UTF-8 characters typed, 0: no limit)
     int32_t step = 1;
     double min_real = 0.0;                 // real
     double max_real = 0.0;

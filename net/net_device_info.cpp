@@ -47,6 +47,30 @@ void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind
     SDL_Log("Network: this build is %s", info->record_size > 0 ? "signed" : "unsigned");
 }
 
+size_t net_device_name_fit(const char* name, uint32_t max_characters)
+{
+    uint32_t characters = 0;
+    size_t i = 0;
+    for (; name[i] != '\0'; i++)
+    {
+        // A character starts at every byte but a continuation byte (10xxxxxx).
+        if ((static_cast<unsigned char>(name[i]) & 0xC0u) != 0x80u)
+        {
+            if (characters == max_characters)
+            {
+                break;
+            }
+            characters++;
+        }
+    }
+    return i;
+}
+
+void net_device_name_cut_typed(char* name)
+{
+    name[net_device_name_fit(name, NET_DEVICE_NAME_TYPED_MAX)] = '\0';
+}
+
 void net_device_default_name(const char* host_name, NetAppKind kind, char* out, size_t capacity)
 {
     if (capacity == 0)
@@ -56,17 +80,42 @@ void net_device_default_name(const char* host_name, NetAppKind kind, char* out, 
     out[0] = '\0';
     char suffix[32];
     std::snprintf(suffix, sizeof(suffix), " (%s)", net_app_kind_name(kind));
-    size_t suffix_length = std::strlen(suffix);
+    size_t suffix_length = std::strlen(suffix);   // (ASCII: as many characters as bytes)
     size_t host = 0;
     while (host_name[host] != '\0' && host_name[host] != '.')
     {
         host++;   // (the first label: "kitchen.local" is KITCHEN)
     }
-    if (host == 0 || capacity <= suffix_length + 1)
+    if (host == 0 || capacity <= suffix_length + 1 || suffix_length >= NET_DEVICE_NAME_TYPED_MAX)
     {
         return;
     }
     size_t kept = net_wire_utf8_cut(host_name, host, capacity - 1 - suffix_length);
+    // Typed names have a limit: the default keeps to it, the host name
+    // shortened (a long phone model) and the suffix kept.
+    uint32_t room = NET_DEVICE_NAME_TYPED_MAX - static_cast<uint32_t>(suffix_length);
+    uint32_t characters = 0;
+    size_t fits = 0;
+    for (; fits < kept; fits++)
+    {
+        if ((static_cast<unsigned char>(host_name[fits]) & 0xC0u) != 0x80u)
+        {
+            if (characters == room)
+            {
+                break;
+            }
+            characters++;
+        }
+    }
+    kept = fits;
+    while (kept > 0 && host_name[kept - 1] == ' ')
+    {
+        kept--;   // "GALAXY S24 " cut before a word: no space before the suffix's own
+    }
+    if (kept == 0)
+    {
+        return;
+    }
     for (size_t i = 0; i < kept; i++)
     {
         char c = host_name[i];
