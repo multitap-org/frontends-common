@@ -172,6 +172,7 @@ add_library(frontend_common_core STATIC
     shell/app_paths.cpp
     shell/app_links.cpp
     shell/app_args.cpp
+    shell/app_console.cpp
     shell/app_assets.cpp
     shell/app_assets_copy.cpp
     shell/build_target.cpp
