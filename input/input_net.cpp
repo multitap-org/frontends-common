@@ -93,6 +93,10 @@ static bool frame_is_new(uint32_t last, uint32_t frame)
 void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const uint8_t* key, const char* name,
                        const uint8_t* data, size_t size)
 {
+    if (peer < NET_MAX_PEERS && net->silent[peer])
+    {
+        input_net_set_silent(net, system, peer, false);   // a state from it: heard again
+    }
     uint8_t pad = 0;
     NetPadState states[NET_INPUT_HISTORY];
     NetRetroPadState retropads[NET_INPUT_HISTORY];
@@ -205,12 +209,36 @@ void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const
     }
 }
 
+void input_net_set_silent(InputNet* net, InputSystem* system, uint32_t peer, bool silent)
+{
+    if (peer >= NET_MAX_PEERS || net->silent[peer] == silent)
+    {
+        return;
+    }
+    net->silent[peer] = silent;
+    if (!silent)
+    {
+        host_log(LogLevel::info, "Network: peer %u is heard again: its pads play", static_cast<unsigned>(peer));
+        return;
+    }
+    host_log(LogLevel::info, "Network: peer %u went silent: its pads are at rest (kept on their ports)",
+             static_cast<unsigned>(peer));
+    for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
+    {
+        if (net->pads[peer][pad].active)
+        {
+            input_devices_release_all(&system->devices, net->pads[peer][pad].device);
+        }
+    }
+}
+
 void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer)
 {
     if (peer >= NET_MAX_PEERS)
     {
         return;
     }
+    net->silent[peer] = false;
     net->hotkeys[peer] = false;   // the slot may go to another device
     net->join[peer] = InputNetJoin{};
     for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)

@@ -13,7 +13,11 @@
 // key>:<pad>": the same phone's first pad is the same controller every time
 // it connects, so it keeps its profile and comes back to its ports.
 // When the peer leaves, its pads are unplugged (they leave every port and
-// rejoin when it comes back, like a local pad).
+// rejoin when it comes back, like a local pad). While it is silent (nothing
+// heard for a second; Andrés, 2026-12-17: the session holds up to 60 s,
+// multitap-net's NET_SESSION_*), its pads stay plugged in and on their ports
+// but at rest (input_net_set_silent): nothing stays held while nobody can
+// let go of it.
 
 #include <cstddef>
 #include <cstdint>
@@ -43,6 +47,7 @@ struct InputNet
     InputNetPad  pads[NET_MAX_PEERS][NET_INPUT_MAX_PADS];
     bool         hotkeys[NET_MAX_PEERS] = {};   // the peer's pads may use the game's hotkeys
     InputNetJoin join[NET_MAX_PEERS] = {};
+    bool         silent[NET_MAX_PEERS] = {};    // nothing heard from it for a while: its pads at rest
 };
 
 // A packet on an authorized peer's input channel. `key` is its device key,
@@ -67,6 +72,12 @@ void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const
 // The port of the peer's first pad that's on one, or INPUT_NO_PORT (none
 // joined yet, or no port was free: a guest that watches).
 int32_t input_net_peer_port(const InputNet* net, const InputSystem* system, uint32_t peer);
+
+// Whether the peer is silent now (net_access_peer_silent_ms at least
+// NET_SESSION_SILENT_MS; call it each frame). Going silent releases
+// everything its pads hold; they keep their ports. A state from it (it
+// speaks again) ends the silence and applies as usual.
+void input_net_set_silent(InputNet* net, InputSystem* system, uint32_t peer, bool silent);
 
 // The peer left (or networking stopped): its pads are unplugged.
 void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer);
