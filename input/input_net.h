@@ -81,3 +81,9 @@ void input_net_set_silent(InputNet* net, InputSystem* system, uint32_t peer, boo
 
 // The peer left (or networking stopped): its pads are unplugged.
 void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer);
+
+// The same device came back on another peer before its older session went
+// (NetAccessEvent::replaced): its pads move to `to` as they are, on their
+// ports (released: nothing stays held from before), with their hotkeys and
+// join; `to`'s own (none, normally) are unplugged first. `from` is left empty.
+void input_net_move(InputNet* net, InputSystem* system, uint32_t from, uint32_t to);
