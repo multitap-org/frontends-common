@@ -93,6 +93,24 @@ bool app_shell_create_window(AppShell* shell, const AppShellConfig* config, SDL_
     }
 
     SDL_WindowFlags flags = api_flag | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
+
+    // KMS/DRM (SDL's kmsdrm driver, no X11 or Wayland): SDL sets the display
+    // to the mode closest to the new window's size, and going full screen
+    // later doesn't set it back (SDL still takes the display for being in
+    // its own mode). So the window starts full screen at the display's
+    // current mode: its native resolution, not the 1920x1080 default.
+    const char* driver = SDL_GetCurrentVideoDriver();
+    if (driver != nullptr && std::strcmp(driver, "kmsdrm") == 0)
+    {
+        const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+        if (desktop != nullptr)
+        {
+            width = desktop->w;
+            height = desktop->h;
+        }
+        flags |= SDL_WINDOW_FULLSCREEN;
+    }
+
     shell->window = SDL_CreateWindow(config->name, width, height, flags);
     if (shell->window == nullptr)
     {
