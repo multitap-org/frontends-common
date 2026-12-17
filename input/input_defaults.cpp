@@ -19,7 +19,7 @@ static InputSource key(uint16_t code)
 constexpr uint16_t HID_A = 4, HID_E = 8, HID_Q = 20, HID_R = 21, HID_S = 22, HID_W = 26, HID_X = 27, HID_Z = 29;
 constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44, HID_MINUS = 45,
                    HID_EQUALS = 46;
-constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F7 = 64, HID_F8 = 65, HID_F10 = 67, HID_F11 = 68;
+constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F7 = 64, HID_F8 = 65, HID_F9 = 66, HID_F10 = 67, HID_F11 = 68;
 constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
 constexpr uint16_t HID_KEYPAD_MINUS = 86, HID_KEYPAD_PLUS = 87;
@@ -68,6 +68,7 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_fast_forward, key(HID_SPACE));
     input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F11));
     input_bind(set, InputAction::hotkey_ports, key(HID_F3));
+    input_bind(set, InputAction::hotkey_remap, key(HID_F9));   // held, as a gamepad's START (Andrés, 2026-12-17)
     input_bind(set, InputAction::hotkey_pause, key(HID_RETURN));   // Shift + Enter (Enter alone is START)
     // REWIND (held): Backspace; the rewind DVR: no default key, the player
     // binds one (Andrés, 2026-12-02), or QUICK MENU > GAME DVR. Gamepads get
