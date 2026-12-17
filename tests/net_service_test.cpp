@@ -224,7 +224,12 @@ int main(int argc, char** argv)
             NetStreamConsole told;
             uint32_t pictures = 0;
             bool only_second = true;
-            for (uint32_t n = 3; n < 303 && (!got_console || pictures < 3); n++)
+            // By time, not by rounds: on a busy machine (other builds, the
+            // whole suite at once) a round takes far more than its 10 ms
+            // and ENet's throttle drops more, so 300 rounds weren't always
+            // enough for three pictures.
+            auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            for (uint32_t n = 3; std::chrono::steady_clock::now() < deadline && (!got_console || pictures < 3); n++)
             {
                 // Something changes (a delta each frame), never the two bytes checked.
                 second[2 + n % (second.size() - 2)] = static_cast<uint8_t>(n);
@@ -284,6 +289,11 @@ int main(int argc, char** argv)
             check(got_console && told.number == 2 && told.short_name == "GBA 2" &&
                       told.full_name == "GAME BOY ADVANCE 2",
                   "the peer moved to source 1 is told its console (stream_console)");
+            if (pictures < 3)
+            {
+                std::printf("source 1: %u picture(s) in 10 s, console %s\n", static_cast<unsigned>(pictures),
+                            got_console ? "told" : "not told");
+            }
             check(pictures >= 3, "source 1's pictures reach the peer, a keyframe first");
             check(only_second, "only source 1's picture reaches the peer moved there");
             net_service_lock(service);
