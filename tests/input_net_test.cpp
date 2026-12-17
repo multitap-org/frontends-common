@@ -276,6 +276,51 @@ static void test_join_start()
     }
 }
 
+// The same device back on another peer before its older session went
+// (review 2026-12-17 (2), 2): its pad moves there, on its port, the same
+// device, with its join rule; the new session's first state applies.
+static void test_move()
+{
+    InputSystem* system = new InputSystem{};
+    InputNet* net = new InputNet{};
+    InputNetJoin guest;
+    guest.from = 1;
+    input_net_set_join(net, system, 3, &guest);
+    input_net_set_hotkeys(net, system, 3, true);
+    int32_t controller = plug_pad(net, system, 3, "BACK");
+    check(controller >= 0 && input_join(system, static_cast<uint32_t>(controller)), "move: the pad joins");
+    int32_t port = input_net_peer_port(net, system, 3);
+    uint32_t device_id = net->pads[3][0].device;
+    check(port == 1, "move: on port 2");
+    input_net_set_silent(net, system, 3, true);
+    input_net_move(net, system, 3, 6);
+    check(!net->pads[3][0].active && net->pads[6][0].active && net->pads[6][0].device == device_id,
+          "move: the same pad, on the new peer");
+    check(input_net_peer_port(net, system, 6) == port && input_net_peer_port(net, system, 3) == INPUT_NO_PORT,
+          "move: on the same port");
+    check(net->join[6].from == 1 && net->hotkeys[6] && !net->silent[6] && net->join[3].from == 0 && !net->hotkeys[3],
+          "move: its rule and hotkeys go with it");
+    const InputDevice* device = input_devices_find_const(&system->devices, device_id);
+    check(device != nullptr && device->connected, "move: still plugged in");
+    uint8_t key[32] = {};
+    key[0] = 4;
+    NetPadSender sender;   // the new session counts from its start
+    NetPadState held;
+    held.buttons = bit(InputButton::start);
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+    size_t size = net_input_push(&sender, 0, &held, packet, sizeof(packet));
+    input_net_receive(net, system, 6, key, "BACK", packet, size);
+    device = input_devices_find_const(&system->devices, device_id);
+    check(net->pads[6][0].device == device_id && device != nullptr &&
+              device->held[static_cast<uint32_t>(InputButton::start)],
+          "move: the new session's state applies to it");
+    input_net_peer_gone(net, system, 3);   // the older one's forget: nothing left to unplug
+    device = input_devices_find_const(&system->devices, device_id);
+    check(device != nullptr && device->connected, "move: the older peer's end leaves it plugged in");
+    delete net;
+    delete system;
+}
+
 // Packets: a round trip, newest first on the wire and oldest first when
 // read; malformed ones refused.
 static void test_packets()
@@ -358,6 +403,24 @@ static void test_remote_pads()
     check(device != nullptr && !device->held[south] && !device->tapped[south], "a late packet changes nothing");
 
     input_net_receive(net, system, 2, key, "ANA'S PHONE", packet, 2);
+
+    // Silent (Andrés, 2026-12-17): its pads are released and stay plugged
+    // in, on their port; its next state applies again.
+    int32_t controller = input_first_controller(system, device_id);
+    int32_t port_before = controller >= 0 ? input_controller_port(system, static_cast<uint32_t>(controller)) : -1;
+    input_net_set_silent(net, system, 2, true);
+    device = input_devices_find_const(&system->devices, device_id);
+    check(device != nullptr && device->connected && !device->held[static_cast<uint32_t>(InputButton::start)] &&
+              device->axes[static_cast<uint32_t>(InputAxis::left_x)] == 0.0f,
+          "silent: its pads at rest, still plugged in");
+    check(net->pads[2][0].active && controller >= 0 &&
+              input_controller_port(system, static_cast<uint32_t>(controller)) == port_before,
+          "silent: it keeps its place");
+    size = net_input_push(&phone, 0, &held, packet, sizeof(packet));
+    input_net_receive(net, system, 2, key, "ANA'S PHONE", packet, size);
+    device = input_devices_find_const(&system->devices, device_id);
+    check(!net->silent[2] && device != nullptr && device->held[static_cast<uint32_t>(InputButton::start)],
+          "heard again: its state applies");
 
     input_net_peer_gone(net, system, 2);
     device = input_devices_find_const(&system->devices, device_id);
@@ -535,6 +598,7 @@ int main()
     test_guest_ports();
     test_join_rule();
     test_join_start();
+    test_move();
     test_frame_counter();
     test_packets();
     test_remote_pads();

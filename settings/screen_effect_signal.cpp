@@ -74,3 +74,38 @@ bool screen_effect_tuning_at(uint64_t ms, ScreenEffectParams* params)
     params->seed = noise_seed(ms);
     return true;
 }
+
+void screen_effect_connecting_held_at(uint64_t ms, uint64_t limit_ms, ScreenEffectParams* params,
+                                      ScreenEffectCaption* caption)
+{
+    // CONNECTING's coming in, then its full middle, held.
+    float in = between(ms, 0, CONNECTING_IN_MS);
+    params->noise = max_of(params->noise, CONNECTING_NOISE * in);
+    params->seed = noise_seed(ms);
+    params->tracking_height = CONNECTING_BAR_HEIGHT * ease_out(ms, CONNECTING_IN_MS);
+    params->tracking_y = 0.5f;
+    params->tracking_fill = 1.0f - between(ms, 0, limit_ms);
+    caption->y = params->tracking_y;
+    caption->alpha = in;
+}
+
+bool screen_effect_connecting_release_at(uint64_t ms, float fill, ScreenEffectParams* params,
+                                         ScreenEffectCaption* caption)
+{
+    // CONNECTING's own end (from CONNECTING_OUT_MS), the bar as it was.
+    if (!screen_effect_connecting_at(CONNECTING_OUT_MS + ms, params, caption))
+    {
+        return false;
+    }
+    params->tracking_fill = fill;
+    return true;
+}
+
+uint32_t screen_effect_seconds_left(uint64_t elapsed_ms, uint64_t limit_ms)
+{
+    if (elapsed_ms >= limit_ms)
+    {
+        return 0;
+    }
+    return static_cast<uint32_t>((limit_ms - elapsed_ms + 999) / 1000);
+}
