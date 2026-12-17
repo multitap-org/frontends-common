@@ -413,10 +413,20 @@ uint16_t input_controller_pad_buttons(const InputSystem* system, uint32_t contro
     return buttons;
 }
 
-// A RetroPad device on a port: already the core's RetroPad (the remote app mapped it).
-static void retropad_to_port(const InputDevice* device, uint32_t play_port, InputFrameSums* sums, InputFrame* frame)
+// A RetroPad device on a port: already the core's RetroPad (the remote app
+// mapped it). What it held as it entered the layer (the START that joined)
+// stays out until let go, as a bound pad's buttons do (held_buttons).
+static void retropad_to_port(const InputController* controller, const InputDevice* device, uint32_t play_port,
+                             InputFrameSums* sums, InputFrame* frame)
 {
     uint16_t buttons = static_cast<uint16_t>(device->retropad_buttons | device->retropad_tapped);
+    for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
+    {
+        if (controller->held_at_switch[b])
+        {
+            buttons = static_cast<uint16_t>(buttons & ~(1u << b));
+        }
+    }
     frame->pad_buttons[play_port] = static_cast<uint16_t>(frame->pad_buttons[play_port] | buttons);
     for (int s = 0; s < 2; s++)
     {
@@ -540,7 +550,7 @@ void input_game_layer(InputSystem* system, InputController* controller, uint32_t
         }
         if (device->retropad)
         {
-            retropad_to_port(device, play_port, sums, frame);
+            retropad_to_port(controller, device, play_port, sums, frame);
             continue;
         }
         InputBindingSet effective = {};

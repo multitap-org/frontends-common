@@ -205,24 +205,35 @@ static InputLayer pick_layer(const InputSystem* system, bool hotkeys, bool drive
 static void enter_layer(InputController* controller, uint32_t index, InputLayer layer, const InputFrame* frame, bool* held,
                         bool* pressed)
 {
+    uint32_t start = input_action_index(InputAction::pad_start);
+    bool joined_now = frame->joined_controller == static_cast<int32_t>(index);
     if (layer != controller->layer)
     {
         // What's held as it enters a layer stays out of it until let go:
         // all of it coming from another layer, only the START that joined
-        // when it comes in from nothing. (Into HOTKEY: nothing; the press
+        // when it comes in from nothing (and what was already kept out
+        // there: a START that joined with the menus up, the game coming
+        // back before it was let go). (Into HOTKEY: nothing; the press
         // that turned it on is the hotkey.)
         // (After binding or mapping, as from a layer: the control just
         // bound may still be held, and mustn't act, e.g. close the window.)
         bool from_layer = controller->layer != InputLayer::none || controller->paused;
         controller->paused = false;
-        bool joined_now = frame->joined_controller == static_cast<int32_t>(index);
         for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
         {
-            bool hold = layer != InputLayer::hotkey && held[a] &&
-                        (from_layer || (joined_now && a == input_action_index(InputAction::pad_start)));
+            bool joined_start = joined_now && a == start;
+            bool hold = layer != InputLayer::hotkey && held[a] && (from_layer || joined_start || controller->held_at_switch[a]);
             controller->held_at_switch[a] = hold;
         }
         controller->layer = layer;
+    }
+    // The START that joined a port never reaches the game: out until let
+    // go, also when it joined in no layer (the menus up, a pad that doesn't
+    // drive them) and the game comes back while it's still held. One rule
+    // for every pad, local or remote (Andrés, 2026-12-17).
+    if (joined_now && layer == InputLayer::none && held[start])
+    {
+        controller->held_at_switch[start] = true;
     }
     for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
     {

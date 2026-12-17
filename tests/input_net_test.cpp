@@ -18,7 +18,10 @@
 //   - a guest with no free port watches and plays once one frees up
 //     (test_guest_ports);
 //   - the owner's device joins port 1 beside who is there and may drive the
-//     interface; guests take the first free port from 2 (test_join_rule).
+//     interface; guests take the first free port from 2 (test_join_rule);
+//   - the START that joins a port (piccoletto taps it for a few frames) never
+//     reaches the core, for a RetroPad device and a mapped pad, in a game or
+//     with the menus up as it joins; a later START does (test_join_start).
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
@@ -192,6 +195,85 @@ static void test_join_rule()
     check(net->join[1].from == 0 && !net->join[1].beside, "a gone peer's rule is cleared for the slot's next device");
     delete net;
     delete system;
+}
+
+// One frame of a peer's pad: its START held or not, sent as a RetroPad or a
+// mapped pad's packet, then the router's update (the menus up or not). The
+// RetroPad START bit the core gets on its port.
+struct JoinSenders
+{
+    NetRetroPadSender retro;
+    NetPadSender      pad;
+};
+
+static bool send_join_frame(InputNet* net, InputSystem* system, JoinSenders* senders, uint32_t peer, bool retropad, bool start,
+                            bool ui, uint64_t now_ms, InputFrame* frame)
+{
+    uint8_t key[32] = {};
+    key[0] = static_cast<uint8_t>(0x40 + peer);
+    uint8_t packet[3 + NET_INPUT_HISTORY * NET_RETROPAD_STATE_SIZE + NET_INPUT_MAX_PACKET];
+    size_t size = 0;
+    if (retropad)
+    {
+        NetRetroPadState state;
+        state.buttons = start ? (1u << 3) : 0u;   // RETRO_DEVICE_ID_JOYPAD_START
+        size = net_input_push_retropad(&senders->retro, 0, &state, packet, sizeof(packet));
+    }
+    else
+    {
+        NetPadState state;
+        state.buttons = start ? bit(InputButton::start) : 0u;
+        size = net_input_push(&senders->pad, 0, &state, packet, sizeof(packet));
+    }
+    input_net_receive(net, system, peer, key, "PHONE", packet, size);
+    system->settings.ui_active = ui;
+    input_update(system, now_ms, frame);
+    input_devices_end_frame(&system->devices);
+    int32_t port = input_net_peer_port(net, system, peer);
+    return port != INPUT_NO_PORT && (frame->pad_buttons[port] & (1u << 3)) != 0;
+}
+
+// The START that joins (Andrés, 2026-12-17: piccoletto's tap paused the
+// game): piccoletto holds START a few frames to join; the core never sees
+// it. Let go and pressed again, it does.
+static void test_join_start()
+{
+    for (uint32_t variant = 0; variant < 4; variant++)
+    {
+        bool retropad = (variant & 1u) != 0;
+        bool menus = (variant & 2u) != 0;   // the menus up as it joins, gone while START is still held
+        InputSystem* system = new InputSystem{};
+        InputNet* net = new InputNet{};
+        JoinSenders senders;
+        uint32_t peer = variant;
+        uint64_t now = 1000;
+        InputFrame frame;
+        send_join_frame(net, system, &senders, peer, retropad, false, menus, now, &frame);
+        check(input_net_peer_port(net, system, peer) == INPUT_NO_PORT, "join start: no port before START");
+        bool seen = false;
+        bool joined = false;
+        for (int f = 0; f < 6; f++)
+        {
+            now += 16;
+            bool ui = menus && f < 2;
+            seen = send_join_frame(net, system, &senders, peer, retropad, true, ui, now, &frame) || seen;
+            joined = joined || frame.joined_port != INPUT_NO_PORT;
+        }
+        check(joined, retropad ? "join start: a RetroPad's START joins" : "join start: a pad's START joins");
+        check(!seen, retropad ? (menus ? "join start: the RetroPad START that joined (menus up) never reaches the core"
+                                       : "join start: the RetroPad START that joined never reaches the core")
+                              : (menus ? "join start: the pad START that joined (menus up) never reaches the core"
+                                       : "join start: the pad START that joined never reaches the core"));
+        now += 16;
+        seen = send_join_frame(net, system, &senders, peer, retropad, false, false, now, &frame);
+        check(!seen, "join start: let go, nothing");
+        now += 16;
+        seen = send_join_frame(net, system, &senders, peer, retropad, true, false, now, &frame);
+        check(seen, retropad ? "join start: a later RetroPad START reaches the core"
+                             : "join start: a later pad START reaches the core");
+        delete net;
+        delete system;
+    }
 }
 
 // Packets: a round trip, newest first on the wire and oldest first when
@@ -452,6 +534,7 @@ int main()
 {
     test_guest_ports();
     test_join_rule();
+    test_join_start();
     test_frame_counter();
     test_packets();
     test_remote_pads();
