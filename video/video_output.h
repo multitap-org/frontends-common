@@ -89,6 +89,8 @@ enum class VideoCompare
     none,
     plain,      // the core's frame as it is: no stages (IMAGE SETTINGS)
     defaults,   // the same stages, the preset (stage 1) at its own parameter values (PARAMETERS)
+    preset,     // the preset (stage 1) as it is, without pass 0 (IMAGE SETTINGS: the picture without
+                // its settings, the shader still on); `plain` when there's no preset or on GL
 };
 
 struct VideoOutput
@@ -116,6 +118,7 @@ struct VideoOutput
     bool         compare_ready = false;   // set by video_output_prepare
     ViewportResult compare_viewport = {};
     ShaderChain  compare_chain = {};
+    VideoCompare compare_loaded = VideoCompare::none;   // what compare_chain holds: defaults or preset
     // Each stage's parameters as set since its preset was loaded (mirrored to
     // compare_chain's stage 0 and to the views' chains).
     std::vector<std::pair<std::string, float>> stage_values[SHADER_CHAIN_STAGES];

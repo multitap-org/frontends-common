@@ -90,9 +90,11 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
         }
         return gl_shader_chain_set_param(&output->gl_chain, &shell->gl, stage, name, value);
     }
-    if (stage == 0 && output->compare_chain.stages[0].chain != nullptr)
+    if (((stage == 0 && output->compare_loaded == VideoCompare::defaults) ||
+         (stage == 1 && output->compare_loaded == VideoCompare::preset)) &&
+        output->compare_chain.stages[stage].chain != nullptr)
     {
-        shader_chain_set_param(&output->compare_chain, library, 0, name, value);
+        shader_chain_set_param(&output->compare_chain, library, stage, name, value);
     }
     // Only views holding the same preset: another one's names may not exist
     // (librashader logs those); it's reloaded with these values at its next prepare.
@@ -112,12 +114,18 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
 // Compare
 // ---------------------------------------------------------------------------
 
-// The compare chain holds the stages' presets, stage 0 at its values.
-static bool compare_chain_current(const VideoOutput* output)
+// The compare chain holds `mode`: defaults, the stages' presets with stage 0 at its
+// values; preset, stage 1's preset at its values and no stage 0.
+static bool compare_chain_current(const VideoOutput* output, VideoCompare mode)
 {
+    if (output->compare_loaded != mode)
+    {
+        return false;
+    }
     for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
-        if (output->compare_chain.stages[s].preset_path != output->chain.stages[s].preset_path)
+        bool dropped = mode == VideoCompare::preset && s == 0;
+        if (output->compare_chain.stages[s].preset_path != (dropped ? std::string() : output->chain.stages[s].preset_path))
         {
             return false;
         }
@@ -125,11 +133,13 @@ static bool compare_chain_current(const VideoOutput* output)
     return true;
 }
 
-static bool load_compare_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell)
+static bool load_compare_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, VideoCompare mode)
 {
+    uint32_t kept = mode == VideoCompare::preset ? 1u : 0u;   // the stage whose values it follows
+    output->compare_loaded = VideoCompare::none;
     for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
-        const std::string& path = output->chain.stages[s].preset_path;
+        const std::string& path = mode == VideoCompare::preset && s == 0 ? std::string() : output->chain.stages[s].preset_path;
         if (path.empty())
         {
             shader_chain_clear(&output->compare_chain, library, &shell->vulkan, s);
@@ -140,11 +150,12 @@ static bool load_compare_chain(VideoOutput* output, const ShaderLibrary* library
             return false;
         }
     }
-    const std::vector<std::pair<std::string, float>>* values = &output->stage_values[0];
+    const std::vector<std::pair<std::string, float>>* values = &output->stage_values[kept];
     for (size_t i = 0; i < values->size(); i++)
     {
-        shader_chain_set_param(&output->compare_chain, library, 0, (*values)[i].first.c_str(), (*values)[i].second);
+        shader_chain_set_param(&output->compare_chain, library, kept, (*values)[i].first.c_str(), (*values)[i].second);
     }
+    output->compare_loaded = mode;
     return true;
 }
 
@@ -152,21 +163,30 @@ void video_output_set_compare(VideoOutput* output, const ShaderLibrary* library,
                               bool keep)
 {
     bool loaded = output->compare_chain.stages[0].chain != nullptr || output->compare_chain.stages[1].chain != nullptr;
-    if (compare == VideoCompare::defaults)
+    if (compare == VideoCompare::defaults || compare == VideoCompare::preset)
     {
         bool can = shell->api != GpuApi::gl && library != nullptr && output->chain.stages[1].chain != nullptr;
-        if (can && (!loaded || !compare_chain_current(output)))
+        if (can && (!loaded || !compare_chain_current(output, compare)))
         {
-            SDL_Log("Compare: the preset at its own values, a second chain");
-            can = load_compare_chain(output, library, shell);
+            SDL_Log(compare == VideoCompare::defaults ? "Compare: the preset at its own values, a second chain"
+                                                      : "Compare: the preset without pass 0, a second chain");
+            can = load_compare_chain(output, library, shell, compare);
         }
-        output->compare = can ? VideoCompare::defaults : VideoCompare::none;
-        return;
+        // Without a preset (or on GL) the picture without settings is the plain frame.
+        output->compare = can ? compare : compare == VideoCompare::preset ? VideoCompare::plain : VideoCompare::none;
+        if (can || !loaded || shell->api == GpuApi::gl)
+        {
+            return;
+        }
     }
-    output->compare = compare;
-    if (loaded && (!keep || !compare_chain_current(output)) && shell->api != GpuApi::gl)
+    else
+    {
+        output->compare = compare;
+    }
+    if (loaded && (!keep || !compare_chain_current(output, output->compare_loaded)) && shell->api != GpuApi::gl)
     {
         shader_chain_destroy(&output->compare_chain, library, &shell->vulkan);
+        output->compare_loaded = VideoCompare::none;
     }
 }
 
@@ -177,7 +197,7 @@ bool video_output_compare_image(const VideoOutput* output, const VideoTexture* s
     {
         return false;
     }
-    if (output->compare == VideoCompare::defaults)
+    if (output->compare == VideoCompare::defaults || output->compare == VideoCompare::preset)
     {
         if (!shader_chain_shown_image(&output->compare_chain, origin_x, origin_y, image))
         {
@@ -319,7 +339,7 @@ bool video_output_prepare(VideoOutput* output, AppShell* shell, const VideoTextu
     prepare_effect(output, shell, viewport);
     output->compare_viewport = *viewport;
     output->compare_ready = output->compare == VideoCompare::plain;
-    if (output->compare == VideoCompare::defaults && !output->on_gl)
+    if ((output->compare == VideoCompare::defaults || output->compare == VideoCompare::preset) && !output->on_gl)
     {
         output->compare_ready = shader_chain_prepare(&output->compare_chain, &shell->vulkan, &source->vulkan, viewport);
     }
@@ -802,6 +822,7 @@ void video_output_destroy(VideoOutput* output, const ShaderLibrary* library, App
     screen_effect_destroy(&output->effect_pass, &shell->vulkan);
     picture_destroy(&output->picture, &shell->vulkan);
     shader_chain_destroy(&output->compare_chain, library, &shell->vulkan);
+    output->compare_loaded = VideoCompare::none;
     shader_chain_destroy(&output->chain, library, &shell->vulkan);
     output->shaded = false;
 }
