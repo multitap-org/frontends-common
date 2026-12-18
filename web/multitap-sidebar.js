@@ -37,6 +37,8 @@ const MULTITAP_SIDEBAR_PAD_ICON = multitap_sidebar_svg([[1, 4, 14, 7], [0, 5, 16
                                                        [[3, 7, 3, 1], [4, 6, 1, 3], [11, 6, 2, 2], [9, 8, 2, 2]]);
 const MULTITAP_SIDEBAR_FULL_ICON = multitap_sidebar_svg([[1, 1, 5, 2], [1, 1, 2, 5], [10, 1, 5, 2], [13, 1, 2, 5],
                                                          [1, 13, 5, 2], [1, 10, 2, 5], [10, 13, 5, 2], [13, 10, 2, 5]], []);
+// Drawn too, not the character "\u2630": each font puts that one at its own height.
+const MULTITAP_SIDEBAR_MENU_ICON = multitap_sidebar_svg([[2, 3, 12, 2], [2, 7, 12, 2], [2, 11, 12, 2]], []);
 
 function multitap_sidebar_icon(id, title, html, click) {
   const button = document.createElement('button');
@@ -198,7 +200,7 @@ function multitap_sidebar_start(options) {
   if (full) {
     icons.appendChild(multitap_sidebar_icon('ms-full', 'Full screen', MULTITAP_SIDEBAR_FULL_ICON, multitap_sidebar_fullscreen));
   }
-  icons.appendChild(multitap_sidebar_icon('ms-open', 'Menu', '\u2630', function () {
+  icons.appendChild(multitap_sidebar_icon('ms-open', 'Menu', MULTITAP_SIDEBAR_MENU_ICON, function () {
     if (multitap_sidebar.open) {
       options.on_close();
     } else {
@@ -213,7 +215,7 @@ function multitap_sidebar_start(options) {
   if (full) {
     game.insertBefore(multitap_sidebar_icon('ms-game-full', 'Full screen', MULTITAP_SIDEBAR_FULL_ICON, multitap_sidebar_fullscreen), own);
   }
-  game.appendChild(multitap_sidebar_icon('ms-game-menu', 'Quick menu', '\u2630', options.on_menu));
+  game.appendChild(multitap_sidebar_icon('ms-game-menu', 'Quick menu', MULTITAP_SIDEBAR_MENU_ICON, options.on_menu));
 
   const sidebar = document.getElementById(options.sidebar);
   sidebar.classList.add('ms-sidebar');
