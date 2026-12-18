@@ -181,6 +181,8 @@ add_library(frontend_common_core STATIC
     shell/app_assets.cpp
     shell/app_assets_copy.cpp
     shell/build_target.cpp
+    shell/web_commands.cpp
+    shell/web_document.cpp
 
     # timing and audio
     audio/audio_output.cpp
@@ -603,6 +605,13 @@ if(MULTITAP_BUILD_TESTS)
     add_test(NAME frontend_picture_settings COMMAND frontend_picture_settings_test "${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture")
     set_tests_properties(frontend_picture_settings PROPERTIES
                          PASS_REGULAR_EXPRESSION "picture settings: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
+    # A web page's bridge: the JSON the program writes, the commands it takes.
+    frontends_common_test(web_bridge frontend_common)
+    add_test(NAME frontend_web_bridge COMMAND frontend_web_bridge_test)
+    set_tests_properties(frontend_web_bridge PROPERTIES
+                         PASS_REGULAR_EXPRESSION "web bridge: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The slow shader check: a fast preset goes back to idle, a slow one asks.
