@@ -82,6 +82,9 @@ struct NetClientStreamStats
     uint32_t skipped = 0;           // whole frames never shown (the queue was past its depth)
     uint32_t audio_gaps = 0;        // lost audio filled in (pieces that never came)
     uint64_t audio_filled = 0;      // stereo pairs made up for them
+    uint64_t decode_ns = 0;         // time spent on the frames' last chunk (where the picture is decoded)
+    uint64_t decode_max_ns = 0;     // the longest one
+    uint32_t host_frames = 0;       // the host's frame numbers the whole frames span (its loop's count)
 };
 
 // A whole picture waiting for the app.
