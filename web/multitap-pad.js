@@ -18,7 +18,8 @@
 // Moved here from piccolo's web/page/piccolo-pad.js (2026-11-22) so
 // piccoletto's page uses the same one. The page has, inside its `root`:
 // #pad-left, #pad-right, #pad-meta; and its own CSS for .pad, .pad-button,
-// .dpad, .face (piccolo's core.html, piccoletto's index.html).
+// .face (piccolo's core.html, piccoletto's index.html); the d-pad's is
+// multitap-pad.css.
 //
 // Speed: a phone sends a finger's moves 120-240 times a second, on the same
 // thread as the program. A move only does arithmetic against the buttons'
@@ -367,6 +368,7 @@ function multitap_pad_tell() {
 // Shown when wanted, allowed and no gamepad is in use.
 function multitap_pad_follow() {
   const shown = multitap_pad.wanted && multitap_pad.allowed && multitap_pad.gamepads === 0;
+  multitap_pad_light_toggles();
   if (shown === multitap_pad.shown && multitap_pad.attached) {
     return;
   }
@@ -381,6 +383,23 @@ function multitap_pad_set_allowed(allowed) {
   }
   multitap_pad.allowed = allowed;
   multitap_pad_follow();
+}
+
+// Whether PAD is lit: the pad is there, or will be once the program wants one.
+function multitap_pad_lit() {
+  return multitap_pad.allowed ? multitap_pad.shown : multitap_pad.wanted && multitap_pad.gamepads === 0;
+}
+
+// The ids of the PAD buttons (option `toggle`: none, one or several).
+function multitap_pad_toggles() {
+  const toggle = multitap_pad.options.toggle;
+  return toggle === null ? [] : [].concat(toggle);
+}
+
+function multitap_pad_light_toggles() {
+  for (const id of multitap_pad_toggles()) {
+    document.getElementById(id).classList.toggle('active', multitap_pad_lit());
+  }
 }
 
 // PAD's choice (remembered).
@@ -400,10 +419,7 @@ function multitap_pad_set_wanted(wanted) {
 function multitap_pad_set_shown(shown) {
   multitap_pad.shown = shown;
   document.body.classList.toggle('has-pad', shown);
-  const toggle = multitap_pad.options.toggle !== null ? document.getElementById(multitap_pad.options.toggle) : null;
-  if (toggle !== null) {
-    toggle.classList.toggle('active', shown);
-  }
+  multitap_pad_light_toggles();
   multitap_pad.fingers.clear();
   if (!shown && multitap_pad.menu_open) {
     multitap_pad_burger_close();
@@ -421,7 +437,7 @@ function multitap_pad_set_shown(shown) {
 //   kind          'gb' or 'snes'
 //   state         the export taking the bits ('piccolo_web_pad_state')
 //   show          the export told when it shows / hides (null: none)
-//   toggle        the PAD button's id (null: none)
+//   toggle        the PAD button's id, or several in an array (null: none)
 //   storage_key   where PAD's choice is remembered
 //   menu_button   draw HOME (bit 17) too
 //   quick_button  false: no "..." (bit 16); left out, it is drawn (piccolo)
@@ -455,10 +471,9 @@ function multitap_pad_start(options) {
   } catch (error) {
     // The default.
   }
-  const toggle = options.toggle !== null ? document.getElementById(options.toggle) : null;
-  if (toggle !== null) {
-    toggle.addEventListener('click', function () {
-      multitap_pad_set_wanted(!multitap_pad.shown);
+  for (const id of multitap_pad_toggles()) {
+    document.getElementById(id).addEventListener('click', function () {
+      multitap_pad_set_wanted(!multitap_pad_lit());
     });
   }
   // Any layout change moves the buttons: measured again at the next touch.

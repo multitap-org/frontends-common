@@ -1,0 +1,69 @@
+/* The web pages' sidebar and their icon buttons (multitap-sidebar.js has the
+   rest), over the websites' look (site.css: the colors and the fonts).
+   Mockup: piccolo-agents docs/mockups/web-sidebar (Andrés, 2026-12-18). */
+
+/* The icon buttons: in the bar, and the same ones during a game. */
+.ms-icons, .ms-game-icons { display: flex; flex: none; }
+.ms-icons { gap: 8px; }
+.ms-game-icons { position: absolute; top: 8px; right: 8px; z-index: 4; gap: 6px; }
+.ms-game-icons[hidden] { display: none; }
+.ms-game-icons.below { top: calc(100% + 8px); }   /* under the picture, where the touch pad leaves their row free */
+.ms-icon { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 26px;
+           box-sizing: border-box; padding: 0; background: var(--bg); color: var(--text); border: 2px solid var(--edge);
+           font-weight: 700; font-size: 14px; cursor: pointer; }
+.ms-icon[hidden] { display: none; }
+.ms-icon svg { display: block; }
+.ms-icons .ms-icon::after { content: ""; position: absolute; inset: -6px -5px; }   /* a finger needs more than 26 px */
+.ms-icon:hover, .ms-icon.active { border-color: var(--accent); }
+.ms-icon.active { color: var(--accent); }
+.ms-icon[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.ms-game-icons .ms-icon { width: 40px; height: 34px; background: rgba(16, 24, 40, 0.45); color: #E0E6F0; border-color: rgba(224, 230, 240, 0.35); font-size: 16px; }
+.ms-game-icons.below .ms-icon { background: var(--bg); color: var(--text); border-color: var(--edge); }
+.ms-game-icons .ms-icon.active, .ms-game-icons.below .ms-icon.active { color: var(--accent); border-color: var(--accent); }
+
+/* The sidebar: beside the picture where there is room, else over it with the
+   rest of the page in shade. A touch pad shown takes that room. */
+.ms-sidebar { width: 320px; flex: none; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; background: var(--band);
+              border-left: 2px solid var(--shadow); font-size: 12px; text-transform: uppercase; }
+.ms-sidebar.closed, .ms-shade { display: none; }
+body.has-pad .ms-sidebar { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(92%, 360px); }
+body.has-pad .ms-sidebar:not(.closed) + .ms-shade { display: block; position: absolute; inset: 0; z-index: 5; background: rgba(16, 24, 40, 0.6); }
+@media (max-width: 640px) {
+  .ms-sidebar { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(92%, 360px); }
+  .ms-sidebar:not(.closed) + .ms-shade { display: block; position: absolute; inset: 0; z-index: 5; background: rgba(16, 24, 40, 0.6); }
+}
+.ms-sidebar header { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 6px; background: var(--bg);
+                     border-bottom: 2px solid var(--shadow); font-weight: 700; letter-spacing: 0.08em; }
+.ms-sidebar header .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 2px; }
+.ms-sidebar header button { min-width: 30px; min-height: 26px; padding: 1px 5px; background: transparent; color: inherit; border: 1px solid transparent;
+                            font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.ms-sidebar header button[hidden] { display: none; }
+.ms-sidebar header button:hover { border-color: var(--accent); }
+.ms-action { flex: none; display: flex; padding: 8px; border-bottom: 2px solid var(--shadow); }
+.ms-action[hidden] { display: none; }
+.ms-action button { flex: 1; min-height: 38px; background: var(--bg); color: var(--text); border: 2px solid var(--edge); font: inherit;
+                    font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.ms-action button:hover { border-color: var(--accent); }
+.ms-sidebar footer { flex: none; padding: 4px 8px; border-top: 1px solid var(--shadow); color: var(--muted); font-size: 10px; letter-spacing: 0.06em; }
+
+/* Its list: what the page puts in it. */
+.ms-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+.ms-list li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--shadow); min-height: 32px; box-sizing: border-box; }
+.ms-list li.head { min-height: 0; padding: 4px 8px; border-bottom: 0; background: var(--bg); color: var(--text); font-weight: 700; font-size: 11px; letter-spacing: 0.12em; }
+.ms-list li.wrap { flex-wrap: wrap; }
+.ms-list li.block { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; }
+.ms-list li.settings { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 5px 8px; border-bottom: 0; padding: 7px 8px; }
+.ms-list li.settings label { color: var(--muted); font-size: 11px; }
+.ms-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-list .size { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.hint { color: var(--muted); font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+.ms-list .bad { color: var(--accent); }
+.field { width: 100%; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 6px; background: var(--bg); color: var(--text);
+                  border: 2px solid var(--edge); font: inherit; text-transform: uppercase; }
+.ms-list .small { min-height: 24px; padding: 2px 7px; background: transparent; color: inherit; border: 1px solid var(--edge); font: inherit; font-size: 10px;
+                  letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.ms-list .small:hover { border-color: var(--accent); }
+.ms-list .small.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.ms-list .small:disabled { opacity: 0.45; cursor: default; }
+.ms-list .pair { flex: 0 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.ms-list .pair .small { min-height: 30px; }

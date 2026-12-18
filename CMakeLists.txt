@@ -268,7 +268,7 @@ endif()
 
 # Who drives the loop and where the frontend's folder lives (app_loop.h,
 # app_storage.h): the browser's own versions under Emscripten; the page's half
-# is in web/ (multitap-page.js, multitap-storage.js, sw.js), which a frontend's
+# is in web/ (multitap-*.js, multitap-*.css, sw.js), which a frontend's
 # web package copies next to its page.
 if(EMSCRIPTEN)
     target_sources(frontend_common_core PRIVATE shell/app_loop_web.cpp shell/app_storage_web.cpp)

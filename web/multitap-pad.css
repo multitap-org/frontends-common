@@ -1,0 +1,17 @@
+/* The touch pad's d-pad (multitap-pad.js), over the websites' look. Four
+   squares that share exactly the corners of their borders, at every size
+   (Andrés, 2026-12-18): whole pixels, each placed one border short of the
+   one before. */
+.dpad { --border: 2px; --cell: calc((var(--unit) * 2.6 + 2 * var(--border)) / 3); position: relative;
+        width: calc(3 * var(--cell) - 2 * var(--border)); height: calc(3 * var(--cell) - 2 * var(--border)); }
+@supports (width: round(1px, 1px)) {
+  .dpad { --cell: round((var(--unit) * 2.6 + 2 * var(--border)) / 3, 1px); }
+}
+.dpad span { position: absolute; box-sizing: border-box; width: var(--cell); height: var(--cell); background: var(--bg); border: var(--border) solid var(--edge); }
+.dpad .up, .dpad .down { left: calc(var(--cell) - var(--border)); }
+.dpad .left, .dpad .right { top: calc(var(--cell) - var(--border)); }
+.dpad .up { top: 0; }
+.dpad .down { bottom: 0; }
+.dpad .left { left: 0; }
+.dpad .right { right: 0; }
+.dpad span.held { background: var(--accent); border-color: var(--accent); }
