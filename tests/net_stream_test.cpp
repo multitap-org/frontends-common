@@ -80,8 +80,40 @@ static NetStreamResult send(NetStreamReceiver* receiver, uint32_t frame, const s
     return last;
 }
 
+// stream_stats reads back; a newer host's extra field is ignored; damaged
+// ones aren't read.
+static void test_stats()
+{
+    NetStreamHostStats stats;
+    stats.game_fps_100 = 3312;
+    stats.coded_fps_100 = 3310;
+    stats.code_ms_100 = 87;
+    stats.code_max_ms_100 = 412;
+    stats.replaced = 2;
+    stats.held = 1;
+    stats.too_big = 0;
+    stats.refused = 5;
+    stats.sent_fps_100 = 3300;
+    stats.kbps = 4200;
+    stats.pending = 123456;
+    uint8_t message[80];
+    size_t size = net_stream_write_stats(message, sizeof(message), &stats);
+    NetStreamHostStats read;
+    check(size > 0 && net_stream_read_stats(message, size, &read) && read.game_fps_100 == 3312 &&
+              read.coded_fps_100 == 3310 && read.code_ms_100 == 87 && read.code_max_ms_100 == 412 && read.replaced == 2 &&
+              read.held == 1 && read.refused == 5 && read.sent_fps_100 == 3300 && read.kbps == 4200 &&
+              read.pending == 123456,
+          "stream_stats reads back");
+    message[1]++;
+    std::memset(message + size, 7, 4);
+    check(net_stream_read_stats(message, size + 4, &read) && read.pending == 123456, "a newer host's extra field is ignored");
+    check(!net_stream_read_stats(message, size, &read), "a stream_stats shorter than it says isn't read");
+    check(net_stream_write_stats(message, 10, &stats) == 0, "stream_stats needs its room");
+}
+
 int main()
 {
+    test_stats();
     FrameDeltaEncoder encoder;
     NetStreamReceiver receiver;
     std::vector<uint8_t> pixels;

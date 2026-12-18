@@ -98,9 +98,11 @@ static bool send_video(NetService* service, uint32_t peer, uint32_t frame, bool 
         }
         if (!net_access_send(&service->access, peer, NetChannel::stream, packet, packet_size))
         {
-            stream->stats.send_failed++;
+            stream->stats.send_failed[peer]++;
+            stream->second.send_failed[peer]++;
         }
-        stream->stats.bytes += packet_size;
+        stream->stats.bytes[peer] += packet_size;
+        stream->second.bytes[peer] += packet_size;
     }
     return true;
 }
@@ -144,9 +146,12 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
                                         take->format, false, source->coded.data());
         uint64_t ns = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - coding).count());
-        stream->stats.coded++;
-        stream->stats.code_ns += ns;
-        stream->stats.code_max_ns = ns > stream->stats.code_max_ns ? ns : stream->stats.code_max_ns;
+        for (NetServiceStreamStats* counts : {&stream->stats, &stream->second})
+        {
+            counts->coded++;
+            counts->code_ns += ns;
+            counts->code_max_ns = ns > counts->code_max_ns ? ns : counts->code_max_ns;
+        }
         if (any_key)
         {
             source->key_coded.resize(most);
@@ -198,11 +203,14 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
             {
                 stream->keyframe_wanted[peer] = false;
             }
-            stream->stats.sent += sent ? 1 : 0;
-            stream->stats.held += skip ? 1 : 0;
-            stream->stats.too_big += !skip && !sent ? 1 : 0;
             size_t pending = net_host_peer_stream_pending(&service->access.session.host, peer);
-            stream->stats.pending_max = pending > stream->stats.pending_max ? pending : stream->stats.pending_max;
+            for (NetServiceStreamStats* counts : {&stream->stats, &stream->second})
+            {
+                counts->sent[peer] += sent ? 1 : 0;
+                counts->held[peer] += skip ? 1 : 0;
+                counts->too_big[peer] += !skip && !sent ? 1 : 0;
+                counts->pending_max[peer] = pending > counts->pending_max[peer] ? pending : counts->pending_max[peer];
+            }
         }
         if (!source->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)
         {
@@ -214,9 +222,11 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
                                                      take->info.sample_rate, source->work_audio.data(), first, count);
                 if (!net_access_send(&service->access, peer, NetChannel::stream, packet, size))
                 {
-                    stream->stats.send_failed++;
+                    stream->stats.send_failed[peer]++;
+                    stream->second.send_failed[peer]++;
                 }
-                stream->stats.bytes += size;
+                stream->stats.bytes[peer] += size;
+                stream->second.bytes[peer] += size;
             }
         }
     }
@@ -227,41 +237,99 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
     service->lock.unlock();
 }
 
-// Every 5 s while a peer streams: what the host did with the frames (a
-// host that can't keep up hands over fewer than the game's rate, or the
-// thread replaces them before coding; a link that can't carry the stream
-// shows as WebRTC holding more and more). Andrés, 2026-12-17: 33 fps from a
-// host 60 fps away, through the beacon.
+// Takes a window's counts and starts the next (under frame_lock: the
+// frontend counts `handed` / `replaced` into it).
+static NetServiceStreamStats stats_take(NetService* service, NetServiceStreamStats* counts, double now)
+{
+    service->frame_lock.lock();
+    NetServiceStreamStats taken = *counts;
+    *counts = NetServiceStreamStats{};
+    counts->since = now;
+    service->frame_lock.unlock();
+    return taken;
+}
+
+// Every second, each streaming peer is told what the host did for it
+// (stream_stats, for the device's STATS: Andrés, 2026-12-17, one look tells
+// whether the host or the network is the limit).
+static void stream_stats_send(NetService* service, double now)
+{
+    NetServiceStream* stream = &service->stream;
+    double seconds = now - stream->second.since;
+    if (seconds < 1.0)
+    {
+        return;
+    }
+    NetServiceStreamStats taken = stats_take(service, &stream->second, now);
+    uint8_t message[64];
+    service->lock.lock();
+    for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
+    {
+        if ((stream->flags[peer] & NET_STREAM_WANT_VIDEO) == 0)
+        {
+            continue;
+        }
+        NetStreamHostStats stats;
+        stats.game_fps_100 = static_cast<uint32_t>(taken.handed * 100.0 / seconds + 0.5);
+        stats.coded_fps_100 = static_cast<uint32_t>(taken.coded * 100.0 / seconds + 0.5);
+        stats.code_ms_100 = taken.coded > 0 ? static_cast<uint32_t>(taken.code_ns / taken.coded / 10000) : 0;
+        stats.code_max_ms_100 = static_cast<uint32_t>(taken.code_max_ns / 10000);
+        stats.replaced = taken.replaced;
+        stats.held = taken.held[peer];
+        stats.too_big = taken.too_big[peer];
+        stats.refused = taken.send_failed[peer];
+        stats.sent_fps_100 = static_cast<uint32_t>(taken.sent[peer] * 100.0 / seconds + 0.5);
+        stats.kbps = static_cast<uint32_t>(static_cast<double>(taken.bytes[peer]) * 8.0 / seconds / 1000.0);
+        stats.pending = static_cast<uint32_t>(taken.pending_max[peer]);
+        size_t size = net_stream_write_stats(message, sizeof(message), &stats);
+        net_access_send(&service->access, peer, NetChannel::control, message, size);
+    }
+    service->lock.unlock();
+}
+
+// Every 5 s while a peer streams, the host's log says the same for all of
+// them ("Stream (host): ...": Andrés, 2026-12-17, 33 fps from a host at 60
+// through the beacon).
 static void stream_stats_log(NetService* service)
 {
-    NetServiceStreamStats* stats = &service->stream.stats;
+    NetServiceStream* stream = &service->stream;
     double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     if (!net_service_streaming(service))
     {
-        service->frame_lock.lock();
-        *stats = NetServiceStreamStats{};
-        stats->since = now;
-        service->frame_lock.unlock();
+        stats_take(service, &stream->stats, now);
+        stats_take(service, &stream->second, now);
         return;
     }
-    double seconds = now - stats->since;
+    stream_stats_send(service, now);
+    double seconds = now - stream->stats.since;
     if (seconds < 5.0)
     {
         return;
     }
-    service->frame_lock.lock();
-    NetServiceStreamStats shown = *stats;
-    *stats = NetServiceStreamStats{};
-    stats->since = now;
-    service->frame_lock.unlock();
+    NetServiceStreamStats shown = stats_take(service, &stream->stats, now);
+    uint32_t sent = 0;
+    uint32_t held = 0;
+    uint32_t too_big = 0;
+    uint32_t refused = 0;
+    uint64_t bytes = 0;
+    size_t pending = 0;
+    for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
+    {
+        sent += shown.sent[peer];
+        held += shown.held[peer];
+        too_big += shown.too_big[peer];
+        refused += shown.send_failed[peer];
+        bytes += shown.bytes[peer];
+        pending = shown.pending_max[peer] > pending ? shown.pending_max[peer] : pending;
+    }
     double code_ms = shown.coded > 0 ? static_cast<double>(shown.code_ns) / shown.coded / 1e6 : 0.0;
     host_log(LogLevel::info,
-             "Stream (host): %.1f fps handed over, %.1f coded (%.2f ms each, %.2f at most), %.1f sent per peer-second; "
+             "Stream (host): %.1f fps handed over, %.1f coded (%.2f ms each, %.2f at most), %.1f sent (all peers); "
              "%u replaced before coding, %u held for a keyframe, %u too big, %u packets refused; %.2f Mbit/s; "
              "WebRTC held up to %zu bytes",
              shown.handed / seconds, shown.coded / seconds, code_ms, static_cast<double>(shown.code_max_ns) / 1e6,
-             shown.sent / seconds, shown.replaced, shown.held, shown.too_big, shown.send_failed,
-             static_cast<double>(shown.bytes) * 8.0 / seconds / 1e6, shown.pending_max);
+             sent / seconds, shown.replaced, held, too_big, refused, static_cast<double>(bytes) * 8.0 / seconds / 1e6,
+             pending);
 }
 
 // Remote play: takes what the frontend handed over, codes it (without the
@@ -367,8 +435,11 @@ void net_service_submit_frame(NetService* service, uint32_t source, const uint8_
     to->format = format;
     to->frame = frame;
     to->info = *info;
-    service->stream.stats.handed++;
-    service->stream.stats.replaced += to->video_ready ? 1 : 0;   // the thread hadn't taken the last one
+    for (NetServiceStreamStats* counts : {&service->stream.stats, &service->stream.second})
+    {
+        counts->handed++;
+        counts->replaced += to->video_ready ? 1 : 0;   // the thread hadn't taken the last one
+    }
     to->video_ready = true;
     service->frame_lock.unlock();
 }

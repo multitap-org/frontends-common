@@ -87,6 +87,11 @@ constexpr uint8_t NET_STREAM_CONSOLE = 79;
 // (number); the host checks it's still the one offered.
 constexpr uint8_t NET_STREAM_CONSOLE_OFFER = 80;
 constexpr uint8_t NET_STREAM_CONSOLE_START = 81;
+// stream_stats (host -> a streaming device), every second: what the host did
+// with the frames the last second, for the device's STATS (Andrés,
+// 2026-12-17: one look tells whether the host or the network is the limit).
+// A client that doesn't know it drops it.
+constexpr uint8_t NET_STREAM_STATS = 82;
 constexpr uint8_t NET_STREAM_MAX_DELAY_MS = 50;
 constexpr uint8_t NET_STREAM_MAX_RUN_AHEAD = 4;
 
@@ -113,6 +118,23 @@ struct NetStreamInfo
 
 // stream_console's names are cut to this many bytes (on a UTF-8 boundary).
 constexpr size_t NET_STREAM_CONSOLE_NAME_MAX = 64;
+
+// The host's side of a stream, one second of it (stream_stats). Rates in
+// hundredths of a frame a second, times in hundredths of a millisecond.
+struct NetStreamHostStats
+{
+    uint32_t game_fps_100 = 0;    // frames the game handed over (its own rate while streamed)
+    uint32_t coded_fps_100 = 0;   // frames coded
+    uint32_t code_ms_100 = 0;     // the coding time, each (average)
+    uint32_t code_max_ms_100 = 0; // the longest
+    uint32_t replaced = 0;        // handed over before the last was coded (the host's thread fell behind)
+    uint32_t held = 0;            // this device's frames not sent: waiting for a keyframe
+    uint32_t too_big = 0;         // this device's frames over the chunks a frame may have
+    uint32_t refused = 0;         // this device's packets the transport refused
+    uint32_t sent_fps_100 = 0;    // frames sent to this device
+    uint32_t kbps = 0;            // what went to this device
+    uint32_t pending = 0;         // bytes WebRTC held for this device at most (0 on the LAN)
+};
 
 struct NetStreamConsole
 {
@@ -159,6 +181,9 @@ bool   net_stream_read_console(const uint8_t* data, size_t size, NetStreamConsol
 // The same fields; number 0 (nothing offered) allowed.
 size_t net_stream_write_console_offer(uint8_t* out, size_t capacity, const NetStreamConsole* console);
 bool   net_stream_read_console_offer(const uint8_t* data, size_t size, NetStreamConsole* console);
+size_t net_stream_write_stats(uint8_t* out, size_t capacity, const NetStreamHostStats* stats);
+// False on a damaged message. Fields a newer host adds after these are ignored.
+bool   net_stream_read_stats(const uint8_t* data, size_t size, NetStreamHostStats* stats);
 size_t net_stream_write_console_start(uint8_t* out, size_t capacity, uint32_t number);
 // False on a damaged message or a number 0.
 bool   net_stream_read_console_start(const uint8_t* data, size_t size, uint32_t* number);
