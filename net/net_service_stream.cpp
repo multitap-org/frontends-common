@@ -5,7 +5,10 @@
 
 #include "net_service.h"
 
+#include <chrono>
 #include <cstring>
+
+#include "host_log.h"
 
 // A slot's stream state goes with its device. The frontend clears it too
 // (net_service_set_stream on the events), but only when it drains the queue,
@@ -93,7 +96,11 @@ static bool send_video(NetService* service, uint32_t peer, uint32_t frame, bool 
             // wanted.
             return false;
         }
-        net_access_send(&service->access, peer, NetChannel::stream, packet, packet_size);
+        if (!net_access_send(&service->access, peer, NetChannel::stream, packet, packet_size))
+        {
+            stream->stats.send_failed++;
+        }
+        stream->stats.bytes += packet_size;
     }
     return true;
 }
@@ -132,8 +139,14 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
     {
         size_t most = frame_delta_max_size(take->width, take->height, take->format);
         source->coded.resize(most);
+        auto coding = std::chrono::steady_clock::now();
         coded_size = frame_delta_encode(&source->encoder, source->work_pixels.data(), take->width, take->height,
                                         take->format, false, source->coded.data());
+        uint64_t ns = static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - coding).count());
+        stream->stats.coded++;
+        stream->stats.code_ns += ns;
+        stream->stats.code_max_ns = ns > stream->stats.code_max_ns ? ns : stream->stats.code_max_ns;
         if (any_key)
         {
             source->key_coded.resize(most);
@@ -180,11 +193,16 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
             bool skip = stream->keyframe_wanted[peer] && !key && !keyframe_delta;
             const uint8_t* coded = key ? source->key_coded.data() : source->coded.data();
             size_t size = key ? key_size : coded_size;
-            if (!skip && send_video(service, peer, take->frame, key || keyframe_delta, coded, size) &&
-                (key || keyframe_delta))
+            bool sent = !skip && send_video(service, peer, take->frame, key || keyframe_delta, coded, size);
+            if (sent && (key || keyframe_delta))
             {
                 stream->keyframe_wanted[peer] = false;
             }
+            stream->stats.sent += sent ? 1 : 0;
+            stream->stats.held += skip ? 1 : 0;
+            stream->stats.too_big += !skip && !sent ? 1 : 0;
+            size_t pending = net_host_peer_stream_pending(&service->access.session.host, peer);
+            stream->stats.pending_max = pending > stream->stats.pending_max ? pending : stream->stats.pending_max;
         }
         if (!source->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)
         {
@@ -194,7 +212,11 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
                 uint32_t count = total - first < NET_STREAM_AUDIO_PIECE ? total - first : NET_STREAM_AUDIO_PIECE;
                 size_t size = net_stream_write_audio(packet, stream->packet.size(), take->audio_frame,
                                                      take->info.sample_rate, source->work_audio.data(), first, count);
-                net_access_send(&service->access, peer, NetChannel::stream, packet, size);
+                if (!net_access_send(&service->access, peer, NetChannel::stream, packet, size))
+                {
+                    stream->stats.send_failed++;
+                }
+                stream->stats.bytes += size;
             }
         }
     }
@@ -203,6 +225,43 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
         source->sent_info = take->info;
     }
     service->lock.unlock();
+}
+
+// Every 5 s while a peer streams: what the host did with the frames (a
+// host that can't keep up hands over fewer than the game's rate, or the
+// thread replaces them before coding; a link that can't carry the stream
+// shows as WebRTC holding more and more). Andrés, 2026-12-17: 33 fps from a
+// host 60 fps away, through the beacon.
+static void stream_stats_log(NetService* service)
+{
+    NetServiceStreamStats* stats = &service->stream.stats;
+    double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (!net_service_streaming(service))
+    {
+        service->frame_lock.lock();
+        *stats = NetServiceStreamStats{};
+        stats->since = now;
+        service->frame_lock.unlock();
+        return;
+    }
+    double seconds = now - stats->since;
+    if (seconds < 5.0)
+    {
+        return;
+    }
+    service->frame_lock.lock();
+    NetServiceStreamStats shown = *stats;
+    *stats = NetServiceStreamStats{};
+    stats->since = now;
+    service->frame_lock.unlock();
+    double code_ms = shown.coded > 0 ? static_cast<double>(shown.code_ns) / shown.coded / 1e6 : 0.0;
+    host_log(LogLevel::info,
+             "Stream (host): %.1f fps handed over, %.1f coded (%.2f ms each, %.2f at most), %.1f sent per peer-second; "
+             "%u replaced before coding, %u held for a keyframe, %u too big, %u packets refused; %.2f Mbit/s; "
+             "WebRTC held up to %zu bytes",
+             shown.handed / seconds, shown.coded / seconds, code_ms, static_cast<double>(shown.code_max_ns) / 1e6,
+             shown.sent / seconds, shown.replaced, shown.held, shown.too_big, shown.send_failed,
+             static_cast<double>(shown.bytes) * 8.0 / seconds / 1e6, shown.pending_max);
 }
 
 // Remote play: takes what the frontend handed over, codes it (without the
@@ -226,6 +285,7 @@ void net_service_stream_send(NetService* service)
     {
         source_send(service, s, &takes[s]);
     }
+    stream_stats_log(service);
 }
 
 void net_service_set_stream(NetService* service, uint32_t peer, uint8_t flags)
@@ -307,6 +367,8 @@ void net_service_submit_frame(NetService* service, uint32_t source, const uint8_
     to->format = format;
     to->frame = frame;
     to->info = *info;
+    service->stream.stats.handed++;
+    service->stream.stats.replaced += to->video_ready ? 1 : 0;   // the thread hadn't taken the last one
     to->video_ready = true;
     service->frame_lock.unlock();
 }

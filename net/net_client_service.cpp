@@ -64,12 +64,23 @@ static void stream_packet(NetClientService* service, const uint8_t* data, size_t
         net_client_service_audio_play(stream, &audio);
         return;
     }
+    uint32_t last_frame = stream->receiver.last_shown;
+    bool had_frame = stream->stats.frames > 0;
+    auto decoding = std::chrono::steady_clock::now();
     NetStreamResult result = net_stream_receive_video(&stream->receiver, data, size);
     stream->stats.lost = stream->receiver.lost;
     if (result != NetStreamResult::frame)
     {
         return;
     }
+    uint64_t ns = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - decoding).count());
+    stream->stats.decode_ns += ns;
+    stream->stats.decode_max_ns = ns > stream->stats.decode_max_ns ? ns : stream->stats.decode_max_ns;
+    // The host numbers its loops: a span of 2 per whole frame here is a host
+    // sending every other one (or the rest lost: `lost` says which).
+    uint32_t span = had_frame ? stream->receiver.last_shown - last_frame : 1;
+    stream->stats.host_frames += span < 1000 ? span : 1;
     stream->stats.frames++;
     const FrameDeltaDecoder* decoder = &stream->receiver.decoder;
     service->frame_lock.lock();
