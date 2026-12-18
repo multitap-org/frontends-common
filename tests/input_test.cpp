@@ -171,6 +171,30 @@ static void test_keyboard_join_and_play()
     check((out.pad_buttons[0] & PAD_BIT_START) != 0, "keyboard: START reaches the game after joining");
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
 
+    // DISABLED by hand (PORT MANAGER), then Enter: Enter is START, and it
+    // joined the keyboard again (Andrés, 2026-12-17). It stays off a port.
+    input_controller_disable(system, 0);
+    check(input_controller_port(system, 0) == INPUT_NO_PORT, "disabled: on no port");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 50, &out);
+    check(out.joined_port == INPUT_NO_PORT && input_controller_port(system, 0) == INPUT_NO_PORT,
+          "disabled: Enter (START) doesn't join it again");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+    frame(system, 52, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 54, &out);
+    check(input_controller_port(system, 0) == INPUT_NO_PORT, "disabled: nor a later Enter");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+    frame(system, 56, &out);
+    input_port_add(system, 0, 0);   // put back on port 1 by hand
+    check(!system->controllers[0].disabled && input_controller_port(system, 0) == 0, "disabled: back on a port, it's on");
+    input_port_remove(system, 0, 0);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 58, &out);
+    check(out.joined_port == 0, "disabled: ...and its START joins again once off a port another way");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+    frame(system, 60, &out);
+
     // A tap shorter than a frame still counts once.
     input_devices_set_code(&system->devices, keyboard, HID_X, true);
     input_devices_set_code(&system->devices, keyboard, HID_X, false);

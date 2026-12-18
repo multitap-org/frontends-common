@@ -265,6 +265,11 @@ struct InputController
     bool       shared_seated = false;   // its device shares_port1 and it was put on port 1 (once: a move stays)
     bool       gui = false;             // in GUI: drives the UI (a local gamepad's; input_gui_*)
     bool       last_ports[INPUT_PORT_COUNT] = {};    // the ports it was on when its device went away
+    // Set to DISABLED by hand (PORT MANAGER, input_controller_disable): START
+    // doesn't join it to a port, until something puts it on one again
+    // (input_port_add). Andrés, 2026-12-17: Enter, the keyboard's START and
+    // the menus' accept, joined a keyboard he had just disabled.
+    bool       disabled = false;
     bool       held_last[INPUT_ACTION_COUNT] = {};
     InputLayer layer = InputLayer::none;
     bool       held_at_switch[INPUT_ACTION_COUNT] = {};   // held when it entered `layer`: ignored until let go
@@ -699,6 +704,10 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame);
 // held meanwhile, must not act in what comes next). A turned-on modifier
 // (ONE HOTKEY / STAYS ON) turns off too.
 void input_hold_until_released(InputSystem* system);
+
+// The controller on no port, by hand (PORT MANAGER's DISABLED): its START
+// joins nothing until it's put on a port again (any input_port_add).
+void input_controller_disable(InputSystem* system, uint32_t controller);
 
 // Is this action held on this controller right now (its own bindings)?
 bool input_controller_action_held(const InputSystem* system, uint32_t controller, InputAction action);

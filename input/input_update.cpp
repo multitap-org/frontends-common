@@ -429,7 +429,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         // Joining (any time: in the UI or in a game).
         bool keyboard = device->kind == InputDeviceKind::keyboard;
         int32_t port = input_controller_port(system, index);
-        if (!others && port == INPUT_NO_PORT && pressed[input_action_index(InputAction::pad_start)])
+        if (!others && port == INPUT_NO_PORT && !controller->disabled && pressed[input_action_index(InputAction::pad_start)])
         {
             port = input_ports_join_free(system, index);
             if (port != INPUT_NO_PORT)
@@ -498,6 +498,19 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
     }
 
     cursors_end_frame(system, &sums, frame);
+}
+
+void input_controller_disable(InputSystem* system, uint32_t controller)
+{
+    if (controller >= system->controllers.size())
+    {
+        return;
+    }
+    for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
+    {
+        input_port_remove(system, p, controller);
+    }
+    system->controllers[controller].disabled = true;
 }
 
 void input_hold_until_released(InputSystem* system)

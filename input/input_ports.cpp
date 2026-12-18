@@ -44,6 +44,10 @@ void input_port_add(InputSystem* system, uint32_t port, uint32_t controller)
     {
         system->ports[port].push_back(controller);
     }
+    if (port < INPUT_PORT_COUNT && controller < system->controllers.size())
+    {
+        system->controllers[controller].disabled = false;   // on a port again: START joins it as before
+    }
 }
 
 void input_port_remove(InputSystem* system, uint32_t port, uint32_t controller)
