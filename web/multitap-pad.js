@@ -5,8 +5,9 @@
 // events): one per button, sliding from one to the next, the d-pad in eight
 // directions. What's held goes to the program as RetroPad bits (an export
 // the page names: piccolo_web_pad_state, piccoletto_web_pad), a controller
-// like any pad (START joins a port). "..." (bit 16) opens the program's
-// quick menu, HOME (bit 17, piccolo only) its main menu. (Option `burger`,
+// like any pad (START joins a port). "..." (bit 16, unless the option
+// quick_button is false) opens the program's quick menu, HOME (bit 17,
+// piccolo only) its main menu. (Option `burger`,
 // piccolo: both give way to one "\u2630" beside START under the buttons, SELECT
 // under the d-pad; it opens a small menu over the picture, see
 // multitap_pad_burger_toggle.) Shown on touch
@@ -111,7 +112,11 @@ function multitap_pad_build(kind) {
     if (multitap_pad.options.menu_button) {
       left.insertBefore(multitap_pad_button('HOME', ['MENU'], 'meta menu'), left.firstChild);
     }
-    right.insertBefore(multitap_pad_button('...', ['QUICK'], 'meta menu'), right.firstChild);
+    // piccoletto draws no "...": its page has a menu button over the picture
+    // that opens the same quick menu (Andrés, 2026-12-18).
+    if (multitap_pad.options.quick_button !== false) {
+      right.insertBefore(multitap_pad_button('...', ['QUICK'], 'meta menu'), right.firstChild);
+    }
     // SELECT / START: sideways at the bottom of each half; upright close
     // together in the middle, under the d-pad and the buttons (the CSS shows
     // one of the two).
@@ -419,6 +424,7 @@ function multitap_pad_set_shown(shown) {
 //   toggle        the PAD button's id (null: none)
 //   storage_key   where PAD's choice is remembered
 //   menu_button   draw HOME (bit 17) too
+//   quick_button  false: no "..." (bit 16); left out, it is drawn (piccolo)
 //   burger        true: one "\u2630" button replaces HOME and "..." (beside START
 //                 under the buttons, SELECT under the d-pad); it opens the menu below
 //   menu          with burger: { container: the id of the (hidden) element over
