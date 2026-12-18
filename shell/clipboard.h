@@ -10,3 +10,8 @@
 // (a click, a key), the only time it's reliably allowed; at any other time
 // it's still tried, but false.
 bool clipboard_set_text(const char* text);
+
+// False where the video driver has no system clipboard (KMSDRM, offscreen):
+// SDL then keeps a copied text inside the program only, and says it's copied.
+// clipboard_set_text returns false there (the caller shows the text instead).
+bool clipboard_available();

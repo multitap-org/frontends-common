@@ -23,3 +23,8 @@ bool clipboard_set_text(const char* text)
 {
     return clipboard_browser_write(text) != 0;
 }
+
+bool clipboard_available()
+{
+    return true;   // the browser's (navigator.clipboard)
+}

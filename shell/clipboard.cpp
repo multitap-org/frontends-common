@@ -2,11 +2,37 @@
 
 #include <SDL3/SDL.h>
 
+bool clipboard_available()
+{
+    // SDL keeps the text inside the program where the video driver has no
+    // clipboard and still says it's copied: these drivers have none (KMSDRM
+    // on a console or a VM with no desktop, Andrés 2026-12-17).
+    const char* driver = SDL_GetCurrentVideoDriver();
+    if (driver == nullptr)
+    {
+        return false;
+    }
+    const char* none[] = {"kmsdrm", "offscreen", "dummy", "evdev", "vivante", "openvr"};
+    for (const char* name : none)
+    {
+        if (SDL_strcasecmp(driver, name) == 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool clipboard_set_text(const char* text)
 {
     if (!SDL_SetClipboardText(text))
     {
         SDL_Log("Clipboard: %s", SDL_GetError());
+        return false;
+    }
+    if (!clipboard_available())
+    {
+        SDL_Log("Clipboard: none with the %s video driver (kept inside piccolo only)", SDL_GetCurrentVideoDriver());
         return false;
     }
     return true;
