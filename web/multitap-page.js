@@ -122,6 +122,9 @@ function multitap_page_frame_16x9() {
 // height that picture needs).
 function multitap_page_game(playing, aspect) {
   document.body.classList.toggle('playing', playing);
+  if (typeof multitap_sidebar_show_game_icons === 'function') {
+    multitap_sidebar_show_game_icons(playing);
+  }
   const has_picture = aspect > 0;
   document.body.classList.toggle('has-picture', has_picture);
   if (has_picture) {

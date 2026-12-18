@@ -1,13 +1,58 @@
-/* The touch pad's d-pad (multitap-pad.js), over the websites' look. Four
-   squares that share exactly the corners of their borders, at every size
-   (Andrés, 2026-12-18): whole pixels, each placed one border short of the
-   one before. */
+/* The touch pad of piccolo's and piccoletto's pages (multitap-pad.js), over
+   the websites' look. Where its halves go (body.has-pad: it's shown), its
+   buttons and its d-pad. The page has #main (the pad's halves and #stage,
+   the picture) and may restyle the buttons (piccolo: its themes). */
+.pad { display: none; }
+body.has-pad #main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr);
+                     grid-template-areas: "padl stage padr"; }
+body.has-pad #stage { grid-area: stage; }
+body.has-pad #pad-left { grid-area: padl; }
+body.has-pad #pad-right { grid-area: padr; }
+body.has-pad #pad-meta, .pad-button.meta.upright { display: none; }
+body.has-pad .pad { display: flex; flex-direction: column; align-items: center; justify-content: space-around; gap: 3vmin;
+                    padding: 3vmin; touch-action: none; user-select: none; -webkit-user-select: none;
+                    -webkit-touch-callout: none; --unit: min(15vh, 9vw, 72px); }
+@media (orientation: portrait) {
+  /* Like a Game Boy: the picture on top, the pad way down where the thumbs
+     are (Andrés), the room between left empty. (Two halves of 2.6 units: all
+     of it fits 100vw.) */
+  body.has-pad #main { grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto auto;
+                       grid-template-areas: "stage stage" "gap gap" "padl padr" "padm padm"; }
+  body.has-pad #stage { aspect-ratio: var(--picture-aspect, 4 / 3); max-height: 62vh; }
+  body.has-pad .pad { --unit: min(13vw, 72px); padding: 3vw 3vw 2vw; justify-content: flex-end; }
+  body.has-pad #pad-meta { display: flex; grid-area: padm; flex-direction: row; justify-content: center; gap: 5vw; padding: 2vw 3vw 7vw; }
+  body.has-pad .pad-button.meta.sideways { display: none; }
+  body.has-pad .pad-button.meta.upright { display: flex; }
+}
+.pad-button { display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text);
+              border: 2px solid var(--edge); font-weight: 700; letter-spacing: 0.06em; }
+.pad-button.held { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.pad-button.round { width: var(--unit); height: var(--unit); border-radius: 50%; font-size: calc(var(--unit) * 0.38); }
+.pad-button.shoulder { width: calc(var(--unit) * 2.4); height: calc(var(--unit) * 0.7); border-radius: 10px 10px 4px 4px;
+                       font-size: calc(var(--unit) * 0.3); }
+.pad-button.meta { width: calc(var(--unit) * 1.6); height: calc(var(--unit) * 0.5); border-radius: 999px; font-size: 10px; }
+.face { position: relative; width: calc(var(--unit) * 2.6); height: calc(var(--unit) * 2.6); }
+.face .pad-button { position: absolute; }
+.face.four .x { left: calc(var(--unit) * 0.8); top: 0; }
+.face.four .y { left: 0; top: calc(var(--unit) * 0.8); }
+.face.four .a { right: 0; top: calc(var(--unit) * 0.8); }
+.face.four .b { left: calc(var(--unit) * 0.8); bottom: 0; }
+/* A and B close together, on a slant (as on a Game Boy); as tall as the
+   d-pad, so both halves line up. */
+.face.two { width: calc(var(--unit) * 2.15); }
+.face.two .b { left: 0; bottom: calc(var(--unit) * 0.35); }
+.face.two .a { right: 0; top: calc(var(--unit) * 0.35); }
+
+/* The d-pad: four squares that share exactly the corners of their borders,
+   at every size (Andrés, 2026-12-18): whole pixels, each placed one border
+   short of the one before. */
 .dpad { --border: 2px; --cell: calc((var(--unit) * 2.6 + 2 * var(--border)) / 3); position: relative;
         width: calc(3 * var(--cell) - 2 * var(--border)); height: calc(3 * var(--cell) - 2 * var(--border)); }
 @supports (width: round(1px, 1px)) {
   .dpad { --cell: round((var(--unit) * 2.6 + 2 * var(--border)) / 3, 1px); }
 }
-.dpad span { position: absolute; box-sizing: border-box; width: var(--cell); height: var(--cell); background: var(--bg); border: var(--border) solid var(--edge); }
+.dpad span { position: absolute; box-sizing: border-box; width: var(--cell); height: var(--cell); background: var(--bg);
+             border: var(--border) solid var(--edge); }
 .dpad .up, .dpad .down { left: calc(var(--cell) - var(--border)); }
 .dpad .left, .dpad .right { top: calc(var(--cell) - var(--border)); }
 .dpad .up { top: 0; }

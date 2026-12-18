@@ -5,21 +5,17 @@
 // events): one per button, sliding from one to the next, the d-pad in eight
 // directions. What's held goes to the program as RetroPad bits (an export
 // the page names: piccolo_web_pad_state, piccoletto_web_pad), a controller
-// like any pad (START joins a port). "..." (bit 16, unless the option
-// quick_button is false) opens the program's quick menu, HOME (bit 17,
-// piccolo only) its main menu. (Option `burger`,
-// piccolo: both give way to one "\u2630" beside START under the buttons, SELECT
-// under the d-pad; it opens a small menu over the picture, see
-// multitap_pad_burger_toggle.) Shown on touch
+// like any pad (START joins a port). HOME (bit 17) and "..." (bit 16), the
+// program's main and quick menus, are drawn only with the options menu_button
+// and quick_button. (Option `menu`, piccolo: a small menu over the picture
+// with the program's menus, see multitap_pad_menu_toggle.) Shown on touch
 // screens and hidden while a real gamepad is in use; PAD in the strip shows
 // or hides it anywhere (remembered). Option mobile_default: shown at first
 // only on Android and iOS, a computer's touch screen too needs PAD.
 //
 // Moved here from piccolo's web/page/piccolo-pad.js (2026-11-22) so
 // piccoletto's page uses the same one. The page has, inside its `root`:
-// #pad-left, #pad-right, #pad-meta; and its own CSS for .pad, .pad-button,
-// .face (piccolo's core.html, piccoletto's index.html); the d-pad's is
-// multitap-pad.css.
+// #pad-left, #pad-right, #pad-meta, and multitap-pad.css.
 //
 // Speed: a phone sends a finger's moves 120-240 times a second, on the same
 // thread as the program. A move only does arithmetic against the buttons'
@@ -30,9 +26,7 @@
 
 // RETRO_DEVICE_ID_JOYPAD_* as bits; QUICK and MENU are the programs' own.
 const MULTITAP_PAD_BIT = { B: 0, Y: 1, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, X: 9, L: 10, R: 11,
-                           QUICK: 16, MENU: 17,
-                           // Not the program's: the page's own button, never sent (the burger option).
-                           BURGER: 20 };
+                           QUICK: 16, MENU: 17 };
 const MULTITAP_PAD_DEADZONE = 0.3;   // of the d-pad's half size: closer to its middle is no direction
 const MULTITAP_PAD_BUZZ_MS = 20;     // a press's buzz (piccolo's own touch pad: haptics.h HAPTICS_BUZZ_MS)
 const MULTITAP_PAD_BOTH_REACH = 0.62;   // A + B: closer than this share of the distance between their centres to each
@@ -50,8 +44,8 @@ const multitap_pad = {
   lit: 0,               // the bits drawn as held
   wanted: false,        // shown unless a gamepad is in use (PAD's choice, or the default)
   gamepads: 0,          // real gamepads connected
-  pulse: 0,             // bits held for a moment by the burger menu (not by a finger)
-  menu_open: false,     // the burger menu is showing
+  pulse: 0,             // bits held for a moment by the small menu (not by a finger)
+  menu_open: false,     // the small menu is showing
 };
 
 // Android or iOS (an iPad asks for desktop pages: a Mac with a touch screen).
@@ -105,39 +99,21 @@ function multitap_pad_build(kind) {
     face.appendChild(multitap_pad_button('A', ['A'], 'round a'));
   }
   right.appendChild(face);
-  const burger = multitap_pad.options.burger === true;
-  if (!burger) {
-    // HOME (the main menu) at the top of the d-pad's side, "..." (the quick
-    // menu) at the top of the buttons' side: piccolo's own touch pad's words
-    // (touch_pad_menu, touch_pad_quick in its strings.txt).
-    if (multitap_pad.options.menu_button) {
-      left.insertBefore(multitap_pad_button('HOME', ['MENU'], 'meta menu'), left.firstChild);
-    }
-    // piccoletto draws no "...": its page has a menu button over the picture
-    // that opens the same quick menu (Andrés, 2026-12-18).
-    if (multitap_pad.options.quick_button !== false) {
-      right.insertBefore(multitap_pad_button('...', ['QUICK'], 'meta menu'), right.firstChild);
-    }
-    // SELECT / START: sideways at the bottom of each half; upright close
-    // together in the middle, under the d-pad and the buttons (the CSS shows
-    // one of the two).
-    left.appendChild(multitap_pad_button('SELECT', ['SELECT'], 'meta sideways'));
-    right.appendChild(multitap_pad_button('START', ['START'], 'meta sideways'));
+  // HOME (the main menu) at the top of the d-pad's side, "..." (the quick
+  // menu) at the top of the buttons' side, where a page wants them.
+  if (multitap_pad.options.menu_button === true) {
+    left.insertBefore(multitap_pad_button('HOME', ['MENU'], 'meta menu'), left.firstChild);
   }
+  if (multitap_pad.options.quick_button === true) {
+    right.insertBefore(multitap_pad_button('...', ['QUICK'], 'meta menu'), right.firstChild);
+  }
+  // SELECT / START: sideways at the bottom of each half; upright close
+  // together in the middle, under the d-pad and the buttons (the CSS shows
+  // one of the two).
+  left.appendChild(multitap_pad_button('SELECT', ['SELECT'], 'meta sideways'));
+  right.appendChild(multitap_pad_button('START', ['START'], 'meta sideways'));
   const meta = document.getElementById('pad-meta');
   meta.textContent = '';
-  if (burger) {
-    // SELECT under the d-pad, the menu and START under the buttons (the menu
-    // on the inner side), upright and sideways (Andrés, 2026-11-27); the
-    // middle row stays empty.
-    left.appendChild(multitap_pad_button('SELECT', ['SELECT'], 'meta'));
-    const row = document.createElement('div');
-    row.className = 'pad-row';
-    row.appendChild(multitap_pad_button('\u2630', ['BURGER'], 'meta burger'));
-    row.appendChild(multitap_pad_button('START', ['START'], 'meta'));
-    right.appendChild(row);
-    return;
-  }
   meta.appendChild(multitap_pad_button('SELECT', ['SELECT'], 'meta upright'));
   meta.appendChild(multitap_pad_button('START', ['START'], 'meta upright'));
 }
@@ -229,14 +205,9 @@ function multitap_pad_update() {
   for (const held of multitap_pad.fingers.values()) {
     bits |= held;
   }
-  const burger = 1 << MULTITAP_PAD_BIT.BURGER;
-  if ((bits & ~multitap_pad.lit & burger) !== 0) {
-    multitap_pad_burger_toggle();
-  }
   if (bits !== multitap_pad.lit) {
     multitap_pad_light(bits);
   }
-  bits &= ~burger;   // the page's own button: the program never sees it
   if (bits === multitap_pad.sent) {
     return;
   }
@@ -249,27 +220,32 @@ function multitap_pad_update() {
   }
 }
 
-// The burger menu (option `burger`): the items of options.menu.items, each
-// [label, bit] (label a string, or a function giving it: the page's language
-// can change), in the page's options.menu.container, which sits over the
-// picture. Built each time it opens, so the labels are current.
-function multitap_pad_burger_toggle() {
+// The small menu (option `menu`): the items of options.menu.items, each
+// [label, pick] (label a string, or a function giving it: the page's language
+// can change; pick a bit of the program's, or a function of the page's), in
+// the page's options.menu.container, which sits over the picture. Built each
+// time it opens, so the labels are current.
+function multitap_pad_menu_toggle() {
   const menu = multitap_pad.options.menu;
   const container = menu !== undefined ? document.getElementById(menu.container) : null;
   if (container === null) {
     return;
   }
   if (multitap_pad.menu_open) {
-    multitap_pad_burger_close();
+    multitap_pad_menu_close();
     return;
   }
   container.textContent = '';
-  for (const [label, bit] of menu.items) {
+  for (const [label, pick] of menu.items) {
     const item = document.createElement('button');
     item.textContent = typeof label === 'function' ? label() : label;
     item.addEventListener('click', function () {
-      multitap_pad_burger_close();
-      multitap_pad_press(bit);
+      multitap_pad_menu_close();
+      if (typeof pick === 'function') {
+        pick();
+      } else {
+        multitap_pad_press(pick);
+      }
     });
     container.appendChild(item);
   }
@@ -277,7 +253,7 @@ function multitap_pad_burger_toggle() {
   multitap_pad.menu_open = true;
 }
 
-function multitap_pad_burger_close() {
+function multitap_pad_menu_close() {
   const menu = multitap_pad.options.menu;
   const container = menu !== undefined ? document.getElementById(menu.container) : null;
   if (container !== null) {
@@ -286,17 +262,17 @@ function multitap_pad_burger_close() {
   multitap_pad.menu_open = false;
 }
 
-// A tap anywhere outside the menu closes it. (The burger button itself is
-// left to its own toggle: closing here too would open it again.) Capture
-// phase: the pad's halves stop their events' default, not their propagation,
-// but the canvas's own handlers shouldn't matter either.
-function multitap_pad_burger_outside(event) {
+// A tap anywhere outside the menu closes it. (The button that opens it,
+// options.menu.button, is left to its own toggle: closing here too would open
+// it again.) Capture phase: the pad's halves stop their events' default, not
+// their propagation, but the canvas's own handlers shouldn't matter either.
+function multitap_pad_menu_outside(event) {
   if (!multitap_pad.menu_open) {
     return;
   }
   const container = document.getElementById(multitap_pad.options.menu.container);
-  if (!container.contains(event.target) && event.target.closest('.burger') === null) {
-    multitap_pad_burger_close();
+  if (!container.contains(event.target) && event.target.closest('#' + multitap_pad.options.menu.button) === null) {
+    multitap_pad_menu_close();
   }
 }
 
@@ -422,7 +398,7 @@ function multitap_pad_set_shown(shown) {
   multitap_pad_light_toggles();
   multitap_pad.fingers.clear();
   if (!shown && multitap_pad.menu_open) {
-    multitap_pad_burger_close();
+    multitap_pad_menu_close();
   }
   if (typeof multitap_pad.options.on_shown === 'function') {
     multitap_pad.options.on_shown(shown);
@@ -439,13 +415,11 @@ function multitap_pad_set_shown(shown) {
 //   show          the export told when it shows / hides (null: none)
 //   toggle        the PAD button's id, or several in an array (null: none)
 //   storage_key   where PAD's choice is remembered
-//   menu_button   draw HOME (bit 17) too
-//   quick_button  false: no "..." (bit 16); left out, it is drawn (piccolo)
-//   burger        true: one "\u2630" button replaces HOME and "..." (beside START
-//                 under the buttons, SELECT under the d-pad); it opens the menu below
-//   menu          with burger: { container: the id of the (hidden) element over
-//                 the picture, items: [[label or function giving it, bit], ...] }
-//   on_shown      called with the new shown state (piccolo closes FILES upright)
+//   menu_button   true: draw HOME (bit 17)
+//   quick_button  true: draw "..." (bit 16)
+//   menu          the small menu: { container: the id of the (hidden) element over the
+//                 picture, button: the id of what toggles it, items: [[label, pick], ...] }
+//   on_shown      called with the new shown state
 //   observe       ids whose size changes move the buttons
 //   mobile_default true: shown at first only on Android and iOS (piccoletto);
 //                 PAD still shows it anywhere
@@ -459,8 +433,8 @@ function multitap_pad_start(options) {
     }
     half.addEventListener('contextmenu', function (event) { event.preventDefault(); });
   }
-  if (options.burger === true) {
-    document.addEventListener('pointerdown', multitap_pad_burger_outside, true);
+  if (options.menu !== undefined) {
+    document.addEventListener('pointerdown', multitap_pad_menu_outside, true);
   }
   let shown = options.mobile_default === true ? multitap_pad_mobile() : window.matchMedia('(pointer: coarse)').matches;
   try {

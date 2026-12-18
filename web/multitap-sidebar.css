@@ -44,7 +44,7 @@ body.has-pad .ms-sidebar:not(.closed) + .ms-shade { display: block; position: ab
 .ms-action button { flex: 1; min-height: 38px; background: var(--bg); color: var(--text); border: 2px solid var(--edge); font: inherit;
                     font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
 .ms-action button:hover { border-color: var(--accent); }
-.ms-sidebar footer { flex: none; padding: 4px 8px; border-top: 1px solid var(--shadow); color: var(--muted); font-size: 10px; letter-spacing: 0.06em; }
+.ms-sidebar footer { flex: none; padding: 4px 8px; border-top: 1px solid var(--shadow); color: var(--muted); font-size: 10px; letter-spacing: 0.06em; white-space: pre-line; }
 
 /* Its list: what the page puts in it. */
 .ms-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
@@ -67,3 +67,6 @@ body.has-pad .ms-sidebar:not(.closed) + .ms-shade { display: block; position: ab
 .ms-list .small:disabled { opacity: 0.45; cursor: default; }
 .ms-list .pair { flex: 0 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .ms-list .pair .small { min-height: 30px; }
+.ms-list li.file { text-transform: none; }
+.ms-list li.folder { cursor: pointer; color: var(--link); font-weight: 700; text-transform: none; }
+.ms-list li.file:hover, .ms-list li.folder:hover { background: var(--grid); }

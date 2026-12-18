@@ -61,6 +61,7 @@ async function multitap_sidebar_fullscreen() {
   } catch (error) {
     console.log('Full screen: ' + error.message);
   }
+  document.getElementById('canvas').focus();   // the keys are the game's, not the button's
 }
 
 // --- the sidebar ----------------------------------------------------------------
@@ -80,7 +81,7 @@ function multitap_sidebar_is_over() {
 //   title   its header's
 //   back    "\u2039" before the title (the on_back option)
 //   action  { label, act }: the one button above the list, with data-act (null: none)
-//   html    the list's items
+//   html    the list's items (null: the page draws them itself, in .ms-list)
 //   footer  the line under the list
 function multitap_sidebar_show(page) {
   const sidebar = document.getElementById(multitap_sidebar.options.sidebar);
@@ -99,7 +100,9 @@ function multitap_sidebar_show(page) {
     action.firstChild.textContent = page.action.label;
     action.firstChild.dataset.act = page.action.act;
   }
-  if (page.html !== multitap_sidebar.html) {
+  if (page.html === null) {
+    multitap_sidebar.html = '';
+  } else if (page.html !== multitap_sidebar.html) {
     multitap_sidebar.html = page.html;
     list.innerHTML = page.html;
   }
@@ -139,6 +142,7 @@ function multitap_sidebar_place_icons() {
   icons.classList.toggle('below', below);
 }
 
+// (multitap_page_game calls it: a game is played, or not.)
 function multitap_sidebar_show_game_icons(shown) {
   const icons = document.getElementById(multitap_sidebar.options.game_icons);
   if (icons.hidden === !shown) {
@@ -157,8 +161,9 @@ function multitap_sidebar_show_game_icons(shown) {
 //   on_open     the bar's "\u2630" when the sidebar is closed
 //   on_close    "\u2630" when it's open, "\u00d7", a tap on the shade
 //   on_back     "\u2039"
-//   on_menu     the game's "\u2630" (the quick menu)
-// The pad's buttons are 'ms-pad' and 'ms-game-pad' (multitap_pad_start's toggle).
+//   on_menu     the game's "\u2630" (the quick menu, or the page's small one)
+// The pad's buttons are 'ms-pad' and 'ms-game-pad' (multitap_pad_start's
+// toggle), the others 'ms-full', 'ms-game-full', 'ms-open' and 'ms-game-menu'.
 function multitap_sidebar_start(options) {
   multitap_sidebar.options = options;
   const full = document.fullscreenEnabled === true;   // (an iPhone has no full screen for pages)
@@ -195,7 +200,9 @@ function multitap_sidebar_start(options) {
   sidebar.nextElementSibling.addEventListener('click', options.on_close);
   multitap_sidebar_set_open(false);
 
+  // (The icons themselves too: one more or fewer makes their row wider.)
   const observer = new ResizeObserver(multitap_sidebar_place_icons);
+  observer.observe(game);
   for (const id of options.observe) {
     observer.observe(document.getElementById(id));
   }
