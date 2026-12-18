@@ -1,0 +1,4 @@
+# The frontends' final scale, sharp bilinear (no preset chosen).
+shaders = 1
+shader0 = scale-sharp-bilinear.slang
+filter_linear0 = true
