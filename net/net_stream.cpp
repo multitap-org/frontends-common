@@ -77,6 +77,76 @@ bool net_stream_read_headless_state(const uint8_t* data, size_t size, bool* on, 
     return true;
 }
 
+// stream_stats: the type, a count of fields, then each field 4 bytes (little
+// endian), so a newer host may add fields at the end.
+static constexpr uint32_t STATS_FIELDS = 11;
+
+static void stats_fields(const NetStreamHostStats* stats, uint32_t* fields)
+{
+    fields[0] = stats->game_fps_100;
+    fields[1] = stats->coded_fps_100;
+    fields[2] = stats->code_ms_100;
+    fields[3] = stats->code_max_ms_100;
+    fields[4] = stats->replaced;
+    fields[5] = stats->held;
+    fields[6] = stats->too_big;
+    fields[7] = stats->refused;
+    fields[8] = stats->sent_fps_100;
+    fields[9] = stats->kbps;
+    fields[10] = stats->pending;
+}
+
+size_t net_stream_write_stats(uint8_t* out, size_t capacity, const NetStreamHostStats* stats)
+{
+    size_t size = 2 + STATS_FIELDS * 4;
+    if (capacity < size)
+    {
+        return 0;
+    }
+    uint32_t fields[STATS_FIELDS];
+    stats_fields(stats, fields);
+    out[0] = NET_STREAM_STATS;
+    out[1] = static_cast<uint8_t>(STATS_FIELDS);
+    for (uint32_t i = 0; i < STATS_FIELDS; i++)
+    {
+        for (uint32_t b = 0; b < 4; b++)
+        {
+            out[2 + i * 4 + b] = static_cast<uint8_t>(fields[i] >> (8 * b));
+        }
+    }
+    return size;
+}
+
+bool net_stream_read_stats(const uint8_t* data, size_t size, NetStreamHostStats* stats)
+{
+    if (size < 2 || data[0] != NET_STREAM_STATS || data[1] < STATS_FIELDS || size != 2 + static_cast<size_t>(data[1]) * 4)
+    {
+        return false;
+    }
+    uint32_t fields[STATS_FIELDS];
+    for (uint32_t i = 0; i < STATS_FIELDS; i++)
+    {
+        fields[i] = 0;
+        for (uint32_t b = 0; b < 4; b++)
+        {
+            fields[i] |= static_cast<uint32_t>(data[2 + i * 4 + b]) << (8 * b);
+        }
+    }
+    *stats = NetStreamHostStats{};
+    stats->game_fps_100 = fields[0];
+    stats->coded_fps_100 = fields[1];
+    stats->code_ms_100 = fields[2];
+    stats->code_max_ms_100 = fields[3];
+    stats->replaced = fields[4];
+    stats->held = fields[5];
+    stats->too_big = fields[6];
+    stats->refused = fields[7];
+    stats->sent_fps_100 = fields[8];
+    stats->kbps = fields[9];
+    stats->pending = fields[10];
+    return true;
+}
+
 static void put_double(NetWriter* writer, double value)
 {
     char text[40];

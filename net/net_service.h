@@ -108,18 +108,22 @@ struct NetServiceStreamStats
     uint32_t coded = 0;            // frames coded (deltas)
     uint64_t code_ns = 0;          // their coding time
     uint64_t code_max_ns = 0;
-    uint32_t sent = 0;             // frames sent to a peer (one per peer)
-    uint32_t held = 0;             // not sent: a peer waits for a keyframe not made yet
-    uint32_t too_big = 0;          // not sent: over the chunks a frame may have
-    uint32_t send_failed = 0;      // packets the transport refused
-    uint64_t bytes = 0;            // video and audio payload sent
-    size_t   pending_max = 0;      // the most a peer's stream channel held (WebRTC)
+    // Per peer:
+    uint32_t sent[NET_MAX_PEERS] = {};         // frames sent
+    uint32_t held[NET_MAX_PEERS] = {};         // not sent: waiting for a keyframe not made yet
+    uint32_t too_big[NET_MAX_PEERS] = {};      // not sent: over the chunks a frame may have
+    uint32_t send_failed[NET_MAX_PEERS] = {};  // packets the transport refused
+    uint64_t bytes[NET_MAX_PEERS] = {};        // video and audio payload sent
+    size_t   pending_max[NET_MAX_PEERS] = {};  // the most its stream channel held (WebRTC)
 };
 
 struct NetServiceStream
 {
     NetServiceSource     sources[NET_SERVICE_MAX_SOURCES];
-    NetServiceStreamStats stats;           // the thread's, but `handed` / `replaced`: under frame_lock
+    // The thread's, but `handed` / `replaced`: under frame_lock. `stats`
+    // for the log (every 5 s), `second` for stream_stats (every second).
+    NetServiceStreamStats stats;
+    NetServiceStreamStats second;
     std::vector<uint8_t> packet;             // the thread's
     // Per peer, guarded by the service's `lock` (set by the frontend from
     // stream_start / stream_stop / keyframe_request and the ports).
