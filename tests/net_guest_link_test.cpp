@@ -274,7 +274,8 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
 
     NetGuestLink link;
     check(net_guest_link_make(&link), "a link");
-    net_access_guest_open(world.host, &link, 2, NetGuestLevel::play);
+    // One PLAYER seat and one SPECTATOR seat (Andrés, 2026-12-18).
+    net_access_guest_open(world.host, &link, 1, 1);
     bool reachable = false;
     for (int i = 0; i < 2000 && !reachable; i++)
     {
@@ -290,7 +291,7 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     Guest* a = new_guest(&world, "PIXEL 8", url, stun);
     check(join(a, &link, &beacon_address, true), "guest A joins over UDP");
     check(pump_until(&world, &a->ready, 10000), "guest A is in");
-    check(a->level == NetGuestLevel::play, "at WATCH + PLAY");
+    check(a->level == NetGuestLevel::play, "the first guest is a PLAYER");
     check(std::memcmp(a->client.session.identity.public_key, a->home_key, NET_KEY_SIZE) != 0,
           "with a throwaway key, not its own");
     uint32_t peer_a = world.last_guest_peer;
@@ -305,6 +306,11 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     check(pump_until(&world, &b->ready, 20000), "guest B is in");
     uint32_t peer_b = world.last_guest_peer;
     check(world.joined == 2 && net_access_guest_count(world.host) == 2, "two seats taken");
+    check(b->level == NetGuestLevel::watch, "the player seat is taken: guest B is a SPECTATOR");
+    NetGuestSeats seats = net_access_guest_seats(world.host);
+    check(seats.player_seats == 1 && seats.spectator_seats == 1 && seats.players == 1 && seats.spectators == 1 &&
+              net_guest_seats_full(&seats),
+          "the counts: players 1 of 1, spectators 1 of 1, full");
 
     Guest* c = new_guest(&world, "GALAXY S22", url, stun);
     check(join(c, &link, &beacon_address, true), "guest C tries");
@@ -335,15 +341,10 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     check(!net_access_send(world.host, peer_a, NetChannel::control, devices, sizeof(devices)),
           "but not its devices");
 
-    // WATCH: the guests are told, and pads stop.
-    net_access_guest_set_level(world.host, NetGuestLevel::watch);
-    check(pump_until(&world, &a->access_changed, 3000) && a->level == NetGuestLevel::watch, "guest A hears WATCH");
-    check(pump_until(&world, &b->access_changed, 3000) && b->level == NetGuestLevel::watch, "guest B too");
-    net_client_send(&a->client, NetChannel::input, pad, sizeof(pad));
+    // A SPECTATOR's pad stops at the host.
+    net_client_send(&b->client, NetChannel::input, pad, sizeof(pad));
     pump_for(&world, 300);
-    check(world.guest_inputs == 1, "a WATCH guest's pad doesn't reach the host");
-    net_access_guest_set_level(world.host, NetGuestLevel::play);
-    pump_for(&world, 200);
+    check(world.guest_inputs == 1, "a SPECTATOR's pad doesn't reach the host");
 
     // KICK: closed with its reason; it may come back with the link.
     net_access_guest_kick(world.host, peer_b);
@@ -366,12 +367,13 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     // The freed seat takes guest C.
     check(join(c, &link, &beacon_address, true), "guest C tries again");
     check(pump_until(&world, &c->ready, 10000), "guest C takes the freed seat");
+    check(c->level == NetGuestLevel::watch, "the freed seat was a SPECTATOR's: guest C watches");
 
     // NEW: the old token stops working, the connected guests stay.
     NetGuestLink link2;
     check(net_guest_link_make(&link2), "a new link");
     uint32_t closed_before = world.guest_closed;
-    net_access_guest_open(world.host, &link2, 2, NetGuestLevel::play);
+    net_access_guest_open(world.host, &link2, 1, 1);
     pump_for(&world, 1500);
     check(world.guest_closed == closed_before && !a->closed && !c->closed, "the guests in stay");
     Guest* d = new_guest(&world, "TABLET", url, stun);
@@ -381,9 +383,19 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     check(join(d, &link2, &beacon_address, true), "guest D with the new link");
     check(pump_until(&world, &d->refused, 10000) && d->refusal == NetClientRefusal::guest_full,
           "full: both seats are taken");
-    net_access_guest_set_seats(world.host, 3);
-    check(join(d, &link2, &beacon_address, true), "one more seat: guest D again");
+    net_access_guest_set_seats(world.host, 1, 2);
+    check(join(d, &link2, &beacon_address, true), "one more spectator seat: guest D again");
     check(pump_until(&world, &d->ready, 10000), "guest D is in");
+    check(d->level == NetGuestLevel::watch, "as a SPECTATOR");
+    net_access_guest_set_seats(world.host, 0, 0);
+    seats = net_access_guest_seats(world.host);
+    check(seats.player_seats == 1 && seats.spectator_seats == 0, "no seats at all becomes one player seat");
+    check(net_access_guest_count(world.host) == 3 && !a->closed && !c->closed && !d->closed,
+          "fewer seats drop nobody");
+    net_access_guest_set_seats(world.host, 6, 5);
+    seats = net_access_guest_seats(world.host);
+    check(seats.player_seats == 6 && seats.spectator_seats == 2, "eight seats at most: spectators give way");
+    net_access_guest_set_seats(world.host, 1, 2);
     check(join(b, &link2, &beacon_address, true), "the banned guest B with the new link");
     check(pump_until(&world, &b->refused, 10000) && b->refusal == NetClientRefusal::guest_kicked,
           "a new link is the same session: still banned");
@@ -451,9 +463,10 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     // A new session (a link opened after END): the ban is forgotten.
     NetGuestLink link3;
     check(net_guest_link_make(&link3), "a link for a new session");
-    net_access_guest_open(world.host, &link3, 2, NetGuestLevel::play);
+    net_access_guest_open(world.host, &link3, 2, 0);
     check(join(b, &link3, &beacon_address, true), "guest B joins the new session");
     check(pump_until(&world, &b->ready, 15000), "the ban ended with the session: it gets in");
+    check(b->level == NetGuestLevel::play, "as a PLAYER this time");
     net_access_guest_close(world.host);
     check(pump_until(&world, &b->closed, 5000) && b->bye == NetGuestBye::ended, "and that session ends too");
 
