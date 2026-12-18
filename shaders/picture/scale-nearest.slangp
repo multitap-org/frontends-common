@@ -1,0 +1,4 @@
+# The frontends' final scale, nearest (no preset chosen).
+shaders = 1
+shader0 = scale.slang
+filter_linear0 = false

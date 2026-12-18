@@ -1,0 +1,5 @@
+# The frontends' final scale, bilinear (no preset chosen).
+passes = 1
+pass0 = scale.glsl
+pass0_filter = linear
+pass0_scale = viewport

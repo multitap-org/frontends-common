@@ -151,8 +151,13 @@ add_library(frontend_settings STATIC
     settings/localization.cpp
     settings/screen_effect_params.cpp
     settings/screen_effect_signal.cpp
+    settings/picture_settings.cpp
 )
 target_include_directories(frontend_settings PUBLIC ${FRONTENDS_COMMON_FOLDERS})
+# The picture settings' shaders (settings/picture_settings.h: pass 0 and the
+# final scale; .slangp here, .glpreset in gl/), for a frontend to ship next to
+# its program.
+set(FRONTENDS_COMMON_PICTURE_SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture" PARENT_SCOPE)
 target_link_libraries(frontend_settings PUBLIC SDL3::SDL3 host_common)
 multitap_set_project_flags(frontend_settings)
 
@@ -591,6 +596,14 @@ if(MULTITAP_BUILD_TESTS)
     add_test(NAME frontend_viewport COMMAND frontend_viewport_test)
     set_tests_properties(frontend_viewport PROPERTIES
                          FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
+    # The picture settings (picture_settings.h): the keys, their viewport and
+    # pass 0 meaning, MAX OFFSCREEN's steps, the shader files that exist.
+    frontends_common_test(picture_settings frontend_common)
+    add_test(NAME frontend_picture_settings COMMAND frontend_picture_settings_test "${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture")
+    set_tests_properties(frontend_picture_settings PROPERTIES
+                         PASS_REGULAR_EXPRESSION "picture settings: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The slow shader check: a fast preset goes back to idle, a slow one asks.
     frontends_common_test(shader_check frontend_common)
