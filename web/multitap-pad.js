@@ -11,7 +11,8 @@
 // under the d-pad; it opens a small menu over the picture, see
 // multitap_pad_burger_toggle.) Shown on touch
 // screens and hidden while a real gamepad is in use; PAD in the strip shows
-// or hides it anywhere (remembered).
+// or hides it anywhere (remembered). Option mobile_default: shown at first
+// only on Android and iOS, a computer's touch screen too needs PAD.
 //
 // Moved here from piccolo's web/page/piccolo-pad.js (2026-11-22) so
 // piccoletto's page uses the same one. The page has, inside its `root`:
@@ -50,6 +51,13 @@ const multitap_pad = {
   pulse: 0,             // bits held for a moment by the burger menu (not by a finger)
   menu_open: false,     // the burger menu is showing
 };
+
+// Android or iOS (an iPad asks for desktop pages: a Mac with a touch screen).
+function multitap_pad_mobile() {
+  const agent = navigator.userAgent;
+  return /Android|iPhone|iPad|iPod/.test(agent) ||
+         (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+}
 
 function multitap_pad_bits(names) {
   let bits = 0;
@@ -417,6 +425,8 @@ function multitap_pad_set_shown(shown) {
 //                 the picture, items: [[label or function giving it, bit], ...] }
 //   on_shown      called with the new shown state (piccolo closes FILES upright)
 //   observe       ids whose size changes move the buttons
+//   mobile_default true: shown at first only on Android and iOS (piccoletto);
+//                 PAD still shows it anywhere
 function multitap_pad_start(options) {
   multitap_pad.options = options;
   multitap_pad_build(options.kind);
@@ -430,7 +440,7 @@ function multitap_pad_start(options) {
   if (options.burger === true) {
     document.addEventListener('pointerdown', multitap_pad_burger_outside, true);
   }
-  let shown = window.matchMedia('(pointer: coarse)').matches;
+  let shown = options.mobile_default === true ? multitap_pad_mobile() : window.matchMedia('(pointer: coarse)').matches;
   try {
     const value = localStorage.getItem(options.storage_key);
     if (value !== null) {
