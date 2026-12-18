@@ -75,6 +75,20 @@ bool screen_effect_tuning_at(uint64_t ms, ScreenEffectParams* params)
     return true;
 }
 
+bool screen_effect_static_at(uint64_t ms, ScreenEffectParams* params)
+{
+    if (ms >= SCREEN_EFFECT_STATIC_MS)
+    {
+        return false;
+    }
+    // Up fast, then fading back to the picture.
+    float in = between(ms, 0, SCREEN_EFFECT_STATIC_MS / 5);
+    float out = between(ms, SCREEN_EFFECT_STATIC_MS / 3, SCREEN_EFFECT_STATIC_MS);
+    params->noise = max_of(params->noise, CONNECTING_NOISE * in * (1.0f - out));
+    params->seed = noise_seed(ms);
+    return true;
+}
+
 void screen_effect_connecting_held_at(uint64_t ms, uint64_t limit_ms, ScreenEffectParams* params,
                                       ScreenEffectCaption* caption)
 {

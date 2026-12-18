@@ -28,6 +28,9 @@
 
 constexpr uint64_t SCREEN_EFFECT_CONNECTING_MS = 2400;
 constexpr uint64_t SCREEN_EFFECT_TUNING_MS = 1800;
+// STATIC: a short burst of white noise over the picture, no bar and no roll
+// (a device joined a console that stays on piccolo's screen).
+constexpr uint64_t SCREEN_EFFECT_STATIC_MS = 1000;
 
 // CONNECTING's caption, on the tracking bar: its middle (0..1 of the
 // picture's height from the top) and its opacity (0 = none).
@@ -42,6 +45,7 @@ struct ScreenEffectCaption
 // knobs and the caption then at rest).
 bool screen_effect_connecting_at(uint64_t ms, ScreenEffectParams* params, ScreenEffectCaption* caption);
 bool screen_effect_tuning_at(uint64_t ms, ScreenEffectParams* params);
+bool screen_effect_static_at(uint64_t ms, ScreenEffectParams* params);
 
 // CONNECTING held, `ms` after it was shown, `limit_ms` the whole wait (the
 // bar's fill runs from full at 0 to empty at `limit_ms`). Always on.
