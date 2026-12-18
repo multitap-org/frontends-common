@@ -222,7 +222,7 @@ function multitap_pad_update() {
 
 // The small menu (option `menu`): the items of options.menu.items, each
 // [label, pick] (label a string, or a function giving it: the page's language
-// can change; pick a bit of the program's, or a function of the page's), in
+// can change, and null leaves the item out; pick a bit of the program's, or a function of the page's), in
 // the page's options.menu.container, which sits over the picture. Built each
 // time it opens, so the labels are current.
 function multitap_pad_menu_toggle() {
@@ -237,8 +237,12 @@ function multitap_pad_menu_toggle() {
   }
   container.textContent = '';
   for (const [label, pick] of menu.items) {
+    const text = typeof label === 'function' ? label() : label;
+    if (text === null) {
+      continue;   // not offered now
+    }
     const item = document.createElement('button');
-    item.textContent = typeof label === 'function' ? label() : label;
+    item.textContent = text;
     item.addEventListener('click', function () {
       multitap_pad_menu_close();
       if (typeof pick === 'function') {

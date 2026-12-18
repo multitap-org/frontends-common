@@ -20,6 +20,7 @@ const multitap_sidebar = {
   open: false,
   title: '',        // the page shown: another one starts at its top
   html: '',         // the list's, as last drawn
+  tabs: '[]',       // the tabs, as last drawn
 };
 
 function multitap_sidebar_svg(rects, cuts) {
@@ -77,10 +78,33 @@ function multitap_sidebar_is_over() {
   return getComputedStyle(document.getElementById(multitap_sidebar.options.sidebar)).position === 'absolute';
 }
 
+// Drawn again only when a tab or its label changes, so a press isn't lost.
+function multitap_sidebar_draw_tabs(row, tabs, shown) {
+  const signature = JSON.stringify(tabs);
+  if (signature !== multitap_sidebar.tabs) {
+    multitap_sidebar.tabs = signature;
+    row.textContent = '';
+    row.hidden = tabs.length === 0;
+    for (const tab of tabs) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.dataset.tab = tab.id;
+      button.textContent = tab.label;
+      row.appendChild(button);
+    }
+  }
+  for (const button of row.children) {
+    button.setAttribute('aria-selected', button.dataset.tab === shown ? 'true' : 'false');
+  }
+}
+
 // What the sidebar shows:
 //   title   its header's
 //   back    "\u2039" before the title (the on_back option)
 //   action  { label, act }: the one button above the list, with data-act (null: none)
+//   tabs    [{ id, label }]: one above the list for each, with data-tab (left out: none)
+//   tab     the id of the one shown
 //   html    the list's items (null: the page draws them itself, in .ms-list)
 //   footer  the line under the list
 function multitap_sidebar_show(page) {
@@ -100,6 +124,7 @@ function multitap_sidebar_show(page) {
     action.firstChild.textContent = page.action.label;
     action.firstChild.dataset.act = page.action.act;
   }
+  multitap_sidebar_draw_tabs(sidebar.querySelector('.ms-tabs'), page.tabs !== undefined ? page.tabs : [], page.tab);
   if (page.html === null) {
     multitap_sidebar.html = '';
   } else if (page.html !== multitap_sidebar.html) {
@@ -194,7 +219,7 @@ function multitap_sidebar_start(options) {
   sidebar.classList.add('ms-sidebar');
   sidebar.innerHTML = '<header><button type="button" class="back" title="Back" aria-label="Back">\u2039</button><span class="title"></span>' +
                       '<button type="button" class="close" title="Close" aria-label="Close">\u00d7</button></header>' +
-                      '<div class="ms-action"><button type="button"></button></div><ul class="ms-list"></ul><footer></footer>';
+                      '<div class="ms-action"><button type="button"></button></div><div class="ms-tabs" role="tablist" hidden></div><ul class="ms-list"></ul><footer></footer>';
   sidebar.querySelector('.back').addEventListener('click', options.on_back);
   sidebar.querySelector('.close').addEventListener('click', options.on_close);
   sidebar.nextElementSibling.addEventListener('click', options.on_close);
