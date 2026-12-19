@@ -18,7 +18,10 @@
 //      the same. When it fails again the search ends, 1 ms under the last
 //      delay that worked;
 //   5. FRAME_DELAY_HOLD_SECONDS there without a failure lock it. A failure
-//      lowers it 1 ms more.
+//      lowers it 1 ms more;
+//   6. once locked it's still watched: FRAME_DELAY_STALE_STEPS failed steps in
+//      a row (a heavier shader or scene, a bigger window) start the search
+//      again from 0. Not when it's 0: those misses aren't the delay's.
 //
 // It searched from the top before, and every single miss lowered it: it went
 // past delays that worked and ended at 0, with no way up (an Orange Pi that
@@ -30,11 +33,12 @@
 //
 // Only missed refreshes are looked at, which every machine can measure, not
 // when frames reach the screen (needs present wait, not on every GPU or
-// surface). Once locked nothing changes: a game that later gets more demanding
-// (a heavier scene) may miss frames with that delay. Each game searches again.
+// surface). Each game searches again.
 //
 // The frontend keeps the locked value per game and starts there next time
-// (auto_frame_delay_restore), with a way to search again.
+// (auto_frame_delay_restore), with a way to search again. It also starts the
+// search over when what draws the picture changes (shader, renderer): a
+// lighter one misses nothing, so nothing here would notice.
 //
 // Pure math: the frontend feeds it once per loop where the delay applies.
 
@@ -46,6 +50,7 @@ constexpr double   FRAME_DELAY_SETTLE_SECONDS = 1.0;
 constexpr double   FRAME_DELAY_STEP_SECONDS   = 3.0;    // with the settling
 constexpr double   FRAME_DELAY_HOLD_SECONDS   = 15.0;
 constexpr uint32_t FRAME_DELAY_BAD_MISSES     = 3;
+constexpr uint32_t FRAME_DELAY_STALE_STEPS    = 3;
 
 struct AutoFrameDelay
 {
@@ -57,7 +62,8 @@ struct AutoFrameDelay
     uint32_t failed         = 0;       // bit n: a delay of n ms failed once
     bool     holding        = false;   // the search ended: making sure of this delay
     double   hold_seconds   = 0.0;     // of steps that went well since
-    bool     locked         = false;   // found: no more changes this game
+    bool     locked         = false;   // found: kept while it goes well
+    uint32_t stale_steps    = 0;       // failed steps in a row since it locked
 };
 
 // A new game: the next update starts from 0 again.
@@ -70,10 +76,11 @@ void auto_frame_delay_restore(AutoFrameDelay* delay, uint32_t delay_ms);
 uint32_t auto_frame_delay_max_ms(double display_hz);
 
 // Paused, menu open, window without focus, timing not Vsync...: the step
-// starts over (the delay stays). Nothing once locked.
+// starts over (the delay stays).
 void auto_frame_delay_interrupt(AutoFrameDelay* delay);
 
 // Once per loop where the delay applies. missed: this loop missed a refresh;
 // elapsed_seconds: since the previous call (0 on the first); max_ms: from
-// auto_frame_delay_max_ms. Returns the delay to use (ms).
+// auto_frame_delay_max_ms. Returns the delay to use (ms). `locked` going back
+// to false: the delay found before is no good any more, and it searches again.
 uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms);

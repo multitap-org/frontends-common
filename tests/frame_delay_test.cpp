@@ -49,12 +49,8 @@ static void test_auto_delay_climbs_and_locks()
     std::printf("auto delay, budget 8 ms from 0: locked at %u ms after %.1f s\n", delay.delay_ms, locked_at);
     check(delay.locked && delay.delay_ms == 7, "it locks 1 ms under the longest that works");
     check(locked_at > 30.0 && locked_at < 60.0, "in less than a minute");
-    for (int i = 0; i < 600; i++)
-    {
-        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
-    }
     auto_frame_delay_interrupt(&delay);
-    check(delay.locked && delay.delay_ms == 7, "locked: misses and interruptions change nothing");
+    check(delay.locked && delay.delay_ms == 7, "locked: an interruption changes nothing");
 
     auto_frame_delay_reset(&delay);
     play_auto_delay(&delay, 100, 300.0);
@@ -117,6 +113,35 @@ static void test_auto_delay_interrupted_and_restored()
     check(delay.started && delay.locked && delay.delay_ms == 9, "a restored value is locked at once, and stays");
     auto_frame_delay_reset(&delay);
     check(auto_frame_delay_update(&delay, true, 0.0, MAX_MS) == 0 && !delay.locked, "searching again starts from 0");
+}
+
+// Locked, then the picture gets heavier (a shader, a scene).
+static void test_auto_delay_goes_stale()
+{
+    AutoFrameDelay delay = {};
+    play_auto_delay(&delay, 8, 300.0);
+    for (int frame = 0; frame < 60 * 120; frame++)
+    {
+        auto_frame_delay_update(&delay, frame % 90 == 0 || frame % 1800 < 240, PERIOD, MAX_MS);   // 4 bad seconds every 30
+    }
+    check(delay.locked && delay.delay_ms == 7, "locked: misses now and then, or a few bad seconds, change nothing");
+
+    double seconds = 0.0;
+    while (delay.locked && seconds < 60.0)
+    {
+        auto_frame_delay_update(&delay, delay.delay_ms > 4, PERIOD, MAX_MS);
+        seconds += PERIOD;
+    }
+    check(!delay.locked && delay.delay_ms == 0 && seconds < 13.0, "frames missed for long start the search again");
+    play_auto_delay(&delay, 4, 300.0);
+    check(delay.locked && delay.delay_ms == 3, "and it finds what the heavier picture allows");
+
+    auto_frame_delay_restore(&delay, 0);
+    for (int frame = 0; frame < 60 * 60; frame++)
+    {
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+    }
+    check(delay.locked && delay.delay_ms == 0, "at 0 the misses aren't the delay's: it stays");
 }
 
 // Feeds loop intervals (in periods) to frame_timing_measure_at and returns
@@ -283,6 +308,7 @@ int main()
     test_auto_delay_climbs_and_locks();
     test_auto_delay_hiccups();
     test_auto_delay_interrupted_and_restored();
+    test_auto_delay_goes_stale();
     test_catch_up();
     test_exact_slow_loop();
     test_vsync_unpaced();

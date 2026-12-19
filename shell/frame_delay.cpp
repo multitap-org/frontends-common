@@ -71,6 +71,24 @@ static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
     start_step(delay);
 }
 
+// Whole steps, so a hiccup of a second or two can't start the search again.
+static void watch_locked(AutoFrameDelay* delay)
+{
+    if (delay->step_seconds < FRAME_DELAY_STEP_SECONDS)
+    {
+        return;
+    }
+    bool bad = delay->delay_ms > 0 && delay->step_misses >= FRAME_DELAY_BAD_MISSES;
+    delay->stale_steps = bad ? delay->stale_steps + 1 : 0;
+    start_step(delay);
+    if (delay->stale_steps >= FRAME_DELAY_STALE_STEPS)
+    {
+        *delay = AutoFrameDelay{};
+        delay->started = true;
+        delay->warmup_seconds = FRAME_DELAY_WARMUP_SECONDS;   // the game is long running
+    }
+}
+
 uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms)
 {
     if (!delay->started)
@@ -78,12 +96,8 @@ uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elap
         delay->started = true;
         return delay->delay_ms;   // this loop's miss (if any) came before the search
     }
-    if (delay->locked)
-    {
-        return delay->delay_ms;
-    }
     max_ms = max_ms < DELAY_BITS ? max_ms : DELAY_BITS - 1;
-    if (delay->delay_ms > max_ms)
+    if (!delay->locked && delay->delay_ms > max_ms)
     {
         delay->delay_ms = max_ms;   // moved to a faster display
         start_step(delay);
@@ -99,7 +113,11 @@ uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elap
     {
         delay->step_misses++;
     }
-    if (delay->step_misses >= FRAME_DELAY_BAD_MISSES)
+    if (delay->locked)
+    {
+        watch_locked(delay);
+    }
+    else if (delay->step_misses >= FRAME_DELAY_BAD_MISSES)
     {
         step_failed(delay);
     }
