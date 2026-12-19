@@ -14,12 +14,18 @@
 'use strict';
 
 const multitap_sidebar = {
+  side: false,      // the page shown has its tabs down the left side
   options: null,    // multitap_sidebar_start's
   open: false,
   title: '',        // the page shown: another one starts at its top
   html: '',         // the list's, as last drawn
   tabs: '[]',       // the tabs, as last drawn
 };
+
+// A text for HTML written by hand.
+function multitap_sidebar_escape(text) {
+  return String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+}
 
 function multitap_sidebar_svg(rects, cuts) {
   const draw = function (list) {
@@ -79,8 +85,8 @@ function multitap_sidebar_is_over() {
 }
 
 // Drawn again only when a tab or its label changes, so a press isn't lost.
-function multitap_sidebar_draw_tabs(row, tabs, shown) {
-  const signature = JSON.stringify(tabs);
+function multitap_sidebar_draw_tabs(row, tabs, shown, links) {
+  const signature = JSON.stringify([tabs, links]);
   if (signature !== multitap_sidebar.tabs) {
     multitap_sidebar.tabs = signature;
     row.textContent = '';
@@ -93,8 +99,16 @@ function multitap_sidebar_draw_tabs(row, tabs, shown) {
       button.textContent = tab.label;
       row.appendChild(button);
     }
+    for (const link of links) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'link';
+      button.dataset.act = link.act;
+      button.textContent = link.label;
+      row.appendChild(button);
+    }
   }
-  for (const button of row.children) {
+  for (const button of row.querySelectorAll('[data-tab]')) {
     button.setAttribute('aria-selected', button.dataset.tab === shown ? 'true' : 'false');
   }
 }
@@ -105,6 +119,10 @@ function multitap_sidebar_draw_tabs(row, tabs, shown) {
 //   action  { label, act }: the one button above the list, with data-act (null: none)
 //   tabs    [{ id, label }]: one above the list for each, with data-tab (left out: none)
 //   tab     the id of the one shown
+//   side    the tabs go down the left side (a quick menu's)
+//   links   with side, [{ label, act }]: what is under them, with data-act (left out: none)
+//   sub     a line under the title (left out: none)
+//   clear   the picture stays in view: no shade, and the lower half of an upright screen
 //   html    the list's items (null: the page draws them itself, in .ms-list)
 //   footer  the line under the list
 function multitap_sidebar_show(page) {
@@ -116,7 +134,13 @@ function multitap_sidebar_show(page) {
       (focused.tagName === 'INPUT' || focused.tagName === 'SELECT')) {
     return;
   }
+  const side = page.side === true;
+  sidebar.classList.toggle('side', side);
+  sidebar.classList.toggle('clear', page.clear === true);
   sidebar.querySelector('.title').textContent = page.title;
+  const sub = sidebar.querySelector('.sub');
+  sub.textContent = page.sub !== undefined ? page.sub : '';
+  sub.hidden = page.sub === undefined;
   sidebar.querySelector('.back').hidden = !page.back;
   const action = sidebar.querySelector('.ms-action');
   action.hidden = page.action === null;
@@ -124,7 +148,8 @@ function multitap_sidebar_show(page) {
     action.firstChild.textContent = page.action.label;
     action.firstChild.dataset.act = page.action.act;
   }
-  multitap_sidebar_draw_tabs(sidebar.querySelector('.ms-tabs'), page.tabs !== undefined ? page.tabs : [], page.tab);
+  multitap_sidebar_draw_tabs(sidebar.querySelector('.ms-tabs'), page.tabs !== undefined ? page.tabs : [], page.tab,
+                             side && page.links !== undefined ? page.links : []);
   if (page.html === null) {
     multitap_sidebar.html = '';
   } else if (page.html !== multitap_sidebar.html) {
@@ -132,8 +157,9 @@ function multitap_sidebar_show(page) {
     list.innerHTML = page.html;
   }
   sidebar.querySelector('footer').textContent = page.footer;
-  if (page.title !== multitap_sidebar.title) {
+  if (page.title !== multitap_sidebar.title || side !== multitap_sidebar.side) {
     multitap_sidebar.title = page.title;
+    multitap_sidebar.side = side;
     list.scrollTop = 0;
   }
 }
@@ -148,7 +174,12 @@ function multitap_sidebar_forget() {
 
 // (multitap_page_game calls it: a game is played, or not.)
 function multitap_sidebar_show_game_icons(shown) {
-  document.getElementById(multitap_sidebar.options.game_icons).hidden = !shown;
+  const icons = document.getElementById(multitap_sidebar.options.game_icons);
+  const started = shown && icons.hidden;
+  icons.hidden = !shown;
+  if (started && multitap_sidebar.open) {
+    multitap_sidebar.options.on_close();   // it was beside the page: over the game it would be in the way
+  }
 }
 
 // Before multitap_pad_start (it needs the pad's buttons). Options:
@@ -159,7 +190,7 @@ function multitap_sidebar_show_game_icons(shown) {
 //   on_open     the bar's "\u2630" when the sidebar is closed
 //   on_close    "\u2630" when it's open, "\u00d7", a tap on the shade
 //   on_back     "\u2039"
-//   on_menu     the game's "\u2630" (the quick menu, or the page's small one)
+//   on_menu     the game's "\u2630" when the sidebar is closed (the quick menu)
 // The pad's buttons are 'ms-pad' and 'ms-game-pad' (multitap_pad_start's
 // toggle), the others 'ms-full', 'ms-game-full', 'ms-open' and 'ms-game-menu'.
 function multitap_sidebar_start(options) {
@@ -188,12 +219,18 @@ function multitap_sidebar_start(options) {
   if (full) {
     game.insertBefore(multitap_sidebar_icon('ms-game-full', 'Full screen', MULTITAP_SIDEBAR_FULL_ICON, multitap_sidebar_fullscreen), own);
   }
-  game.appendChild(multitap_sidebar_icon('ms-game-menu', 'Quick menu', MULTITAP_SIDEBAR_MENU_ICON, options.on_menu));
+  game.appendChild(multitap_sidebar_icon('ms-game-menu', 'Quick menu', MULTITAP_SIDEBAR_MENU_ICON, function () {
+    if (multitap_sidebar.open) {
+      options.on_close();
+    } else {
+      options.on_menu();
+    }
+  }));
 
   const sidebar = document.getElementById(options.sidebar);
   sidebar.classList.add('ms-sidebar');
-  sidebar.innerHTML = '<header><button type="button" class="back" title="Back" aria-label="Back">\u2039</button><span class="title"></span>' +
-                      '<button type="button" class="close" title="Close" aria-label="Close">\u00d7</button></header>' +
+  sidebar.innerHTML = '<header><button type="button" class="back" title="Back" aria-label="Back">\u2039</button><span class="names"><span class="title"></span><small class="sub" hidden></small></span>' +
+                      '<button type="button" class="close" title="Close" aria-label="Close"><span>\u00d7</span>' + MULTITAP_SIDEBAR_MENU_ICON + '</button></header>' +
                       '<div class="ms-action"><button type="button"></button></div><div class="ms-tabs" role="tablist" hidden></div><ul class="ms-list"></ul><footer></footer>';
   sidebar.querySelector('.back').addEventListener('click', options.on_back);
   sidebar.querySelector('.close').addEventListener('click', options.on_close);
