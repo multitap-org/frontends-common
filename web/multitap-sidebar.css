@@ -90,8 +90,6 @@ body.playing .ms-sidebar.clear:not(.closed) + .ms-shade { background: transparen
 .ms-list li.head { min-height: 0; padding: 4px 8px; border-bottom: 0; background: var(--bg); color: var(--text); font-weight: 700; font-size: 11px; letter-spacing: 0.12em; }
 .ms-list li.wrap { flex-wrap: wrap; }
 .ms-list li.block { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; }
-.ms-list li.settings { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 5px 8px; border-bottom: 0; padding: 7px 8px; }
-.ms-list li.settings label { color: var(--muted); font-size: 11px; }
 .ms-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-list .size { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .hint { color: var(--muted); font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
