@@ -17,10 +17,12 @@ layout(location = 0) in vec2 v_coord;
 layout(location = 0) out vec4 out_color;
 
 // 0..1 from a cell and the seed (no sin(): it loses everything on GLES's mediump).
+// The seed is a third coordinate, never added to the cell: added, each frame
+// is the last one slid a cell along the diagonal, not new noise.
 float hash(vec2 cell, float seed)
 {
-    vec3 p = fract(vec3(cell.xyx + seed) * 0.1031);
-    p += dot(p, p.yzx + 33.33);
+    vec3 p = fract(vec3(cell, seed) * 0.1031);
+    p += dot(p, p.zyx + 31.32);
     return fract((p.x + p.y) * p.z);
 }
 
