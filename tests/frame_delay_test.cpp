@@ -48,7 +48,7 @@ static void test_auto_delay_climbs_and_locks()
     double locked_at = play_auto_delay(&delay, 8, 300.0);
     std::printf("auto delay, budget 8 ms from 0: locked at %u ms after %.1f s\n", delay.delay_ms, locked_at);
     check(delay.locked && delay.delay_ms == 7, "it locks 1 ms under the longest that works");
-    check(locked_at > 30.0 && locked_at < 60.0, "in less than a minute");
+    check(locked_at > 30.0 && locked_at < 70.0, "in about a minute");
     auto_frame_delay_interrupt(&delay);
     check(delay.locked && delay.delay_ms == 7, "locked: an interruption changes nothing");
 
@@ -75,7 +75,7 @@ static void test_auto_delay_hiccups()
     }
     check(delay.locked && delay.delay_ms == 7, "misses now and then don't change what it finds");
 
-    // One bad moment on the way up: back 1 ms, and up again.
+    // One bad moment on the way up: 0 until it passes, then the same delay again.
     auto_frame_delay_reset(&delay);
     while (delay.delay_ms < 4)
     {
@@ -85,9 +85,38 @@ static void test_auto_delay_hiccups()
     {
         auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
     }
-    check(delay.delay_ms == 3 && !delay.holding, "a bad moment lowers it 1 ms");
+    check(delay.delay_ms == 0 && delay.recovering && delay.resume_ms == 4, "a bad moment puts it at 0");
+    for (int frame = 0; frame < 60 * 10; frame++)
+    {
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+    }
+    check(delay.delay_ms == 0 && delay.resume_ms == 4, "for as long as it lasts");
     play_auto_delay(&delay, 8, 300.0);
     check(delay.locked && delay.delay_ms == 7, "and the search goes on past it");
+}
+
+// Too long a delay starts misses that go on at every shorter one until it's 0
+// (an Orange Pi, 2026-12-19: it ended at 1 ms).
+static void test_auto_delay_misses_that_go_on()
+{
+    AutoFrameDelay delay = {};
+    bool stuck = false;
+    for (int frame = 0; frame < 60 * 300 && !delay.locked; frame++)
+    {
+        stuck = delay.delay_ms > 8 || (stuck && delay.delay_ms > 0);
+        auto_frame_delay_update(&delay, stuck, PERIOD, MAX_MS);
+    }
+    check(delay.locked && delay.delay_ms == 7, "the shorter delays don't get the blame");
+
+    // One at the limit does well for a few seconds at a time.
+    auto_frame_delay_reset(&delay);
+    for (int frame = 0; frame < 60 * 300 && !delay.locked; frame++)
+    {
+        bool bad = delay.delay_ms > 10 || (delay.delay_ms > 8 && frame % 480 < 120);
+        auto_frame_delay_update(&delay, bad, PERIOD, MAX_MS);
+    }
+    std::printf("auto delay, 9 and 10 ms failing 2 s in 8: locked at %u ms\n", delay.delay_ms);
+    check(delay.locked && delay.delay_ms >= 7 && delay.delay_ms <= 8, "one that only works for a while isn't kept");
 }
 
 static void test_auto_delay_interrupted_and_restored()
@@ -307,6 +336,7 @@ int main()
 {
     test_auto_delay_climbs_and_locks();
     test_auto_delay_hiccups();
+    test_auto_delay_misses_that_go_on();
     test_auto_delay_interrupted_and_restored();
     test_auto_delay_goes_stale();
     test_catch_up();

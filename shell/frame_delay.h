@@ -12,14 +12,19 @@
 //   2. each step that goes well raises it 1 ms, up to the most the display
 //      allows (FRAME_DELAY_MAX_FRACTION of a refresh: 12 ms at 60 Hz);
 //   3. FRAME_DELAY_BAD_MISSES missed refreshes (frame_timing.h) within a step
-//      are a failure, and it goes back 1 ms. Fewer are a hiccup of the
-//      system's (a window opening, a screenshot) and count for nothing;
-//   4. a delay that failed is tried once more, since a longer hiccup looks
-//      the same. When it fails again the search ends, 1 ms under the last
-//      delay that worked;
-//   5. FRAME_DELAY_HOLD_SECONDS there without a failure lock it. A failure
+//      are a failure. Fewer are a hiccup of the system's (a window opening, a
+//      screenshot) and count for nothing;
+//   4. after any failure it plays at 0 until a step goes well. Frames can keep
+//      going missing for long after the delay that started it: going down 1 ms
+//      at a time, every delay on the way got the blame (12 to 1 on an Orange
+//      Pi that had held 9 a moment before);
+//   5. a delay that failed is tried once more, since a longer hiccup looks
+//      the same, and for FRAME_DELAY_RETRY_SECONDS: one at the very limit
+//      does well for a few. When it fails again the search ends, 1 ms under
+//      the last delay that worked;
+//   6. FRAME_DELAY_HOLD_SECONDS there without a failure lock it. A failure
 //      lowers it 1 ms more;
-//   6. once locked it's still watched: FRAME_DELAY_STALE_STEPS failed steps in
+//   7. once locked it's still watched: FRAME_DELAY_STALE_STEPS failed steps in
 //      a row (a heavier shader or scene, a bigger window) start the search
 //      again from 0. Not when it's 0: those misses aren't the delay's.
 //
@@ -48,6 +53,7 @@ constexpr double   FRAME_DELAY_MAX_FRACTION   = 0.75;
 constexpr double   FRAME_DELAY_WARMUP_SECONDS = 5.0;
 constexpr double   FRAME_DELAY_SETTLE_SECONDS = 1.0;
 constexpr double   FRAME_DELAY_STEP_SECONDS   = 3.0;    // with the settling
+constexpr double   FRAME_DELAY_RETRY_SECONDS  = 10.0;
 constexpr double   FRAME_DELAY_HOLD_SECONDS   = 15.0;
 constexpr uint32_t FRAME_DELAY_BAD_MISSES     = 3;
 constexpr uint32_t FRAME_DELAY_STALE_STEPS    = 3;
@@ -60,6 +66,8 @@ struct AutoFrameDelay
     double   step_seconds   = 0.0;     // uninterrupted play in this step
     uint32_t step_misses    = 0;       // in it, after settling
     uint32_t failed         = 0;       // bit n: a delay of n ms failed once
+    bool     recovering     = false;   // at 0 after a failure, until a step goes well
+    uint32_t resume_ms      = 0;       // the delay to go on with then
     bool     holding        = false;   // the search ended: making sure of this delay
     double   hold_seconds   = 0.0;     // of steps that went well since
     bool     locked         = false;   // found: kept while it goes well

@@ -38,24 +38,38 @@ void auto_frame_delay_interrupt(AutoFrameDelay* delay)
 
 static void step_failed(AutoFrameDelay* delay)
 {
+    delay->hold_seconds = 0.0;
+    start_step(delay);
+    if (delay->delay_ms == 0)
+    {
+        return;   // not the delay's: wait for it to pass
+    }
     uint32_t bit = 1u << delay->delay_ms;
-    bool again = (delay->failed & bit) != 0;
-    delay->failed |= bit;
-    uint32_t lower = 1;
-    if (!delay->holding && again && delay->delay_ms > 0)
+    uint32_t lower = 0;   // the first time: the same one again
+    if (delay->holding)
+    {
+        lower = 1;
+    }
+    else if ((delay->failed & bit) != 0)
     {
         // Twice: the one under it worked, and 1 ms less is the margin.
         delay->holding = true;
         lower = 2;
     }
-    delay->delay_ms -= lower < delay->delay_ms ? lower : delay->delay_ms;
-    delay->hold_seconds = 0.0;
-    start_step(delay);
+    delay->failed |= bit;
+    delay->resume_ms = delay->delay_ms > lower ? delay->delay_ms - lower : 0;
+    delay->recovering = true;
+    delay->delay_ms = 0;
 }
 
 static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
 {
-    if (delay->holding)
+    if (delay->recovering)
+    {
+        delay->recovering = false;
+        delay->delay_ms = delay->resume_ms < max_ms ? delay->resume_ms : max_ms;
+    }
+    else if (delay->holding)
     {
         delay->hold_seconds += delay->step_seconds;
         delay->locked = delay->hold_seconds >= FRAME_DELAY_HOLD_SECONDS;
@@ -69,6 +83,12 @@ static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
         delay->holding = true;
     }
     start_step(delay);
+}
+
+static double step_length(const AutoFrameDelay* delay)
+{
+    bool retry = !delay->recovering && !delay->holding && delay->delay_ms > 0 && (delay->failed & (1u << delay->delay_ms)) != 0;
+    return retry ? FRAME_DELAY_RETRY_SECONDS : FRAME_DELAY_STEP_SECONDS;
 }
 
 // Whole steps, so a hiccup of a second or two can't start the search again.
@@ -121,7 +141,7 @@ uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elap
     {
         step_failed(delay);
     }
-    else if (delay->step_seconds >= FRAME_DELAY_STEP_SECONDS)
+    else if (delay->step_seconds >= step_length(delay))
     {
         step_went_well(delay, max_ms);
     }
