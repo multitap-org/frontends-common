@@ -180,9 +180,9 @@ static void transition_to_present(const Renderer* renderer, VkCommandBuffer comm
 // Present wait
 // ---------------------------------------------------------------------------
 
-// Low latency: wait until the frame is on screen (present wait) or, without
-// present wait, until the GPU has finished it (the frame's fence; like a
-// "hard GPU sync"). Never longer than 100 ms, so a hidden or stalled window
+// Low latency: wait until the frame before this one is on screen (present
+// wait; why that one: vk_renderer.h) or, without present wait, until the GPU
+// has finished this one (the frame's fence; like a "hard GPU sync"). Never longer than 100 ms, so a hidden or stalled window
 // can't hang the loop. A failed wait only costs latency, not correctness.
 constexpr uint64_t PRESENT_WAIT_TIMEOUT_NS = 100000000u;
 
@@ -221,10 +221,15 @@ static void wait_after_present(Renderer* renderer, const VulkanContext* context,
         renderer->present_wait_swapchain = swapchain->swapchain;
         renderer->present_wait_timeouts = 0;
         renderer->present_wait_unreliable = false;
+        renderer->present_wait_first = present_id;
     }
     if (!renderer->present_wait_unreliable)
     {
-        VkResult result = present_wait(context, swapchain, present_id);
+        if (context->present_wait_version > 0 && present_id <= renderer->present_wait_first)
+        {
+            return;   // its first frame: nothing before it to wait for
+        }
+        VkResult result = present_wait(context, swapchain, present_id - 1);
         if (result != VK_ERROR_FEATURE_NOT_PRESENT)
         {
             renderer->present_wait_timeouts = result == VK_TIMEOUT ? renderer->present_wait_timeouts + 1 : 0;

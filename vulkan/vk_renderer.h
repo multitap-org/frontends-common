@@ -56,9 +56,14 @@ struct Renderer
     uint32_t image_index = 0;          // which swapchain image we acquired this frame
     bool     swapchain_suboptimal = false;
 
-    // Low latency: after presenting, wait until the frame is on screen
-    // (present wait, when the context has it) or else until the GPU has
-    // finished it. The next frame then starts as late as possible.
+    // Low latency: after presenting, wait until the frame BEFORE it is on
+    // screen (present wait, when the context has it) or else until the GPU has
+    // finished this one. So one frame waits its turn, never a whole queue.
+    // Not until this one is on screen: then the core, the shaders and the
+    // desktop's compositor had to fit in a single refresh, and where they
+    // don't every frame missed one (30 Hz on an Orange Pi with KWin, while
+    // OpenGL ES, which waits for the frame before too, held 60; Andrés,
+    // 2026-12-19).
     bool     wait_for_present = false;
     uint64_t present_id = 0;           // id of the last present (present wait)
 
@@ -69,6 +74,7 @@ struct Renderer
     uint32_t       present_wait_timeouts   = 0;   // in a row
     bool           present_wait_unreliable = false;
     VkSwapchainKHR present_wait_swapchain  = VK_NULL_HANDLE;   // the swapchain those counts are for
+    uint64_t       present_wait_first      = 0;   // the first id waited after on it: there's none before it
     // From the context at creation (renderer_begin_rendering has no context).
     VulkanPath                path                  = VulkanPath::vulkan_1_3;
     PFN_vkCmdPipelineBarrier2 cmd_pipeline_barrier2 = nullptr;
