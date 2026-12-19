@@ -1,0 +1,37 @@
+/* What piccolo's and piccoletto's pages both are, over the websites' look
+   (site.css: tokens, fonts): no sites bar, since the game owns the screen, but
+   a thin strip on top; under it #main with the picture's #stage; and #overlay
+   while the program loads. */
+html, body { height: 100%; overflow: hidden; }
+body { font-size: 13px; line-height: 1.4; touch-action: manipulation; }
+button { font: inherit; }
+#app { display: flex; flex-direction: column; height: 100dvh; }
+#strip { flex: none; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; background: var(--band);
+         border-bottom: 2px solid var(--shadow); }
+#strip a.home { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none;
+                font: 600 17px/1 var(--font-heading); white-space: nowrap; }
+#strip a.home img { width: 22px; height: 22px; }
+#strip a.home small { font: 400 13px/1 var(--font-text); color: var(--muted); }
+#strip .channel { padding: 1px 6px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 11px; letter-spacing: 0.08em;
+                  white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#strip .space { flex: 1; }
+#strip .narrow { display: none; }
+#main { flex: 1; min-height: 0; display: flex; position: relative; }
+/* The canvas fills its stage; SDL takes the window's size from the canvas's
+   CSS size (multitap-page.js sends a resize event when the stage changes),
+   and the program places and scales the picture inside it. */
+/* (The empty space around the picture: --stage, which piccolo's themes set; black without.) */
+#stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage, #000); display: flex; align-items: center; justify-content: center; }
+canvas { display: block; width: 100%; height: 100%; outline: none; flex: none; }
+/* While a game is played (multitap_page_game) the strip steps aside. */
+body.playing #strip { display: none; }
+#overlay { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
+           background: var(--bg); text-transform: uppercase; letter-spacing: 1px; text-align: center; padding: 16px; }
+#overlay.gone { display: none; }
+#overlay .box { max-width: 36em; }
+#overlay progress { width: 16em; height: 6px; margin-top: 12px; accent-color: var(--accent); }
+/* A phone's strip has room for the short name only. */
+@media (max-width: 640px) {
+  #strip .wide { display: none; }
+  #strip .narrow { display: inline; }
+}
