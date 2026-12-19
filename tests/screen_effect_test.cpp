@@ -206,6 +206,23 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     std::printf("%s knobs: shutter closed (%u %u %u)\n", ok ? "ok" : "FAIL", read[0], read[1], read[2]);
     g_failures += ok ? 0 : 1;
 
+    // The VHS pass: its color bars over the whole picture, white first, then yellow.
+    ScreenEffectParams rest = {};
+    VhsParams bars = {};
+    bars.level = 1.0f;
+    bars.bars = 1.0f;
+    bars.strip_height[0] = 1.0f;
+    video_output_set_vhs(output, &bars);
+    run_frame(shell, output, texture, pixels, &viewport, &rest);
+    gl->BindFramebuffer(GL_FRAMEBUFFER, output->vhs.gl_pass.framebuffer);
+    gl->ReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, read);
+    gl->BindFramebuffer(GL_FRAMEBUFFER, 0);
+    ok = output->vhs.on && close_to(read[0], 191) && close_to(read[1], 191) && close_to(read[2], 0);   // (2 dots wide: 1/4 is in the second bar)
+    std::printf("%s knobs: VHS color bars (%u %u %u)\n", ok ? "ok" : "FAIL", read[0], read[1], read[2]);
+    g_failures += ok ? 0 : 1;
+    bars = VhsParams{};
+    video_output_set_vhs(output, &bars);
+
     ScreenEffectParams flash = {};
     flash.flash = 1.0f;
     flash.flash_red = 0.0f;
@@ -268,17 +285,27 @@ int main(int argc, char** argv)
         all.desaturate = 0.5f;
         all.flash = 0.25f;
         all.bars = 0.1f;
-        all.noise = 0.4f;
-        all.roll = 0.3f;
-        all.tracking_y = 0.5f;
-        all.tracking_height = 0.18f;
-        all.tracking_fill = 0.5f;
+        // The VHS pass under it too.
+        VhsParams vhs = {};
+        vhs.level = 1.0f;
+        vhs.noise = 0.4f;
+        vhs.smear = 1.0f;
+        vhs.jitter = 1.0f;
+        vhs.dropouts = 1.0f;
         for (uint32_t i = 0; i < 4; i++)
         {
-            all.seed = static_cast<float>(i);
+            vhs.seed = static_cast<float>(i);
+            video_output_set_vhs(&output, &vhs);
             run_frame(&shell, &output, &texture, rgb565, &nearest, &all);
         }
         capture_and_check(&shell, &output, &texture, rgb565, &nearest, &all, "capture during an effect");
+        ViewportResult smooth = picture_viewport(8, ViewportFilter::sharp_bilinear);
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            run_frame(&shell, &output, &texture, rgb565, &smooth, &rest);   // without the effect, from the picture's copy
+        }
+        vhs = VhsParams{};
+        video_output_set_vhs(&output, &vhs);
 
         ViewportResult copy = picture_viewport(8, ViewportFilter::sharp_bilinear);
         capture_and_check(&shell, &output, &texture, rgb565, &copy, &rest, "capture, sharp bilinear copy x4 (new size)");

@@ -462,8 +462,28 @@ static void run_stage(ShaderStage* stage, const ShaderLibrary* library, VkComman
     stage->frame_count++;
 }
 
+// The VHS pass on `from` (sampled, the picture's size). What the next stage reads:
+// its target, or `from` without it.
+static ShaderChainImage run_vhs(const ShaderChainVhs* vhs, VkCommandBuffer command_buffer, const ShaderChainImage* from)
+{
+    ShaderChainImage shown = *from;
+    if (vhs == nullptr || !vhs->pass->ready)
+    {
+        return shown;
+    }
+    ScreenEffectSource source = {};
+    source.view = from->view;
+    screen_effect_record_vhs(vhs->pass, vhs->context, command_buffer, vhs->frame_index, &source, vhs->params);
+    shown.image = vhs->pass->image;
+    shown.view = vhs->pass->view;
+    shown.layout = vhs->pass->layout;
+    shown.width = vhs->pass->width;
+    shown.height = vhs->pass->height;
+    return shown;
+}
+
 void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCommandBuffer command_buffer,
-                         StreamingTexture* source)
+                         StreamingTexture* source, const ShaderChainVhs* vhs)
 {
     if (!chain->ready || !shader_chain_active(chain) || !source->has_content ||
         source->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
@@ -572,13 +592,15 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
 
     // 3. The stages. librashader orders its own intermediate images; it
     // leaves its target in COLOR_ATTACHMENT_OPTIMAL with no barrier after.
-    run_stage(first, library, command_buffer, &chain->input, first_target);
+    ShaderChainImage first_source = run_vhs(second == nullptr ? vhs : nullptr, command_buffer, &chain->input);
+    run_stage(first, library, command_buffer, &first_source, first_target);
     render_target_to_sampled(chain, command_buffer, first_target);
     if (second != nullptr)
     {
+        ShaderChainImage second_source = run_vhs(vhs, command_buffer, &chain->middle);
         VkImageMemoryBarrier2 before_second = to_render_target(&chain->output);
         vk_cmd_image_barriers(command_buffer, chain->path, chain->barrier2, &before_second, 1);
-        run_stage(second, library, command_buffer, &chain->middle, &chain->output);
+        run_stage(second, library, command_buffer, &second_source, &chain->output);
         render_target_to_sampled(chain, command_buffer, &chain->output);
     }
 }

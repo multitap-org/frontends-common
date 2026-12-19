@@ -28,6 +28,11 @@
 // The same pass makes GPU screenshots: video_output_request_capture(), then
 // video_output_take_capture() a few frames later.
 //
+// The VHS look (vhs_params.h: a lost signal, a rewinding tape) is another
+// pass, between the stages: at the game's own resolution, so it costs little
+// and the shader preset draws it as a TV would (Andrés, 2026-12-18).
+// video_output_set_vhs(), as the effect's knobs.
+//
 // Views (several pictures on screen: a DS's screens, the link cable's
 // consoles): instead of video_output_prepare(), each view shown this frame
 // gets video_output_prepare_view() and video_output_view_image(); its own
@@ -53,12 +58,28 @@
 #include "screen_effect_params.h"
 #include "vk_shader_chain.h"
 #include "shown_image.h"
+#include "vhs_params.h"
+#include "video_texture.h"
 #include "viewport.h"
 
 struct AppShell;
-struct VideoTexture;
 
 constexpr uint32_t VIDEO_OUTPUT_MAX_VIEWS = 16;
+
+// The VHS look on one picture (vhs_params.h): its pass at the game's own
+// resolution, between the stages; without stages the picture is drawn from
+// its target instead of the core's texture.
+struct VideoVhs
+{
+    VhsParams      params   = {};      // this frame's knobs
+    bool           on       = false;   // this frame goes through the pass (set by the prepare)
+    ScreenEffect   pass     = {};
+    GlScreenEffect gl_pass  = {};
+    VideoTexture   drawn    = {};      // the pass's target, as a core's texture (owns nothing)
+    ViewportResult viewport = {};      // the picture's, all of `drawn`
+    uint32_t       source_x = 0;       // the shown part's corner in the core's texture
+    uint32_t       source_y = 0;
+};
 
 // One view's chain (video_output_prepare_view): the same presets and
 // parameters as the stages, its own images and history. Or, drawn plain
@@ -80,6 +101,8 @@ struct VideoOutputView
     bool               effect_on    = false;   // this frame goes through the view's effect pass
     ScreenEffect       effect_pass  = {};
     GlScreenEffect     gl_effect    = {};
+    VhsParams          vhs_next     = {};      // as `effect`: waits for the next prepare
+    VideoVhs           vhs          = {};
 };
 
 // The picture before the changes, for its left half (piccolo: ALTERNATE held in
@@ -108,6 +131,7 @@ struct VideoOutput
     GlShaderChain gl_chain   = {};
     GlPicture     gl_picture = {};
     GlScreenEffect gl_effect = {};
+    VideoVhs       vhs       = {};   // (video_output_set_vhs)
 
     // A capture was requested and not yet taken (see video_output_capture_lost).
     bool capture_wanted = false;
@@ -154,6 +178,10 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
 
 // This frame's screen effect knobs (all at rest: none). Before video_output_prepare().
 void video_output_set_effect(VideoOutput* output, const ScreenEffectParams* params);
+
+// This frame's VHS knobs (level 0: none), under the shader preset. Before
+// video_output_prepare(). A frame that takes a capture goes without it.
+void video_output_set_vhs(VideoOutput* output, const VhsParams* params);
 
 // Asks for a GPU screenshot: the picture as shown (stages, crop, scale; no
 // UI, no effect), read back without stalling the GPU. False if one is
@@ -228,6 +256,9 @@ void video_output_free_view_chain(VideoOutput* output, const ShaderLibrary* libr
 // The screen effect knobs of view `index` for its next prepare (one frame:
 // each frame that wants the effect sets it again). No captures on views.
 void video_output_set_view_effect(VideoOutput* output, uint32_t index, const ScreenEffectParams* params);
+
+// The same for its VHS knobs.
+void video_output_set_view_vhs(VideoOutput* output, uint32_t index, const VhsParams* params);
 
 // What the GUI draws for view `index` (a chain's output 1:1 at the
 // viewport's place; a plain one with its filter). False when it wasn't

@@ -198,8 +198,9 @@ bool shader_chain_shown_image(const ShaderChain* chain, float origin_x, float or
 }
 
 void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCommandBuffer command_buffer,
-                         StreamingTexture* source)
+                         StreamingTexture* source, const ShaderChainVhs* vhs)
 {
+    static_cast<void>(vhs);
     static_cast<void>(chain);
     static_cast<void>(library);
     static_cast<void>(command_buffer);
@@ -247,6 +248,17 @@ void screen_effect_collect(ScreenEffect* effect, const VulkanContext* context)
 
 void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
                           uint32_t frame_index, const ScreenEffectSource* source, const ScreenEffectParams* params)
+{
+    static_cast<void>(effect);
+    static_cast<void>(context);
+    static_cast<void>(command_buffer);
+    static_cast<void>(frame_index);
+    static_cast<void>(source);
+    static_cast<void>(params);
+}
+
+void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+                              uint32_t frame_index, const ScreenEffectSource* source, const VhsParams* params)
 {
     static_cast<void>(effect);
     static_cast<void>(context);

@@ -476,7 +476,8 @@ static void run_pass(GlShaderPass* pass, GlShaderStage* stage, GlContext* contex
     gl->BindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlStreamingTexture* source)
+void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlStreamingTexture* source,
+                            const GlShaderChainVhs* vhs)
 {
     if (!chain->ready)
     {
@@ -495,9 +496,19 @@ void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlSt
     GLuint input = chain->input_texture;
     uint32_t input_width = chain->input_width;
     uint32_t input_height = chain->input_height;
+    uint32_t vhs_before = chain->stages[1].pass_count > 0 ? 1 : 0;   // the stage it goes under
     for (uint32_t s = 0; s < GL_SHADER_STAGES; s++)
     {
         GlShaderStage* stage = &chain->stages[s];
+        if (s == vhs_before && vhs != nullptr && vhs->pass->ready)
+        {
+            GlScreenEffectSource picture = {};
+            picture.texture = input;
+            gl_screen_effect_record_vhs(vhs->pass, context, &picture, vhs->params);
+            input = vhs->pass->texture;
+            input_width = vhs->pass->width;
+            input_height = vhs->pass->height;
+        }
         for (uint32_t i = 0; i < stage->pass_count; i++)
         {
             GlShaderPass* pass = &stage->passes[i];

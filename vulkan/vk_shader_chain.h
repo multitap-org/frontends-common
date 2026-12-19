@@ -16,6 +16,7 @@
 //        B8G8R8A8. librashader samples its whole input image, so it must not
 //        contain anything outside the picture. Also converts R5G6B5 etc.
 //     -> stage 0 -> middle: the input's size (only when both stages are used)
+//     -> the VHS pass, only while it plays (ShaderChainVhs)
 //     -> stage 1
 //     -> output: the picture's size in window pixels, B8G8R8A8
 //     -> drawn 1:1 by the GUI, like vk_picture.h (behind the UI or in a window)
@@ -43,6 +44,7 @@
 #include "shown_image.h"
 #include "viewport.h"
 #include "vk_context.h"
+#include "vk_screen_effect.h"
 #include "vk_texture.h"
 
 struct VulkanContext;
@@ -115,7 +117,18 @@ bool shader_chain_prepare(ShaderChain* chain, const VulkanContext* context, cons
 // is at (origin_x, origin_y).
 bool shader_chain_shown_image(const ShaderChain* chain, float origin_x, float origin_y, ShownImage* image);
 
+// The VHS pass between the stages (vhs_params.h): the picture with its colors
+// corrected goes through `pass` (prepared at the source's shown size) and stage 1
+// shades the result. With one stage only, it goes before that one.
+struct ShaderChainVhs
+{
+    ScreenEffect*        pass        = nullptr;
+    const VulkanContext* context     = nullptr;
+    const VhsParams*     params      = nullptr;
+    uint32_t             frame_index = 0;   // renderer_frame_index()
+};
+
 // Records the input copy and the stages' passes into `command_buffer`
-// (outside a rendering pass, after the source's upload).
+// (outside a rendering pass, after the source's upload). `vhs`: nullptr for none.
 void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCommandBuffer command_buffer,
-                         StreamingTexture* source);
+                         StreamingTexture* source, const ShaderChainVhs* vhs);

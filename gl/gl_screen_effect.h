@@ -22,6 +22,7 @@
 
 #include "gl_context.h"
 #include "screen_effect_params.h"
+#include "vhs_params.h"
 #include "shown_image.h"
 #include "video_capture.h"
 #include "viewport.h"
@@ -36,13 +37,13 @@ struct GlScreenEffectSource
 
 struct GlScreenEffect
 {
+    ScreenEffectShader shader = ScreenEffectShader::effects;   // set before the first prepare
     GLuint program       = 0;
     GLint  source        = -1;   // uniform locations
     GLint  source_rect   = -1;
     GLint  knobs         = -1;
     GLint  flash_color   = -1;
-    GLint  signal        = -1;
-    GLint  tracking      = -1;
+    GLint  vhs[VHS_SHADER_VECTORS] = {-1, -1, -1, -1, -1, -1, -1};
     bool   failed        = false;   // the program didn't build: never tried again
 
     GLuint   texture     = 0;   // the target
@@ -68,4 +69,6 @@ bool gl_screen_effect_request_capture(GlScreenEffect* effect);
 void gl_screen_effect_collect(GlScreenEffect* effect, GlContext* context);
 void gl_screen_effect_record(GlScreenEffect* effect, GlContext* context, const GlScreenEffectSource* source,
                              const ScreenEffectParams* params);
+void gl_screen_effect_record_vhs(GlScreenEffect* effect, GlContext* context, const GlScreenEffectSource* source,
+                                 const VhsParams* params);
 bool gl_screen_effect_capture_take(GlScreenEffect* effect, VideoCapture* capture);

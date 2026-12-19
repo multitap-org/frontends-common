@@ -150,7 +150,8 @@ add_library(frontend_settings STATIC
     settings/settings.cpp
     settings/localization.cpp
     settings/screen_effect_params.cpp
-    settings/screen_effect_signal.cpp
+    settings/vhs_effect.cpp
+    settings/vhs_params.cpp
     settings/picture_settings.cpp
 )
 target_include_directories(frontend_settings PUBLIC ${FRONTENDS_COMMON_FOLDERS})
@@ -659,6 +660,13 @@ if(MULTITAP_BUILD_TESTS)
     set_tests_properties(frontend_gl_video PROPERTIES
                          SKIP_RETURN_CODE 77
                          PASS_REGULAR_EXPRESSION "gl video: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
+    # The VHS look's timing and random life (vhs_effect.h), no window.
+    frontends_common_test(vhs_effect frontend_settings)
+    add_test(NAME frontend_vhs_effect COMMAND frontend_vhs_effect_test)
+    set_tests_properties(frontend_vhs_effect PROPERTIES
+                         PASS_REGULAR_EXPRESSION "vhs effect: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     frontends_common_test(screen_effect frontend_common)

@@ -227,6 +227,11 @@ void video_output_set_effect(VideoOutput* output, const ScreenEffectParams* para
     output->effect = *params;
 }
 
+void video_output_set_vhs(VideoOutput* output, const VhsParams* params)
+{
+    output->vhs.params = *params;
+}
+
 bool video_output_request_capture(VideoOutput* output)
 {
     bool accepted = output->on_gl ? gl_screen_effect_request_capture(&output->gl_effect)
@@ -270,9 +275,97 @@ bool video_output_take_capture(VideoOutput* output, VideoCapture* capture)
 // Per frame
 // ---------------------------------------------------------------------------
 
+// The VHS pass this frame, when its knobs aren't at rest and it can run: a
+// target of the shown part's own size.
+static void prepare_vhs(VideoVhs* vhs, AppShell* shell, const VideoTexture* source, const ViewportResult* viewport,
+                        bool wanted)
+{
+    vhs->on = false;
+    vhs->pass.ready = false;
+    vhs->gl_pass.ready = false;
+    if (!wanted || vhs_params_at_rest(&vhs->params) || !source->has_content)
+    {
+        return;
+    }
+    ViewportResult target = *viewport;
+    target.width = viewport->source_width;
+    target.height = viewport->source_height;
+    vhs->pass.shader = ScreenEffectShader::vhs;
+    vhs->gl_pass.shader = ScreenEffectShader::vhs;
+    vhs->on = shell->api == GpuApi::gl ? gl_screen_effect_prepare(&vhs->gl_pass, &shell->gl, &target)
+                                       : screen_effect_prepare(&vhs->pass, &shell->vulkan, &target);
+    if (!vhs->on)
+    {
+        return;
+    }
+    // The target as a core's texture, whole: what a picture without stages is drawn from.
+    vhs->source_x = viewport->source_x;
+    vhs->source_y = viewport->source_y;
+    vhs->viewport = *viewport;
+    vhs->viewport.source_x = 0;
+    vhs->viewport.source_y = 0;
+    VideoTexture* drawn = &vhs->drawn;
+    drawn->capacity_width = target.width;
+    drawn->capacity_height = target.height;
+    drawn->content_width = target.width;
+    drawn->content_height = target.height;
+    drawn->has_content = true;
+    drawn->vulkan.image = vhs->pass.image;
+    drawn->vulkan.view = vhs->pass.view;
+    drawn->vulkan.layout = vhs->pass.layout;
+    drawn->vulkan.capacity_width = target.width;
+    drawn->vulkan.capacity_height = target.height;
+    drawn->vulkan.content_width = target.width;
+    drawn->vulkan.content_height = target.height;
+    drawn->vulkan.has_content = true;
+    drawn->gl.shown = vhs->gl_pass.texture;
+    drawn->gl.capacity_width = target.width;
+    drawn->gl.capacity_height = target.height;
+    drawn->ui_texture = shell->api == GpuApi::gl ? ui_texture_from_gl(vhs->gl_pass.texture) : vhs->pass.texture_id;
+}
+
+// The VHS pass of a picture without stages, from the core's texture.
+static void record_plain_vhs(VideoVhs* vhs, AppShell* shell, const VideoTexture* source)
+{
+    ViewportResult viewport = vhs->viewport;
+    viewport.source_x = vhs->source_x;
+    viewport.source_y = vhs->source_y;
+    if (shell->api == GpuApi::gl)
+    {
+        GlScreenEffectSource gl_source = {};
+        gl_source.texture = source->gl.shown;
+        shown_image_source_rect(&viewport, source->gl.capacity_width, source->gl.capacity_height, gl_source.rect);
+        gl_screen_effect_record_vhs(&vhs->gl_pass, &shell->gl, &gl_source, &vhs->params);
+        return;
+    }
+    ScreenEffectSource vk_source = {};
+    vk_source.view = source->vulkan.view;
+    shown_image_source_rect(&viewport, source->vulkan.capacity_width, source->vulkan.capacity_height, vk_source.rect);
+    screen_effect_record_vhs(&vhs->pass, &shell->vulkan, renderer_command_buffer(&shell->renderer),
+                             renderer_frame_index(&shell->renderer), &vk_source, &vhs->params);
+    vhs->drawn.vulkan.layout = vhs->pass.layout;
+}
+
+static void destroy_vhs(VideoVhs* vhs, AppShell* shell)
+{
+    if (shell->api == GpuApi::gl)
+    {
+        gl_screen_effect_destroy(&vhs->gl_pass, &shell->gl);
+    }
+    else
+    {
+        screen_effect_destroy(&vhs->pass, &shell->vulkan);
+    }
+    *vhs = VideoVhs{};
+}
+
 static bool prepare_picture(VideoOutput* output, AppShell* shell, const VideoTexture* source,
                             const ViewportResult* viewport)
 {
+    // A capture shows the picture itself.
+    ScreenEffectCaptureState capture_state =
+        shell->api == GpuApi::gl ? output->gl_effect.capture_state : output->effect_pass.capture_state;
+    prepare_vhs(&output->vhs, shell, source, viewport, capture_state != ScreenEffectCaptureState::requested);
     if (shell->api == GpuApi::gl)
     {
         output->on_gl = true;
@@ -283,6 +376,10 @@ static bool prepare_picture(VideoOutput* output, AppShell* shell, const VideoTex
             output->gl_picture.ready = false;   // the chain draws it
             return true;
         }
+        if (output->vhs.on)
+        {
+            return gl_picture_prepare(&output->gl_picture, &shell->gl, &output->vhs.drawn.gl, true, &output->vhs.viewport);
+        }
         return gl_picture_prepare(&output->gl_picture, &shell->gl, &source->gl, source->has_content, viewport);
     }
     output->shaded = shader_chain_prepare(&output->chain, &shell->vulkan, &source->vulkan, viewport);
@@ -290,6 +387,10 @@ static bool prepare_picture(VideoOutput* output, AppShell* shell, const VideoTex
     {
         output->picture.ready = false;   // the chain draws it; the picture records nothing
         return true;
+    }
+    if (output->vhs.on)
+    {
+        return picture_prepare(&output->picture, &shell->vulkan, &output->vhs.drawn.vulkan, &output->vhs.viewport);
     }
     return picture_prepare(&output->picture, &shell->vulkan, &source->vulkan, viewport);
 }
@@ -336,7 +437,7 @@ bool video_output_prepare(VideoOutput* output, AppShell* shell, const VideoTextu
         output->gl_effect.ready = false;
         return false;
     }
-    prepare_effect(output, shell, viewport);
+    prepare_effect(output, shell, output->vhs.on && !output->shaded ? &output->vhs.viewport : viewport);
     output->compare_viewport = *viewport;
     output->compare_ready = output->compare == VideoCompare::plain;
     if ((output->compare == VideoCompare::defaults || output->compare == VideoCompare::preset) && !output->on_gl)
@@ -360,6 +461,7 @@ void video_output_skip(VideoOutput* output)
     output->picture.ready = false;
     output->gl_picture.ready = false;
     output->gl_chain.ready = false;
+    output->vhs.on = false;
     output->compare_chain.ready = false;
     output->compare_ready = false;
     for (uint32_t i = 0; i < VIDEO_OUTPUT_MAX_VIEWS; i++)
@@ -371,6 +473,7 @@ void video_output_skip(VideoOutput* output)
         view->gl_chain.ready = false;
         view->picture.ready = false;
         view->gl_picture.ready = false;
+        view->vhs.on = false;
         view->source = nullptr;
     }
 }
@@ -378,6 +481,7 @@ void video_output_skip(VideoOutput* output)
 bool video_output_shown_image(const VideoOutput* output, const VideoTexture* source, float origin_x, float origin_y,
                               ShownImage* image)
 {
+    source = output->vhs.on ? &output->vhs.drawn : source;   // (a chain draws its own output)
     if (output->on_gl)
     {
         if (output->effect_on)
@@ -399,6 +503,12 @@ bool video_output_shown_image(const VideoOutput* output, const VideoTexture* sou
         return shader_chain_shown_image(&output->chain, origin_x, origin_y, image);
     }
     return picture_shown_image(&output->picture, &source->vulkan, source->ui_texture, origin_x, origin_y, image);
+}
+
+// What a plain view is drawn from: the core's texture, or its VHS pass's target.
+static const VideoTexture* view_drawn(const VideoOutputView* view)
+{
+    return view->vhs.on ? &view->vhs.drawn : view->source;
 }
 
 // A view's effect, after its chain or picture: from what that drew, sampled
@@ -423,9 +533,10 @@ static void record_gl_view_effect(VideoOutputView* view, AppShell* shell)
     else
     {
         const ViewportResult* viewport = &view->gl_effect.viewport;
-        gl_source.texture = view->source->gl.shown;
+        const VideoTexture* drawn = view_drawn(view);
+        gl_source.texture = drawn->gl.shown;
         gl_source.linear = viewport->filter != ViewportFilter::nearest;
-        shown_image_source_rect(viewport, view->source->gl.capacity_width, view->source->gl.capacity_height,
+        shown_image_source_rect(viewport, drawn->gl.capacity_width, drawn->gl.capacity_height,
                                 gl_source.rect);
     }
     gl_screen_effect_record(&view->gl_effect, &shell->gl, &gl_source, &view->effect_shown);
@@ -451,32 +562,50 @@ static void record_view_effect(VideoOutputView* view, AppShell* shell, VkCommand
     else
     {
         const ViewportResult* viewport = &view->effect_pass.viewport;
-        effect_source.view = view->source->vulkan.view;
+        const VideoTexture* drawn = view_drawn(view);
+        effect_source.view = drawn->vulkan.view;
         effect_source.linear = viewport->filter != ViewportFilter::nearest;
-        shown_image_source_rect(viewport, view->source->vulkan.capacity_width, view->source->vulkan.capacity_height,
+        shown_image_source_rect(viewport, drawn->vulkan.capacity_width, drawn->vulkan.capacity_height,
                                 effect_source.rect);
     }
     screen_effect_record(&view->effect_pass, &shell->vulkan, command_buffer, renderer_frame_index(&shell->renderer),
                          &effect_source, &view->effect_shown);
 }
 
+static void record_view_plain_vhs(VideoOutputView* view, AppShell* shell)
+{
+    if (view->vhs.on)
+    {
+        record_plain_vhs(&view->vhs, shell, view->source);
+    }
+}
+
 void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, VideoTexture* source)
 {
+    VideoTexture* core = source;   // (`source`: what a picture without stages is drawn from)
+    if (output->vhs.on && !output->shaded)
+    {
+        record_plain_vhs(&output->vhs, shell, core);
+        source = &output->vhs.drawn;
+    }
     if (shell->api == GpuApi::gl)
     {
         // Each does nothing unless its prepare said this frame is its.
-        gl_shader_chain_record(&output->gl_chain, &shell->gl, &source->gl);
+        GlShaderChainVhs gl_vhs = {&output->vhs.gl_pass, &output->vhs.params};
+        gl_shader_chain_record(&output->gl_chain, &shell->gl, &core->gl, output->vhs.on ? &gl_vhs : nullptr);
         gl_picture_record(&output->gl_picture, &shell->gl, &source->gl);
         for (uint32_t i = 0; i < VIDEO_OUTPUT_MAX_VIEWS; i++)
         {
             VideoOutputView* view = &output->views[i];
             if (view->ready && view->source != nullptr && view->plain)
             {
-                gl_picture_record(&view->gl_picture, &shell->gl, &view->source->gl);
+                record_view_plain_vhs(view, shell);
+                gl_picture_record(&view->gl_picture, &shell->gl, &view_drawn(view)->gl);
             }
             else if (view->ready && view->source != nullptr)
             {
-                gl_shader_chain_record(&view->gl_chain, &shell->gl, &view->source->gl);
+                GlShaderChainVhs view_vhs = {&view->vhs.gl_pass, &view->vhs.params};
+                gl_shader_chain_record(&view->gl_chain, &shell->gl, &view->source->gl, view->vhs.on ? &view_vhs : nullptr);
             }
             record_gl_view_effect(view, shell);
         }
@@ -509,8 +638,9 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
     // Each records nothing unless its prepare said this frame is its.
     VkCommandBuffer command_buffer = renderer_command_buffer(&shell->renderer);
     picture_record(&output->picture, command_buffer, &source->vulkan);
-    shader_chain_record(&output->chain, library, command_buffer, &source->vulkan);
-    shader_chain_record(&output->compare_chain, library, command_buffer, &source->vulkan);   // (when compared)
+    ShaderChainVhs vhs = {&output->vhs.pass, &shell->vulkan, &output->vhs.params, renderer_frame_index(&shell->renderer)};
+    shader_chain_record(&output->chain, library, command_buffer, &core->vulkan, output->vhs.on ? &vhs : nullptr);
+    shader_chain_record(&output->compare_chain, library, command_buffer, &core->vulkan, nullptr);   // (when compared)
     // The views', one after another. Two views of one texture (a DS's
     // screens) each blit their part: each chain's (and each picture's)
     // barriers take the texture from sampled to transfer source and back, so
@@ -520,11 +650,15 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
         VideoOutputView* view = &output->views[i];
         if (view->ready && view->source != nullptr && view->plain)
         {
-            picture_record(&view->picture, command_buffer, &view->source->vulkan);
+            record_view_plain_vhs(view, shell);
+            picture_record(&view->picture, command_buffer, view->vhs.on ? &view->vhs.drawn.vulkan : &view->source->vulkan);
         }
         else if (view->ready && view->source != nullptr)
         {
-            shader_chain_record(&view->chain, library, command_buffer, &view->source->vulkan);
+            ShaderChainVhs view_vhs = {&view->vhs.pass, &shell->vulkan, &view->vhs.params,
+                                       renderer_frame_index(&shell->renderer)};
+            shader_chain_record(&view->chain, library, command_buffer, &view->source->vulkan,
+                                view->vhs.on ? &view_vhs : nullptr);
         }
         record_view_effect(view, shell, command_buffer);
     }
@@ -648,6 +782,23 @@ void video_output_set_view_effect(VideoOutput* output, uint32_t index, const Scr
     }
 }
 
+void video_output_set_view_vhs(VideoOutput* output, uint32_t index, const VhsParams* params)
+{
+    if (index < VIDEO_OUTPUT_MAX_VIEWS)
+    {
+        output->views[index].vhs_next = *params;
+    }
+}
+
+// The view's VHS pass this frame, from the knobs set since its last prepare.
+static void prepare_view_vhs(VideoOutputView* view, AppShell* shell, const VideoTexture* source,
+                             const ViewportResult* viewport)
+{
+    view->vhs.params = view->vhs_next;
+    view->vhs_next = VhsParams{};
+    prepare_vhs(&view->vhs, shell, source, viewport, true);
+}
+
 // After the view's own prepare: its effect pass this frame when its knobs
 // (set since the last prepare) aren't at rest and the pass can run.
 static void prepare_view_effect(VideoOutputView* view, AppShell* shell, const ViewportResult* viewport)
@@ -686,9 +837,10 @@ bool video_output_prepare_view(VideoOutput* output, const ShaderLibrary* library
     view->picture.ready = false;
     view->gl_picture.ready = false;
     view->effect_on = false;
+    view->vhs.on = false;
     if (!view_stages_current(output, library, shell, view))
     {
-        return false;
+        return false;   // (its knobs wait for the plain picture's prepare)
     }
     if (shell->api == GpuApi::gl)
     {
@@ -698,6 +850,10 @@ bool video_output_prepare_view(VideoOutput* output, const ShaderLibrary* library
     else
     {
         view->ready = shader_chain_prepare(&view->chain, &shell->vulkan, &source->vulkan, viewport);
+    }
+    if (view->ready)
+    {
+        prepare_view_vhs(view, shell, source, viewport);
     }
     prepare_view_effect(view, shell, viewport);
     return view->ready;
@@ -717,14 +873,21 @@ bool video_output_prepare_view_plain(VideoOutput* output, AppShell* shell, uint3
     view->used = true;
     view->chain.ready = false;   // records nothing this frame
     view->gl_chain.ready = false;
+    prepare_view_vhs(view, shell, source, viewport);
+    const VideoTexture* drawn = source;
+    if (view->vhs.on)
+    {
+        drawn = &view->vhs.drawn;
+        viewport = &view->vhs.viewport;
+    }
     if (shell->api == GpuApi::gl)
     {
         output->on_gl = true;
-        view->ready = gl_picture_prepare(&view->gl_picture, &shell->gl, &source->gl, source->has_content, viewport);
+        view->ready = gl_picture_prepare(&view->gl_picture, &shell->gl, &drawn->gl, drawn->has_content, viewport);
     }
     else
     {
-        view->ready = picture_prepare(&view->picture, &shell->vulkan, &source->vulkan, viewport);
+        view->ready = picture_prepare(&view->picture, &shell->vulkan, &drawn->vulkan, viewport);
     }
     prepare_view_effect(view, shell, viewport);
     return view->ready;
@@ -766,9 +929,9 @@ bool video_output_view_image(const VideoOutput* output, uint32_t index, ShownIma
     {
         if (output->on_gl)
         {
-            return gl_picture_shown_image(&view->gl_picture, &view->source->gl, 0.0f, 0.0f, image);
+            return gl_picture_shown_image(&view->gl_picture, &view_drawn(view)->gl, 0.0f, 0.0f, image);
         }
-        return picture_shown_image(&view->picture, &view->source->vulkan, view->source->ui_texture, 0.0f, 0.0f, image);
+        return picture_shown_image(&view->picture, &view_drawn(view)->vulkan, view_drawn(view)->ui_texture, 0.0f, 0.0f, image);
     }
     if (output->on_gl)
     {
@@ -798,6 +961,7 @@ void video_output_free_views(VideoOutput* output, const ShaderLibrary* library, 
             picture_destroy(&view->picture, &shell->vulkan);
             screen_effect_destroy(&view->effect_pass, &shell->vulkan);
         }
+        destroy_vhs(&view->vhs, shell);
         *view = VideoOutputView{};
     }
 }
@@ -809,6 +973,7 @@ void video_output_free_views(VideoOutput* output, const ShaderLibrary* library, 
 void video_output_destroy(VideoOutput* output, const ShaderLibrary* library, AppShell* shell)
 {
     video_output_free_views(output, library, shell, 0);
+    destroy_vhs(&output->vhs, shell);
     if (shell->api == GpuApi::gl)
     {
         gl_screen_effect_destroy(&output->gl_effect, &shell->gl);

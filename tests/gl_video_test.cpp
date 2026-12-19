@@ -165,7 +165,7 @@ static void check_chain(AppShell* shell, const char* folder)
     }
     else
     {
-        gl_shader_chain_record(&chain, &shell->gl, &texture.gl);
+        gl_shader_chain_record(&chain, &shell->gl, &texture.gl, nullptr);
         check_pixels(shell, chain.stages[1].passes[0].framebuffer, 6, 6, 3, "chain, two stages");
         uint64_t middle = 0;
         uint32_t width = 0;
@@ -181,7 +181,7 @@ static void check_chain(AppShell* shell, const char* folder)
             std::printf("FAIL chain: set_param found no u_gain\n");
             g_failures++;
         }
-        gl_shader_chain_record(&chain, &shell->gl, &texture.gl);
+        gl_shader_chain_record(&chain, &shell->gl, &texture.gl, nullptr);
         uint8_t pixel[4] = {};
         shell->gl.gl.BindFramebuffer(GL_FRAMEBUFFER, chain.stages[1].passes[0].framebuffer);
         shell->gl.gl.ReadPixels(1, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);

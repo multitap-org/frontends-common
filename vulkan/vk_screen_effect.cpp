@@ -20,9 +20,15 @@ struct ScreenEffectPush
     float source_rect[4];
     float knobs[4];         // zoom, desaturate, flash, bars
     float flash_color[4];
-    float signal[4];        // noise, roll, seed
-    float tracking[4];      // the tracking bar: center y, height, fill
 };
+
+// shaders/vhs.frag's: all of the 128 bytes every GPU takes.
+struct VhsPush
+{
+    float source_rect[4];
+    VhsShaderValues values;
+};
+static_assert(sizeof(VhsPush) == 128, "VhsPush fits the push constants every Vulkan GPU has");
 
 // ---------------------------------------------------------------------------
 // Freeing
@@ -203,7 +209,8 @@ static bool create_pipeline(ScreenEffect* effect, const VulkanContext* context)
     {
         return false;
     }
-    VkPushConstantRange push_range = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ScreenEffectPush) };
+    uint32_t push_size = effect->shader == ScreenEffectShader::vhs ? sizeof(VhsPush) : sizeof(ScreenEffectPush);
+    VkPushConstantRange push_range = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, push_size };
     VkPipelineLayoutCreateInfo layout_info = {
         .sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount         = 1,
@@ -221,10 +228,12 @@ static bool create_pipeline(ScreenEffect* effect, const VulkanContext* context)
         return false;
     }
 
+    bool vhs = effect->shader == ScreenEffectShader::vhs;
     VkShaderModule vertex = VK_NULL_HANDLE;
     VkShaderModule fragment = VK_NULL_HANDLE;
     bool ok = create_shader_module(context, SCREEN_EFFECT_VERT_SPIRV, sizeof(SCREEN_EFFECT_VERT_SPIRV), &vertex) &&
-              create_shader_module(context, SCREEN_EFFECT_FRAG_SPIRV, sizeof(SCREEN_EFFECT_FRAG_SPIRV), &fragment);
+              create_shader_module(context, vhs ? VHS_FRAG_SPIRV : SCREEN_EFFECT_FRAG_SPIRV,
+                                   vhs ? sizeof(VHS_FRAG_SPIRV) : sizeof(SCREEN_EFFECT_FRAG_SPIRV), &fragment);
     if (ok)
     {
         VkPipelineShaderStageCreateInfo stages[2] = {
@@ -651,15 +660,9 @@ static void record_capture(ScreenEffect* effect, const VulkanContext* context, V
     effect->capture_state = ScreenEffectCaptureState::recorded;
 }
 
-void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
-                          uint32_t frame_index, const ScreenEffectSource* source, const ScreenEffectParams* params)
+static void record_pass(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+                        uint32_t frame_index, const ScreenEffectSource* source, const void* push, uint32_t push_size)
 {
-    if (!effect->ready || effect->pipeline == VK_NULL_HANDLE || source->view == VK_NULL_HANDLE ||
-        frame_index >= FRAMES_IN_FLIGHT)
-    {
-        return;
-    }
-
     // This slot's set was last used by the frame that had this slot before;
     // renderer_begin_frame has waited for its fence, so it can be rewritten.
     VkDescriptorImageInfo image_info = {
@@ -678,12 +681,12 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
     vkUpdateDescriptorSets(context->device, 1, &write, 0, nullptr);
 
     // The target becomes a color attachment. Earlier frames may still be
-    // sampling it (the GUI) or copying it (a capture): reads only, so an
+    // sampling it (the GUI) or copying it (a capture, librashader): reads only, so an
     // execution dependency is enough. Every pixel is redrawn: old contents
     // discarded (UNDEFINED).
     VkImageMemoryBarrier2 to_attachment = {
         .sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-        .srcStageMask        = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcStageMask        = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
         .srcAccessMask       = VK_ACCESS_2_NONE,
         .dstStageMask        = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .dstAccessMask       = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
@@ -732,17 +735,7 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, effect->pipeline);
     vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, effect->pipeline_layout, 0, 1,
                             &effect->sets[frame_index], 0, nullptr);
-    // A capture shows the picture itself: the knobs at rest.
-    bool capture = effect->capture_state == ScreenEffectCaptureState::requested;
-    ScreenEffectShaderValues values = {};
-    screen_effect_params_shader_values(params, capture, &values);
-    ScreenEffectPush push = {};
-    std::memcpy(push.source_rect, source->rect, sizeof(push.source_rect));
-    std::memcpy(push.knobs, values.knobs, sizeof(push.knobs));
-    std::memcpy(push.flash_color, values.flash_color, sizeof(push.flash_color));
-    std::memcpy(push.signal, values.signal, sizeof(push.signal));
-    std::memcpy(push.tracking, values.tracking, sizeof(push.tracking));
-    vkCmdPushConstants(command_buffer, effect->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+    vkCmdPushConstants(command_buffer, effect->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, push_size, push);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);
 
     if (effect->path == VulkanPath::vulkan_1_3)
@@ -754,7 +747,7 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
         vkCmdEndRenderPass(command_buffer);
     }
 
-    if (capture)
+    if (effect->capture_state == ScreenEffectCaptureState::requested)
     {
         record_capture(effect, context, command_buffer);
         if (effect->capture_state == ScreenEffectCaptureState::recorded)
@@ -763,13 +756,14 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
             return;
         }
     }
-    // The pass's writes -> the GUI samples the target this frame.
+    // The pass's writes -> the GUI samples the target this frame; under a
+    // shader preset, librashader samples it and may copy it (its history).
     VkImageMemoryBarrier2 to_sampled = {
         .sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
         .srcStageMask        = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         .srcAccessMask       = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-        .dstStageMask        = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-        .dstAccessMask       = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .dstStageMask        = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+        .dstAccessMask       = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT,
         .oldLayout           = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .newLayout           = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -779,6 +773,43 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
     };
     vk_cmd_image_barriers(command_buffer, effect->path, effect->barrier2, &to_sampled, 1);
     effect->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+
+static bool can_record(const ScreenEffect* effect, uint32_t frame_index, const ScreenEffectSource* source)
+{
+    return effect->ready && effect->pipeline != VK_NULL_HANDLE && source->view != VK_NULL_HANDLE &&
+           frame_index < FRAMES_IN_FLIGHT;
+}
+
+void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+                          uint32_t frame_index, const ScreenEffectSource* source, const ScreenEffectParams* params)
+{
+    if (!can_record(effect, frame_index, source) || effect->shader != ScreenEffectShader::effects)
+    {
+        return;
+    }
+    // A capture shows the picture itself: the knobs at rest.
+    bool capture = effect->capture_state == ScreenEffectCaptureState::requested;
+    ScreenEffectShaderValues values = {};
+    screen_effect_params_shader_values(params, capture, &values);
+    ScreenEffectPush push = {};
+    std::memcpy(push.source_rect, source->rect, sizeof(push.source_rect));
+    std::memcpy(push.knobs, values.knobs, sizeof(push.knobs));
+    std::memcpy(push.flash_color, values.flash_color, sizeof(push.flash_color));
+    record_pass(effect, context, command_buffer, frame_index, source, &push, sizeof(push));
+}
+
+void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+                              uint32_t frame_index, const ScreenEffectSource* source, const VhsParams* params)
+{
+    if (!can_record(effect, frame_index, source) || effect->shader != ScreenEffectShader::vhs)
+    {
+        return;
+    }
+    VhsPush push = {};
+    std::memcpy(push.source_rect, source->rect, sizeof(push.source_rect));
+    vhs_params_shader_values(params, effect->width, effect->height, &push.values);
+    record_pass(effect, context, command_buffer, frame_index, source, &push, sizeof(push));
 }
 
 bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture)

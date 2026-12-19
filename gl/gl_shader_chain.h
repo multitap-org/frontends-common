@@ -33,13 +33,14 @@
 // at the picture's own size) and stage 1 (the chosen preset). Per frame:
 //
 //   the source texture's shown part -> input (exact size, nearest copy)
-//     -> stage 0's passes -> stage 1's passes
+//     -> stage 0's passes -> the VHS pass, while it plays -> stage 1's passes
 //     -> the last pass at the picture's size on screen -> drawn 1:1 by the GUI.
 
 #include <cstdint>
 #include <string>
 
 #include "gl_context.h"
+#include "gl_screen_effect.h"
 #include "gl_texture.h"
 #include "shown_image.h"
 #include "viewport.h"
@@ -113,8 +114,18 @@ bool gl_shader_chain_shown_image(const GlShaderChain* chain, float origin_x, flo
 // The last pass's output (the picture's size on screen), or 0 without passes.
 GLuint gl_shader_chain_output_texture(const GlShaderChain* chain);
 
-// Runs the passes (after the source's upload this frame).
-void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlStreamingTexture* source);
+// The VHS pass between the stages (vhs_params.h): the picture with its colors
+// corrected goes through `pass` (prepared at the source's shown size) and stage 1
+// shades the result. With one stage only, it goes before that one.
+struct GlShaderChainVhs
+{
+    GlScreenEffect*  pass   = nullptr;
+    const VhsParams* params = nullptr;
+};
+
+// Runs the passes (after the source's upload this frame). `vhs`: nullptr for none.
+void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlStreamingTexture* source,
+                            const GlShaderChainVhs* vhs);
 
 // Stage 0's output when stage 1 follows it (the picture with its colors
 // corrected, for previews). False when there's none.

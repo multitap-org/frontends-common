@@ -29,6 +29,7 @@
 
 #include "vk_renderer.h"   // FRAMES_IN_FLIGHT
 #include "screen_effect_params.h"
+#include "vhs_params.h"
 #include "shown_image.h"
 #include "video_capture.h"
 #include "viewport.h"
@@ -47,6 +48,8 @@ struct ScreenEffectSource
 
 struct ScreenEffect
 {
+    ScreenEffectShader shader = ScreenEffectShader::effects;   // set before the first prepare
+
     // Made once (the first prepare).
     VkDescriptorSetLayout set_layout      = VK_NULL_HANDLE;
     VkPipelineLayout      pipeline_layout = VK_NULL_HANDLE;
@@ -115,6 +118,11 @@ void screen_effect_collect(ScreenEffect* effect, const VulkanContext* context);
 // a rendering pass. `frame_index` = renderer_frame_index().
 void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
                           uint32_t frame_index, const ScreenEffectSource* source, const ScreenEffectParams* params);
+
+// The same with the VHS shader (shader == vhs; it takes no captures). The
+// target is then the picture at the game's own resolution.
+void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+                              uint32_t frame_index, const ScreenEffectSource* source, const VhsParams* params);
 
 // The finished capture, handed over (the caller frees it). False if none is ready.
 bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture);
