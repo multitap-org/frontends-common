@@ -12,6 +12,9 @@ body.has-pad #pad-meta, .pad-button.meta.upright { display: none; }
 body.has-pad .pad { display: flex; flex-direction: column; align-items: center; justify-content: space-around; gap: 3vmin;
                     padding: 3vmin; touch-action: none; user-select: none; -webkit-user-select: none;
                     -webkit-touch-callout: none; --unit: min(15vh, 9vw, 72px); }
+@media (orientation: landscape) {
+  body.has-pad.playing .pad { padding-top: 50px; }   /* the game's icons are in the corner (multitap-sidebar.css) */
+}
 @media (orientation: portrait) {
   /* Like a Game Boy: the picture on top, the pad way down where the thumbs
      are (Andrés), the room between left empty. (Two halves of 2.6 units: all

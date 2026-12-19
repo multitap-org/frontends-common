@@ -1,19 +1,17 @@
 // The sidebar of piccolo's and piccoletto's pages, behind the "\u2630" of the
 // bar on top, and the icon buttons that stay outside it: the touch pad and
-// the full screen. During a game the bar hides and the same buttons sit over
-// the picture, or under it on an upright phone when the touch pad leaves
-// their row free. Mockup: piccolo-agents docs/mockups/web-sidebar (Andrés,
+// the full screen. During a game the bar hides and the same buttons stay in the
+// page's top right corner, with the touch pad shown or not (Andrés,
+// 2026-12-18: they don't move). Mockup: piccolo-agents docs/mockups/web-sidebar (Andrés,
 // 2026-12-18). The look is multitap-sidebar.css.
 //
 // The page has, empty: an element for the bar's icons, one for the game's
-// (inside the stage; what it holds already, such as piccoletto's signal
-// bars, stays before "\u2630"), and the <aside> with a <div class="ms-shade">
+// (what it holds already, such as piccoletto's signal bars, stays before
+// "\u2630"), and the <aside> with a <div class="ms-shade">
 // right after it. It says what the sidebar shows (multitap_sidebar_show) and
 // handles the clicks in it.
 
 'use strict';
-
-const MULTITAP_SIDEBAR_GAP = 8;   // px between the game's icons and the picture or the pad's buttons (the CSS's too)
 
 const multitap_sidebar = {
   options: null,    // multitap_sidebar_start's
@@ -148,43 +146,16 @@ function multitap_sidebar_forget() {
 
 // --- the icons during a game ------------------------------------------------------
 
-// Under the picture when the screen is upright and no button of the touch pad
-// is in their row, else over it. Only a change of layout moves them.
-function multitap_sidebar_place_icons() {
-  const icons = document.getElementById(multitap_sidebar.options.game_icons);
-  let below = false;
-  if (!icons.hidden && document.body.classList.contains('has-pad') && window.matchMedia('(orientation: portrait)').matches) {
-    const stage = document.getElementById(multitap_sidebar.options.stage).getBoundingClientRect();
-    const size = icons.getBoundingClientRect();
-    const row = { left: stage.right - size.width - 2 * MULTITAP_SIDEBAR_GAP, right: stage.right,
-                  top: stage.bottom, bottom: stage.bottom + size.height + 2 * MULTITAP_SIDEBAR_GAP };
-    below = row.bottom <= window.innerHeight;
-    for (const button of document.querySelectorAll('.pad-button, .dpad')) {
-      const rect = button.getBoundingClientRect();
-      if (rect.width > 0 && rect.left < row.right && rect.right > row.left && rect.top < row.bottom && rect.bottom > row.top) {
-        below = false;
-      }
-    }
-  }
-  icons.classList.toggle('below', below);
-}
-
 // (multitap_page_game calls it: a game is played, or not.)
 function multitap_sidebar_show_game_icons(shown) {
-  const icons = document.getElementById(multitap_sidebar.options.game_icons);
-  if (icons.hidden === !shown) {
-    return;
-  }
-  icons.hidden = !shown;
-  multitap_sidebar_place_icons();
+  document.getElementById(multitap_sidebar.options.game_icons).hidden = !shown;
 }
 
 // Before multitap_pad_start (it needs the pad's buttons). Options:
 //   icons       the bar's element for the icons
-//   game_icons  the game's, inside the stage
+//   game_icons  the game's
 //   stage       the element with the picture
 //   sidebar     the <aside>
-//   observe     ids whose size changes may move the game's icons
 //   on_open     the bar's "\u2630" when the sidebar is closed
 //   on_close    "\u2630" when it's open, "\u00d7", a tap on the shade
 //   on_back     "\u2039"
@@ -211,6 +182,8 @@ function multitap_sidebar_start(options) {
   const game = document.getElementById(options.game_icons);
   const own = game.firstChild;
   game.classList.add('ms-game-icons');
+  // In the page's corner, not the picture's: that one moves when the touch pad shows.
+  document.getElementById(options.stage).parentElement.appendChild(game);
   game.insertBefore(multitap_sidebar_icon('ms-game-pad', 'Touch pad', MULTITAP_SIDEBAR_PAD_ICON, null), own);
   if (full) {
     game.insertBefore(multitap_sidebar_icon('ms-game-full', 'Full screen', MULTITAP_SIDEBAR_FULL_ICON, multitap_sidebar_fullscreen), own);
@@ -226,11 +199,4 @@ function multitap_sidebar_start(options) {
   sidebar.querySelector('.close').addEventListener('click', options.on_close);
   sidebar.nextElementSibling.addEventListener('click', options.on_close);
   multitap_sidebar_set_open(false);
-
-  // (The icons themselves too: one more or fewer makes their row wider.)
-  const observer = new ResizeObserver(multitap_sidebar_place_icons);
-  observer.observe(game);
-  for (const id of options.observe) {
-    observer.observe(document.getElementById(id));
-  }
 }

@@ -7,7 +7,6 @@
 .ms-icons { gap: 8px; }
 .ms-game-icons { position: absolute; top: 8px; right: 8px; z-index: 4; gap: 6px; }
 .ms-game-icons[hidden] { display: none; }
-.ms-game-icons.below { top: calc(100% + 8px); }   /* under the picture, where the touch pad leaves their row free */
 .ms-icon { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 26px;
            box-sizing: border-box; padding: 0; background: var(--bg); color: var(--text); border: 2px solid var(--edge);
            font-weight: 700; font-size: 14px; cursor: pointer; }
@@ -18,16 +17,16 @@
 .ms-icon.active { color: var(--accent); }
 .ms-icon[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .ms-game-icons .ms-icon { width: 40px; height: 34px; background: rgba(16, 24, 40, 0.45); color: #E0E6F0; border-color: rgba(224, 230, 240, 0.35); font-size: 16px; }
-.ms-game-icons.below .ms-icon { background: var(--bg); color: var(--text); border-color: var(--edge); }
-.ms-game-icons .ms-icon.active, .ms-game-icons.below .ms-icon.active { color: var(--accent); border-color: var(--accent); }
+.ms-game-icons .ms-icon.active { color: var(--accent); border-color: var(--accent); }
 
 /* The sidebar: beside the picture where there is room, else over it with the
-   rest of the page in shade. A touch pad shown takes that room. */
+   rest of the page in shade. A touch pad shown takes that room, and during a
+   game it is always over the picture, which stays as it is. */
 .ms-sidebar { width: 320px; flex: none; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; background: var(--band);
               border-left: 2px solid var(--shadow); font-size: 12px; text-transform: uppercase; }
 .ms-sidebar.closed, .ms-shade { display: none; }
-body.has-pad .ms-sidebar { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(92%, 360px); }
-body.has-pad .ms-sidebar:not(.closed) + .ms-shade { display: block; position: absolute; inset: 0; z-index: 5; background: rgba(16, 24, 40, 0.6); }
+body.has-pad .ms-sidebar, body.playing .ms-sidebar { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(92%, 360px); }
+body.has-pad .ms-sidebar:not(.closed) + .ms-shade, body.playing .ms-sidebar:not(.closed) + .ms-shade { display: block; position: absolute; inset: 0; z-index: 5; background: rgba(16, 24, 40, 0.6); }
 @media (max-width: 640px) {
   .ms-sidebar { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(92%, 360px); }
   .ms-sidebar:not(.closed) + .ms-shade { display: block; position: absolute; inset: 0; z-index: 5; background: rgba(16, 24, 40, 0.6); }

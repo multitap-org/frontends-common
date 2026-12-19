@@ -1,0 +1,28 @@
+/* The web pages' HUD (multitap-hud.js): its square and its card, as
+   piccoletto's page has them. Layers: the picture, the card, the icons and the
+   touch pad's buttons, the sidebar, the quick menu. */
+#hud-open.lit { background: var(--accent); border-color: var(--accent); }
+/* White in the square while all is well, then amber, then red with fewer lit;
+   in the card the lit ones are green, amber or red. */
+.sig { display: inline-flex; align-items: flex-end; gap: 1px; height: 11px; flex: none; }
+.sig i { width: 3px; background: rgba(224, 230, 240, 0.28); }
+.sig i:nth-child(1) { height: 30%; }
+.sig i:nth-child(2) { height: 55%; }
+.sig i:nth-child(3) { height: 80%; }
+.sig i:nth-child(4) { height: 100%; }
+.sig.good i.on { background: #3AD46A; }
+.sig.warn i.on { background: #F0B840; }
+.sig.bad i.on { background: #F06060; }
+#hud-open .sig { height: 14px; }
+#hud-open .sig i { width: 4px; }
+#hud-open .sig.good i.on { background: currentColor; }
+#hud-open.lit .sig i.on { background: var(--on-accent); }
+#hud { position: absolute; left: 8px; top: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; padding: 7px 10px;
+       background: rgba(16, 24, 40, 0.92); border: 2px solid var(--edge); color: #FFFFFF; font-size: 13px; line-height: 1.25;
+       letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums;
+       touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+#hud[hidden] { display: none; }
+#hud.dragging { cursor: grabbing; }
+#hud .who { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: 0.08em; }
+#hud .ln { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+#hud .ln span { color: rgba(224, 230, 240, 0.7); }
