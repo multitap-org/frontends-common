@@ -8,7 +8,7 @@
 'use strict';
 
 const MULTITAP_HUD_MARGIN = 8;   // px between the card and the page's edges
-const MULTITAP_HUD_SNAP = 40;    // px from a corner where the card goes into it
+const MULTITAP_HUD_SNAP = 24;    // px from a corner where the card goes into it
 
 const multitap_hud = {
   options: null,   // multitap_hud_start's
@@ -138,7 +138,8 @@ function multitap_hud_up(event) {
 // What it shows now:
 //   bars   the square's, 0..4 (null: no square, so no HUD)
 //   shown  the card is up
-//   html   the card's, its lines (class "who" the first, "ln" the others)
+//   html   the card's, its lines (class "who" the first, "ln" the others,
+//          with "pair" for a name and its number)
 function multitap_hud_show(hud) {
   const square = document.getElementById('hud-open');
   const card = document.getElementById('hud');

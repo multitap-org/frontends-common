@@ -27,6 +27,10 @@ body.has-pad .pad { display: flex; flex-direction: column; align-items: center; 
   body.has-pad .pad-button.meta.sideways { display: none; }
   body.has-pad .pad-button.meta.upright { display: flex; }
 }
+/* Over the HUD card (multitap-hud.css), and they keep playing; the gaps inside
+   the face buttons and the d-pad are theirs too. (A flex item's z-index counts
+   without a position.) */
+.pad .face, .pad .dpad, .pad .pad-button { z-index: 4; }
 .pad-button { display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text);
               border: 2px solid var(--edge); font-weight: 700; letter-spacing: 0.06em; }
 .pad-button.held { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

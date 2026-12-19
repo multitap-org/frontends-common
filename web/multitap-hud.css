@@ -18,11 +18,14 @@
 #hud-open .sig.good i.on { background: currentColor; }
 #hud-open.lit .sig i.on { background: var(--on-accent); }
 #hud { position: absolute; left: 8px; top: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; padding: 7px 10px;
-       background: rgba(16, 24, 40, 0.92); border: 2px solid var(--edge); color: #FFFFFF; font-size: 13px; line-height: 1.25;
+       background: rgba(16, 24, 40, 0.92); border: 2px solid var(--edge); box-shadow: 3px 3px 0 var(--shadow); color: #FFFFFF; font-size: 13px; line-height: 1.25;
        letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums;
        touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 #hud[hidden] { display: none; }
 #hud.dragging { cursor: grabbing; }
 #hud .who { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: 0.08em; }
-#hud .ln { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-#hud .ln span { color: rgba(224, 230, 240, 0.7); }
+#hud .ln { display: flex; align-items: center; gap: 7px; }
+#hud .ln.warn { color: #FFD890; }
+#hud .ln.bad { color: #FFB0A8; }
+#hud .ln.pair { justify-content: space-between; gap: 14px; }   /* a name and its number */
+#hud .ln.pair span { color: rgba(224, 230, 240, 0.7); }
