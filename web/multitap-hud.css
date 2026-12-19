@@ -29,3 +29,11 @@
 #hud .ln.bad { color: #FFB0A8; }
 #hud .ln.pair { justify-content: space-between; gap: 14px; }   /* a name and its number */
 #hud .ln.pair span { color: rgba(224, 230, 240, 0.7); }
+#hud.trouble { border-color: #F0B840; }
+/* Frame times (multitap_hud_graph), three periods high. */
+#hud .graph { position: relative; display: flex; align-items: flex-end; gap: 1px; width: 239px; height: 48px; border-bottom: 2px solid var(--edge); }
+#hud .graph i { flex: 1; background: #7F96C8; }
+#hud .graph i.warn { background: #F0B840; }
+#hud .graph i.bad { background: #F06060; }
+#hud .graph.line::after { content: ""; position: absolute; left: 0; right: 0; bottom: 33.3%; border-top: 1px dashed rgba(200, 212, 236, 0.6); }
+#hud .ln.under { font-size: 10px; }

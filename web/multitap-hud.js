@@ -26,6 +26,18 @@ function multitap_hud_bars(bars) {
   return html + '</span>';
 }
 
+// Frame times as a graph, for the card:
+//   columns  [{ height (% of it), tone }], the oldest first; tone: 0 well, 1 late, 2 very late
+//   label    what it covers; period: the dashed line's time, a third up ('': no line)
+function multitap_hud_graph(graph) {
+  let html = '<span class="graph' + (graph.period !== '' ? ' line' : '') + '">';
+  for (const column of graph.columns) {
+    html += '<i class="' + ['', 'warn', 'bad'][column.tone] + '" style="height:' + Number(column.height) + '%"></i>';
+  }
+  return html + '</span><span class="ln pair under"><span>' + multitap_sidebar_escape(graph.label) + '</span><span>' +
+         (graph.period !== '' ? '- - ' + multitap_sidebar_escape(graph.period) : '') + '</span></span>';
+}
+
 function multitap_hud_key() {
   return multitap_hud.options.storage_key + (window.matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape');
 }
@@ -64,7 +76,7 @@ function multitap_hud_move_to(x, y) {
 }
 
 // Until it is moved it is at the picture's top left (the page's would be
-// under a sideways pad's buttons).
+// under a sideways pad's buttons), under the icons if it would reach them.
 function multitap_hud_place() {
   if (document.getElementById('hud').hidden || multitap_hud.drag !== null) {
     return;
@@ -73,7 +85,14 @@ function multitap_hud_place() {
   const room = multitap_hud_room();
   if (place === null) {
     const stage = document.getElementById('stage');
-    multitap_hud_move_to(Math.min(room.width, stage.offsetLeft), Math.min(room.height, stage.offsetTop));
+    const x = Math.min(room.width, stage.offsetLeft);
+    let y = stage.offsetTop;
+    const main = document.getElementById('main').getBoundingClientRect();
+    const icons = document.getElementById('hud-open').parentElement.getBoundingClientRect();
+    if (MULTITAP_HUD_MARGIN + x + document.getElementById('hud').offsetWidth > icons.left - main.left) {
+      y = Math.max(y, icons.bottom - main.top);
+    }
+    multitap_hud_move_to(x, Math.min(room.height, y));
   } else {
     multitap_hud_move_to(place.x * room.width, place.y * room.height);
   }
@@ -138,6 +157,7 @@ function multitap_hud_up(event) {
 // What it shows now:
 //   bars   the square's, 0..4 (null: no square, so no HUD)
 //   shown  the card is up
+//   trouble  a line of it isn't well: its edge turns amber (left out: no)
 //   html   the card's, its lines (class "who" the first, "ln" the others,
 //          with "pair" for a name and its number)
 function multitap_hud_show(hud) {
@@ -155,6 +175,7 @@ function multitap_hud_show(hud) {
     multitap_hud.square = bars;
     square.innerHTML = bars;
   }
+  card.classList.toggle('trouble', hud.trouble === true);
   square.classList.toggle('lit', shown);
   square.setAttribute('aria-pressed', shown ? 'true' : 'false');
   if (shown && hud.html !== multitap_hud.card) {
