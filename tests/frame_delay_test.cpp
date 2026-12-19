@@ -20,100 +20,103 @@ static void check(bool condition, const char* what)
 
 constexpr double PERIOD = 1.0 / 60.0;
 
-// A machine that misses a refresh whenever the delay is above `budget_ms`:
-// the delay comes down from the top to the budget and locks after a minute.
-static void test_auto_delay_comes_down_and_locks()
-{
-    check(auto_frame_delay_start_ms(60.0) == 12, "60 Hz starts at 12 ms");
-    check(auto_frame_delay_start_ms(120.0) == 6, "120 Hz starts at 6 ms");
-    check(auto_frame_delay_start_ms(0.0) == 0, "unknown refresh rate starts at 0");
+constexpr uint32_t MAX_MS = 12;
 
-    AutoFrameDelay delay = {};
-    constexpr uint32_t BUDGET_MS = 7;
-    uint32_t misses = 0;
-    uint32_t misses_after_lock = 0;
-    double locked_at = -1.0;
-    for (int frame = 0; frame < 60 * 300; frame++)   // 5 minutes
+// Plays on a machine that misses every refresh while the delay is above
+// `budget_ms`. Returns the seconds until it locked (-1: it didn't).
+static double play_auto_delay(AutoFrameDelay* delay, uint32_t budget_ms, double seconds)
+{
+    for (int frame = 0; frame < static_cast<int>(seconds / PERIOD); frame++)
     {
-        bool missed = delay.started && delay.delay_ms > BUDGET_MS;
-        misses += missed ? 1u : 0u;
-        if (missed && delay.locked)
+        auto_frame_delay_update(delay, delay->delay_ms > budget_ms, PERIOD, MAX_MS);
+        if (delay->locked)
         {
-            misses_after_lock++;
-        }
-        auto_frame_delay_update(&delay, missed, frame == 0 ? 0.0 : PERIOD, 12);
-        if (delay.locked && locked_at < 0.0)
-        {
-            locked_at = frame * PERIOD;
+            return frame * PERIOD;
         }
     }
-    std::printf("auto delay, budget 7 ms from 12: locked at %u ms after %.1f s, %u misses\n", delay.delay_ms,
-                locked_at, misses);
-    check(delay.locked && delay.delay_ms == BUDGET_MS, "it locks exactly at the budget");
-    check(delay.lowers == 12 - BUDGET_MS, "one lowering per ms above the budget (warm-up misses ignored)");
-    check(misses_after_lock == 0, "no misses after locking");
-    check(locked_at > 64.0 && locked_at < 67.0, "locks after the warm-up and a minute without misses");
+    return -1.0;
 }
 
-static void test_auto_delay_warmup_and_restore()
+static void test_auto_delay_climbs_and_locks()
 {
-    // Stalls in the first seconds (a game starting) don't lower the delay.
+    check(auto_frame_delay_max_ms(60.0) == 12, "60 Hz goes up to 12 ms");
+    check(auto_frame_delay_max_ms(120.0) == 6, "120 Hz goes up to 6 ms");
+    check(auto_frame_delay_max_ms(0.0) == 0, "unknown refresh rate stays at 0");
+    check(auto_frame_delay_max_ms(1.0) == 31, "and a very slow one has an end");
+
     AutoFrameDelay delay = {};
-    auto_frame_delay_update(&delay, false, 0.0, 12);
-    for (int frame = 0; frame < 60 * 4; frame++)
+    double locked_at = play_auto_delay(&delay, 8, 300.0);
+    std::printf("auto delay, budget 8 ms from 0: locked at %u ms after %.1f s\n", delay.delay_ms, locked_at);
+    check(delay.locked && delay.delay_ms == 7, "it locks 1 ms under the longest that works");
+    check(locked_at > 30.0 && locked_at < 60.0, "in less than a minute");
+    for (int i = 0; i < 600; i++)
     {
-        auto_frame_delay_update(&delay, frame % 20 == 0, PERIOD, 12);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
     }
-    check(delay.delay_ms == 12, "misses during the warm-up are ignored");
-    for (int frame = 0; frame < 60 * 2; frame++)
-    {
-        auto_frame_delay_update(&delay, false, PERIOD, 12);
-    }
-    auto_frame_delay_update(&delay, true, PERIOD, 12);
-    check(delay.delay_ms == 11, "after the warm-up a miss lowers it");
-
-    auto_frame_delay_restore(&delay, 9);
-    check(delay.started && delay.locked && delay.delay_ms == 9, "a restored value is locked at once");
-    auto_frame_delay_update(&delay, true, PERIOD, 12);
-    check(delay.delay_ms == 9, "and stays");
-}
-
-static void test_auto_delay_minute_must_be_uninterrupted()
-{
-    AutoFrameDelay delay = {};
-    auto_frame_delay_update(&delay, false, 0.0, 12);
-    for (int round = 0; round < 5; round++)
-    {
-        for (int frame = 0; frame < 60 * 50; frame++)   // 50 s of play...
-        {
-            auto_frame_delay_update(&delay, false, PERIOD, 12);
-        }
-        auto_frame_delay_interrupt(&delay);             // ...then the menu opens
-    }
-    check(!delay.locked && delay.delay_ms == 12, "interrupted minutes never lock, the delay stays");
-
-    for (int frame = 0; frame < 60 * 61; frame++)
-    {
-        auto_frame_delay_update(&delay, false, PERIOD, 12);
-    }
-    check(delay.locked, "a full minute locks");
-    auto_frame_delay_update(&delay, true, PERIOD, 12);
     auto_frame_delay_interrupt(&delay);
-    check(delay.locked && delay.delay_ms == 12, "locked: misses and interruptions change nothing");
-    check(auto_frame_delay_seconds_to_lock(&delay) == 0.0, "nothing left to lock");
+    check(delay.locked && delay.delay_ms == 7, "locked: misses and interruptions change nothing");
 
     auto_frame_delay_reset(&delay);
-    auto_frame_delay_update(&delay, true, 0.0, 12);
-    check(!delay.locked && delay.delay_ms == 12, "a new game starts from the top (a miss before it counts for nothing)");
-    for (int frame = 0; frame < 60 * 6; frame++)   // past the warm-up
+    play_auto_delay(&delay, 100, 300.0);
+    check(delay.locked && delay.delay_ms == MAX_MS, "a fast machine gets the most the display allows");
+    auto_frame_delay_reset(&delay);
+    play_auto_delay(&delay, 0, 300.0);
+    check(delay.locked && delay.delay_ms == 0, "one that sustains none gets 0");
+}
+
+static void test_auto_delay_hiccups()
+{
+    // A miss now and then, and the game's own start, say nothing about the delay.
+    AutoFrameDelay delay = {};
+    for (int frame = 0; frame < 60 * 4; frame++)
     {
-        auto_frame_delay_update(&delay, false, PERIOD, 12);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
     }
-    for (int i = 0; i < 20; i++)
+    check(delay.delay_ms == 0 && delay.failed == 0, "misses during the warm-up are ignored");
+    for (int frame = 0; frame < 60 * 120 && !delay.locked; frame++)
     {
-        auto_frame_delay_update(&delay, true, PERIOD, 12);
+        auto_frame_delay_update(&delay, frame % 90 == 0 || delay.delay_ms > 8, PERIOD, MAX_MS);
     }
-    check(delay.delay_ms == 0, "never below 0");
+    check(delay.locked && delay.delay_ms == 7, "misses now and then don't change what it finds");
+
+    // One bad moment on the way up: back 1 ms, and up again.
+    auto_frame_delay_reset(&delay);
+    while (delay.delay_ms < 4)
+    {
+        auto_frame_delay_update(&delay, false, PERIOD, MAX_MS);
+    }
+    for (int frame = 0; frame < 60 * 2 && delay.delay_ms == 4; frame++)
+    {
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+    }
+    check(delay.delay_ms == 3 && !delay.holding, "a bad moment lowers it 1 ms");
+    play_auto_delay(&delay, 8, 300.0);
+    check(delay.locked && delay.delay_ms == 7, "and the search goes on past it");
+}
+
+static void test_auto_delay_interrupted_and_restored()
+{
+    AutoFrameDelay delay = {};
+    play_auto_delay(&delay, 100, 6.0);
+    uint32_t before = delay.delay_ms;
+    for (int round = 0; round < 60; round++)
+    {
+        play_auto_delay(&delay, 100, 2.0);      // 2 s of play...
+        auto_frame_delay_interrupt(&delay);     // ...then the menu opens
+    }
+    check(!delay.locked && delay.delay_ms == before, "interrupted steps change nothing");
+    for (int frame = 0; frame < 600; frame++)   // another window has focus: interrupted on every loop
+    {
+        auto_frame_delay_interrupt(&delay);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+    }
+    check(delay.delay_ms == before && delay.failed == 0, "nor do misses while something else has focus");
+
+    auto_frame_delay_restore(&delay, 9);
+    auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+    check(delay.started && delay.locked && delay.delay_ms == 9, "a restored value is locked at once, and stays");
+    auto_frame_delay_reset(&delay);
+    check(auto_frame_delay_update(&delay, true, 0.0, MAX_MS) == 0 && !delay.locked, "searching again starts from 0");
 }
 
 // Feeds loop intervals (in periods) to frame_timing_measure_at and returns
@@ -277,9 +280,9 @@ static void test_vsync_unpaced()
 
 int main()
 {
-    test_auto_delay_comes_down_and_locks();
-    test_auto_delay_minute_must_be_uninterrupted();
-    test_auto_delay_warmup_and_restore();
+    test_auto_delay_climbs_and_locks();
+    test_auto_delay_hiccups();
+    test_auto_delay_interrupted_and_restored();
     test_catch_up();
     test_exact_slow_loop();
     test_vsync_unpaced();

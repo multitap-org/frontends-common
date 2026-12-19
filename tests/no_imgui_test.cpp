@@ -30,9 +30,9 @@
 int main()
 {
     // Something of the core called, so the test links against it too.
-    if (auto_frame_delay_start_ms(60.0) != 12)
+    if (auto_frame_delay_max_ms(60.0) != 12)
     {
-        std::printf("FAIL auto_frame_delay_start_ms(60) is 12\n");
+        std::printf("FAIL auto_frame_delay_max_ms(60) is 12\n");
         return 1;
     }
     std::printf("no imgui: all checks passed\n");

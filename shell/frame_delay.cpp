@@ -1,5 +1,7 @@
 #include "frame_delay.h"
 
+constexpr uint32_t DELAY_BITS = 32;   // AutoFrameDelay::failed: longer delays aren't searched
+
 void auto_frame_delay_reset(AutoFrameDelay* delay)
 {
     *delay = AutoFrameDelay{};
@@ -13,66 +15,97 @@ void auto_frame_delay_restore(AutoFrameDelay* delay, uint32_t delay_ms)
     delay->delay_ms = delay_ms;
 }
 
-uint32_t auto_frame_delay_start_ms(double display_hz)
+uint32_t auto_frame_delay_max_ms(double display_hz)
 {
     if (display_hz <= 0.0)
     {
         return 0;
     }
-    return static_cast<uint32_t>(1000.0 / display_hz * FRAME_DELAY_START_FRACTION);
+    uint32_t ms = static_cast<uint32_t>(1000.0 / display_hz * FRAME_DELAY_MAX_FRACTION);
+    return ms < DELAY_BITS ? ms : DELAY_BITS - 1;
+}
+
+static void start_step(AutoFrameDelay* delay)
+{
+    delay->step_seconds = 0.0;
+    delay->step_misses = 0;
 }
 
 void auto_frame_delay_interrupt(AutoFrameDelay* delay)
 {
-    if (!delay->locked)
-    {
-        delay->stable_seconds = 0.0;
-    }
+    start_step(delay);
 }
 
-uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t start_ms)
+static void step_failed(AutoFrameDelay* delay)
+{
+    uint32_t bit = 1u << delay->delay_ms;
+    bool again = (delay->failed & bit) != 0;
+    delay->failed |= bit;
+    uint32_t lower = 1;
+    if (!delay->holding && again && delay->delay_ms > 0)
+    {
+        // Twice: the one under it worked, and 1 ms less is the margin.
+        delay->holding = true;
+        lower = 2;
+    }
+    delay->delay_ms -= lower < delay->delay_ms ? lower : delay->delay_ms;
+    delay->hold_seconds = 0.0;
+    start_step(delay);
+}
+
+static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
+{
+    if (delay->holding)
+    {
+        delay->hold_seconds += delay->step_seconds;
+        delay->locked = delay->hold_seconds >= FRAME_DELAY_HOLD_SECONDS;
+    }
+    else if (delay->delay_ms < max_ms)
+    {
+        delay->delay_ms++;
+    }
+    else
+    {
+        delay->holding = true;
+    }
+    start_step(delay);
+}
+
+uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms)
 {
     if (!delay->started)
     {
         delay->started = true;
-        delay->delay_ms = start_ms;
-        delay->stable_seconds = 0.0;
-        return delay->delay_ms;   // this loop's miss (if any) came before the delay applied
+        return delay->delay_ms;   // this loop's miss (if any) came before the search
     }
     if (delay->locked)
     {
         return delay->delay_ms;
+    }
+    max_ms = max_ms < DELAY_BITS ? max_ms : DELAY_BITS - 1;
+    if (delay->delay_ms > max_ms)
+    {
+        delay->delay_ms = max_ms;   // moved to a faster display
+        start_step(delay);
     }
     elapsed_seconds = elapsed_seconds < 0.0 ? 0.0 : (elapsed_seconds > 1.0 ? 1.0 : elapsed_seconds);
     if (delay->warmup_seconds < FRAME_DELAY_WARMUP_SECONDS)
     {
-        delay->warmup_seconds += elapsed_seconds;   // the game's own start-up stalls: not the delay's
+        delay->warmup_seconds += elapsed_seconds;
         return delay->delay_ms;
     }
-    if (missed)
+    delay->step_seconds += elapsed_seconds;
+    if (missed && delay->step_seconds > FRAME_DELAY_SETTLE_SECONDS)
     {
-        if (delay->delay_ms >= FRAME_DELAY_LOWER_MS)
-        {
-            delay->delay_ms -= FRAME_DELAY_LOWER_MS;
-            delay->lowers++;
-        }
-        delay->stable_seconds = 0.0;
-        return delay->delay_ms;
+        delay->step_misses++;
     }
-    delay->stable_seconds += elapsed_seconds;
-    if (delay->stable_seconds >= FRAME_DELAY_LOCK_SECONDS)
+    if (delay->step_misses >= FRAME_DELAY_BAD_MISSES)
     {
-        delay->locked = true;
+        step_failed(delay);
+    }
+    else if (delay->step_seconds >= FRAME_DELAY_STEP_SECONDS)
+    {
+        step_went_well(delay, max_ms);
     }
     return delay->delay_ms;
-}
-
-double auto_frame_delay_seconds_to_lock(const AutoFrameDelay* delay)
-{
-    if (delay->locked)
-    {
-        return 0.0;
-    }
-    double left = FRAME_DELAY_LOCK_SECONDS - delay->stable_seconds;
-    return left > 0.0 ? left : 0.0;
 }

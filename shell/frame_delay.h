@@ -1,29 +1,37 @@
 #pragma once
 
-// Automatic frame delay (flow decided by Andrés 2026-11-14). Frame delay =
-// wait this long after presenting before running the core, so input is read
-// later; too long and the loop misses refreshes. AUTO finds, per game, the
-// longest delay this machine sustains, then locks it:
+// Automatic frame delay (Andrés, 2026-12-19; it replaces the search from the
+// top of 2026-11-14). Frame delay = wait this long after presenting before
+// running the core, so input is read later; too long and the loop misses
+// refreshes. AUTO finds, per game, the longest delay this machine sustains,
+// then locks it:
 //
-//   1. a game starts at the highest delay the display allows
-//      (FRAME_DELAY_START_FRACTION of a refresh: 12 ms at 60 Hz), whatever
-//      the manual FRAME DELAY says;
-//   2. the first FRAME_DELAY_WARMUP_SECONDS of play don't count: a game's
-//      first seconds stall on their own (the core starting, textures,
-//      GameMode switching the governor), which says nothing about the delay;
-//   3. each missed refresh (frame_timing.h: the core frames a whole period
-//      behind, or a loop of 1.5 periods or more) lowers it FRAME_DELAY_LOWER_MS;
-//   4. FRAME_DELAY_LOCK_SECONDS of play in a row without a miss locks it for
-//      the rest of the game. Uninterrupted: a miss, a pause, the menu or
-//      another window having focus start the count over
-//      (auto_frame_delay_interrupt).
+//   1. a game starts at 0, and its first FRAME_DELAY_WARMUP_SECONDS of play
+//      don't count: they stall on their own (the core starting, textures,
+//      GameMode switching the governor);
+//   2. each step that goes well raises it 1 ms, up to the most the display
+//      allows (FRAME_DELAY_MAX_FRACTION of a refresh: 12 ms at 60 Hz);
+//   3. FRAME_DELAY_BAD_MISSES missed refreshes (frame_timing.h) within a step
+//      are a failure, and it goes back 1 ms. Fewer are a hiccup of the
+//      system's (a window opening, a screenshot) and count for nothing;
+//   4. a delay that failed is tried once more, since a longer hiccup looks
+//      the same. When it fails again the search ends, 1 ms under the last
+//      delay that worked;
+//   5. FRAME_DELAY_HOLD_SECONDS there without a failure lock it. A failure
+//      lowers it 1 ms more.
+//
+// It searched from the top before, and every single miss lowered it: it went
+// past delays that worked and ended at 0, with no way up (an Orange Pi that
+// holds 8 ms by hand).
+//
+// After each change FRAME_DELAY_SETTLE_SECONDS aren't judged: the misses in
+// them belong to the delay before. A pause, the menu or another window having
+// focus start the step over (auto_frame_delay_interrupt).
 //
 // Only missed refreshes are looked at, which every machine can measure, not
 // when frames reach the screen (needs present wait, not on every GPU or
-// surface). The first seconds of a game may miss a few frames while it comes
-// down (with catch-up the game doesn't fall behind; a picture repeats).
-// Once locked nothing changes: a game that later gets more demanding (a
-// heavier scene) may miss frames with that delay. Each game searches again.
+// surface). Once locked nothing changes: a game that later gets more demanding
+// (a heavier scene) may miss frames with that delay. Each game searches again.
 //
 // The frontend keeps the locked value per game and starts there next time
 // (auto_frame_delay_restore), with a way to search again.
@@ -32,38 +40,40 @@
 
 #include <cstdint>
 
-constexpr double   FRAME_DELAY_START_FRACTION = 0.75;
-constexpr uint32_t FRAME_DELAY_LOWER_MS       = 1;
-constexpr double   FRAME_DELAY_LOCK_SECONDS   = 60.0;
+constexpr double   FRAME_DELAY_MAX_FRACTION   = 0.75;
 constexpr double   FRAME_DELAY_WARMUP_SECONDS = 5.0;
+constexpr double   FRAME_DELAY_SETTLE_SECONDS = 1.0;
+constexpr double   FRAME_DELAY_STEP_SECONDS   = 3.0;    // with the settling
+constexpr double   FRAME_DELAY_HOLD_SECONDS   = 15.0;
+constexpr uint32_t FRAME_DELAY_BAD_MISSES     = 3;
 
 struct AutoFrameDelay
 {
-    bool     started        = false;   // the start value was set (first update of a game)
+    bool     started        = false;   // the first update of a game was made
     uint32_t delay_ms       = 0;       // the delay to use now
-    double   warmup_seconds = 0.0;     // play since the start (misses ignored until FRAME_DELAY_WARMUP_SECONDS)
-    double   stable_seconds = 0.0;     // uninterrupted play without a miss
+    double   warmup_seconds = 0.0;     // play since the start, up to FRAME_DELAY_WARMUP_SECONDS
+    double   step_seconds   = 0.0;     // uninterrupted play in this step
+    uint32_t step_misses    = 0;       // in it, after settling
+    uint32_t failed         = 0;       // bit n: a delay of n ms failed once
+    bool     holding        = false;   // the search ended: making sure of this delay
+    double   hold_seconds   = 0.0;     // of steps that went well since
     bool     locked         = false;   // found: no more changes this game
-    uint32_t lowers         = 0;       // statistics
 };
 
-// A new game: the next update starts from the top again.
+// A new game: the next update starts from 0 again.
 void auto_frame_delay_reset(AutoFrameDelay* delay);
 
 // A value found before (kept by the frontend for this game): locked at once.
 void auto_frame_delay_restore(AutoFrameDelay* delay, uint32_t delay_ms);
 
-// The display's refresh rate -> where a game starts (ms, rounded down).
-uint32_t auto_frame_delay_start_ms(double display_hz);
+// The display's refresh rate -> the longest delay tried (ms, rounded down).
+uint32_t auto_frame_delay_max_ms(double display_hz);
 
-// Paused, menu open, window without focus, timing not Vsync...: the minute
+// Paused, menu open, window without focus, timing not Vsync...: the step
 // starts over (the delay stays). Nothing once locked.
 void auto_frame_delay_interrupt(AutoFrameDelay* delay);
 
 // Once per loop where the delay applies. missed: this loop missed a refresh;
-// elapsed_seconds: since the previous call (0 on the first); start_ms: from
-// auto_frame_delay_start_ms. Returns the delay to use (ms).
-uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t start_ms);
-
-// Seconds of uninterrupted play left until it locks (0 when locked).
-double auto_frame_delay_seconds_to_lock(const AutoFrameDelay* delay);
+// elapsed_seconds: since the previous call (0 on the first); max_ms: from
+// auto_frame_delay_max_ms. Returns the delay to use (ms).
+uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms);
