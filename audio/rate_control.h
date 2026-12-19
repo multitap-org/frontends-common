@@ -17,7 +17,9 @@
 //     queue) raises it RATE_CONTROL_AUTO_RAISE_MS. After
 //     RATE_CONTROL_AUTO_QUIET_SECONDS without underruns, if the queue never
 //     dropped below RATE_CONTROL_AUTO_MARGIN_MS in that time, it comes down
-//     RATE_CONTROL_AUTO_LOWER_MS. Never below the floor (two device buffers
+//     half the room it had over that, between RATE_CONTROL_AUTO_LOWER_MS and
+//     RATE_CONTROL_AUTO_LOWER_MOST_MS (Andrés, 2026-12-19: 5 ms at a time, one
+//     bad moment took six minutes to undo). Never below the floor (two device buffers
 //     + a little, see audio_output) nor above RATE_CONTROL_MAX_TARGET_MS.
 //
 // The queue reading jumps by a whole device buffer each time the device takes
@@ -33,6 +35,7 @@ constexpr uint32_t RATE_CONTROL_MAX_TARGET_MS         = 200;
 constexpr uint32_t RATE_CONTROL_AUTO_START_MS         = 40;
 constexpr uint32_t RATE_CONTROL_AUTO_RAISE_MS         = 10;
 constexpr uint32_t RATE_CONTROL_AUTO_LOWER_MS         = 5;
+constexpr uint32_t RATE_CONTROL_AUTO_LOWER_MOST_MS    = 20;
 constexpr double   RATE_CONTROL_AUTO_QUIET_SECONDS    = 30.0;
 constexpr double   RATE_CONTROL_AUTO_MARGIN_MS        = 15.0;
 constexpr double   RATE_CONTROL_SMOOTHING_SECONDS     = 0.25;

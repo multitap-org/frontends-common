@@ -199,6 +199,17 @@ static void test_auto_comes_down_without_stalls()
     check(sim.gaps == 0, "coming down causes no audible gaps");
 }
 
+// One bad moment is undone in a couple of minutes, not six.
+static void test_auto_comes_down_soon()
+{
+    RateControl control = {};
+    rate_control_init(&control, 107, true, FLOOR_MS);
+    Simulation sim = {};
+    run(&sim, &control, 125.0, 0.0);
+    std::printf("auto from 107 ms: target %.0f ms after 2 minutes, %u audible gaps\n", control.target_ms, sim.gaps);
+    check(control.target_ms <= 70.0 && sim.gaps == 0, "two quiet minutes undo it");
+}
+
 static void test_limits()
 {
     RateControl control = {};
@@ -234,6 +245,7 @@ int main()
     test_auto_without_stalls();
     test_auto_rises_until_stalls_stop_hurting();
     test_auto_comes_down_without_stalls();
+    test_auto_comes_down_soon();
     test_limits();
     if (g_failures == 0)
     {

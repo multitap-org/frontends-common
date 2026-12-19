@@ -241,6 +241,7 @@ bool app_shell_begin_frame(AppShell* shell)
 {
     shell->frame_started = false;
     shell->acquire_tried = false;
+    shell->acquire_wait_ns = 0;
 
     // What last frame's UI and the core session asked for.
     text_input_apply(&shell->text_input, shell->window);
@@ -271,10 +272,12 @@ bool app_shell_acquire(AppShell* shell)
     if (!shell->acquire_tried)
     {
         shell->acquire_tried = true;
+        uint64_t from_ns = SDL_GetTicksNS();
         // GL: nothing to acquire; the window's framebuffer is always there.
         shell->acquire_result = shell->api == GpuApi::gl
                                     ? RenderFrameResult::ok
                                     : app_shell_vulkan_acquire(shell);
+        shell->acquire_wait_ns = SDL_GetTicksNS() - from_ns;
     }
     return shell->acquire_result == RenderFrameResult::ok;
 }

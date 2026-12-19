@@ -186,3 +186,6 @@ void audio_output_clear(AudioOutput* output);
 
 // Audio queued in our stream and not yet handed to the device, in milliseconds.
 uint32_t audio_output_queued_ms(const AudioOutput* output);
+// The same smoothed, as rate control sees it, to show next to its target: the
+// queue itself jumps by a whole device buffer each time the device takes one.
+uint32_t audio_output_level_ms(const AudioOutput* output);

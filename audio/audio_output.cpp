@@ -568,6 +568,17 @@ void audio_output_clear(AudioOutput* output)
     output->pushes = 0;
 }
 
+uint32_t audio_output_level_ms(const AudioOutput* output)
+{
+    // Nothing queued (paused, no device) or no rate control: there's no smoothed reading of now.
+    uint32_t queued_ms = audio_output_queued_ms(output);
+    if (queued_ms == 0 || !output->rate_control || output->rate.smoothed_ms < 0.0)
+    {
+        return queued_ms;
+    }
+    return static_cast<uint32_t>(output->rate.smoothed_ms + 0.5);
+}
+
 uint32_t audio_output_queued_ms(const AudioOutput* output)
 {
     if (output->stream == nullptr)

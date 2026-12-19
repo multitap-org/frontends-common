@@ -1,5 +1,7 @@
 #include "rate_control.h"
 
+#include <cmath>
+
 // PI gains, in units of max_deviation. Proportional 1: a queue twice the
 // target asks for the whole max_deviation, as before. Integral: corrects a
 // steady error of the whole target in about 20 s, slow enough not to chase
@@ -61,7 +63,9 @@ static void adjust_target(RateControl* control, double queued_ms, double elapsed
     }
     if (control->low_water_ms > RATE_CONTROL_AUTO_MARGIN_MS)
     {
-        double lowered = clamp(control->target_ms - RATE_CONTROL_AUTO_LOWER_MS, floor, ceiling);
+        double step = clamp((control->low_water_ms - RATE_CONTROL_AUTO_MARGIN_MS) / 2.0, static_cast<double>(RATE_CONTROL_AUTO_LOWER_MS),
+                            static_cast<double>(RATE_CONTROL_AUTO_LOWER_MOST_MS));
+        double lowered = clamp(std::floor(control->target_ms - step), floor, ceiling);
         if (lowered != control->target_ms)
         {
             control->lowers++;

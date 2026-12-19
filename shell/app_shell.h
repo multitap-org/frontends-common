@@ -97,6 +97,7 @@ struct AppShell
     bool              frame_started  = false;
     bool              acquire_tried  = false;
     RenderFrameResult acquire_result = RenderFrameResult::error;
+    uint64_t          acquire_wait_ns = 0;   // how long this frame's acquire took: the display's time, not the app's work
 };
 
 bool app_shell_create(AppShell* shell, const AppShellConfig* config);
