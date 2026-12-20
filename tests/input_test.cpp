@@ -1083,7 +1083,10 @@ static void test_menus_and_defaults()
     check(input_action_parse("hotkey.zoom_auto", &first) && first == InputAction::hotkey_zoom_auto,
           "actions: hotkey.zoom_auto");
     check(input_action_parse("hotkey.quick_switch_next", &first) && first == InputAction::hotkey_quick_switch_next,
-          "actions: hotkey.quick_switch_next (the last)");
+          "actions: hotkey.quick_switch_next");
+    check(input_action_parse("hotkey.statistics", &first) && first == InputAction::hotkey_statistics,
+          "actions: hotkey.statistics (the last)");
+    check(input_is_bound(&keys, InputAction::hotkey_statistics, key_source(63)), "defaults: STATISTICS is F6");
     check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),

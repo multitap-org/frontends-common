@@ -160,6 +160,7 @@ enum class InputAction
     hotkey_screen_manager,          // SCREEN MANAGER, the views' layouts (F7: the switch-screens Fn key on most laptops)
     hotkey_quick_switch_previous,   // QUICK SWITCH: the primary view back and on (Page Up / Page Down,
     hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
+    hotkey_statistics,   // the HUD card's next level, OFF among them (F6; no gamepad button by default, Andrés 2026-12-20)
     count,
 };
 
