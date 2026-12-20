@@ -38,7 +38,17 @@ void auto_frame_delay_interrupt(AutoFrameDelay* delay)
     start_step(delay);
 }
 
-static void step_failed(AutoFrameDelay* delay)
+// `longest_ms` works: the delay to use.
+static uint32_t with_margin(uint32_t longest_ms, uint32_t margin_ms)
+{
+    if (longest_ms > margin_ms)
+    {
+        return longest_ms - margin_ms;
+    }
+    return longest_ms > 0 ? 1 : 0;
+}
+
+static void step_failed(AutoFrameDelay* delay, uint32_t margin_ms)
 {
     delay->hold_seconds = 0.0;
     start_step(delay);
@@ -47,19 +57,18 @@ static void step_failed(AutoFrameDelay* delay)
         return;   // not the delay's: wait for it to pass
     }
     uint32_t bit = 1u << delay->delay_ms;
-    uint32_t lower = 0;   // the first time: the same one again
+    uint32_t resume_ms = delay->delay_ms;   // the first time: the same one again
     if (delay->holding)
     {
-        lower = 1;
+        resume_ms = delay->delay_ms - 1;
     }
     else if ((delay->failed & bit) != 0)
     {
-        // Twice: the one under it worked, and 1 ms less is the margin.
-        delay->holding = true;
-        lower = 2;
+        delay->holding = true;   // twice: the one under it is the longest
+        resume_ms = with_margin(delay->delay_ms - 1, margin_ms);
     }
     delay->failed |= bit;
-    delay->resume_ms = delay->delay_ms > lower ? delay->delay_ms - lower : 0;
+    delay->resume_ms = resume_ms;
     delay->recovering = true;
     delay->delay_ms = 0;
 }
@@ -72,7 +81,7 @@ static void lock(AutoFrameDelay* delay)
     delay->well_seconds = 0.0;
 }
 
-static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
+static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms, uint32_t margin_ms)
 {
     if (delay->recovering)
     {
@@ -94,6 +103,7 @@ static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
     else
     {
         delay->holding = true;
+        delay->delay_ms = with_margin(max_ms, margin_ms);
     }
     start_step(delay);
 }
@@ -222,7 +232,8 @@ bool auto_frame_delay_worth_keeping(const AutoFrameDelay* delay)
     return delay->locked && delay->found_ms > 0 && (delay->found_ms >= delay->wanted_ms || delay->try_failed);
 }
 
-uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms)
+uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms,
+                                 uint32_t margin_ms)
 {
     if (!delay->started)
     {
@@ -248,15 +259,15 @@ uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elap
     }
     if (delay->locked)
     {
-        watch_locked(delay, max_ms);
+        watch_locked(delay, with_margin(max_ms, margin_ms));
     }
     else if (delay->step_misses >= FRAME_DELAY_BAD_MISSES)
     {
-        step_failed(delay);
+        step_failed(delay, margin_ms);
     }
     else if (delay->step_seconds >= step_length(delay))
     {
-        step_went_well(delay, max_ms);
+        step_went_well(delay, max_ms, margin_ms);
     }
     return delay->delay_ms;
 }

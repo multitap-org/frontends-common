@@ -21,6 +21,8 @@ static void check(bool condition, const char* what)
 constexpr double PERIOD = 1.0 / 60.0;
 
 constexpr uint32_t MAX_MS = 12;
+constexpr uint32_t MARGIN_MS = 1;
+constexpr uint32_t MOST_USED_MS = MAX_MS - MARGIN_MS;
 
 // Plays on a machine that misses every refresh while the delay is above
 // `budget_ms`. Returns the seconds until it locked (-1: it didn't).
@@ -28,7 +30,7 @@ static double play_auto_delay(AutoFrameDelay* delay, uint32_t budget_ms, double 
 {
     for (int frame = 0; frame < static_cast<int>(seconds / PERIOD); frame++)
     {
-        auto_frame_delay_update(delay, delay->delay_ms > budget_ms, PERIOD, MAX_MS);
+        auto_frame_delay_update(delay, delay->delay_ms > budget_ms, PERIOD, MAX_MS, MARGIN_MS);
         if (delay->locked)
         {
             return frame * PERIOD;
@@ -54,7 +56,7 @@ static void test_auto_delay_climbs_and_locks()
 
     auto_frame_delay_reset(&delay);
     play_auto_delay(&delay, 100, 300.0);
-    check(delay.locked && delay.delay_ms == MAX_MS, "a fast machine gets the most the display allows");
+    check(delay.locked && delay.delay_ms == MOST_USED_MS, "a fast machine gets the most the display allows, less the margin");
     auto_frame_delay_reset(&delay);
     play_auto_delay(&delay, 0, 300.0);
     check(delay.locked && delay.delay_ms == 0, "one that sustains none gets 0");
@@ -66,12 +68,12 @@ static void test_auto_delay_hiccups()
     AutoFrameDelay delay = {};
     for (int frame = 0; frame < 60 * 4; frame++)
     {
-        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.delay_ms == 0 && delay.failed == 0, "misses during the warm-up are ignored");
     for (int frame = 0; frame < 60 * 120 && !delay.locked; frame++)
     {
-        auto_frame_delay_update(&delay, frame % 90 == 0 || delay.delay_ms > 8, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, frame % 90 == 0 || delay.delay_ms > 8, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.locked && delay.delay_ms == 7, "misses now and then don't change what it finds");
 
@@ -79,16 +81,16 @@ static void test_auto_delay_hiccups()
     auto_frame_delay_reset(&delay);
     while (delay.delay_ms < 4)
     {
-        auto_frame_delay_update(&delay, false, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, false, PERIOD, MAX_MS, MARGIN_MS);
     }
     for (int frame = 0; frame < 60 * 2 && delay.delay_ms == 4; frame++)
     {
-        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.delay_ms == 0 && delay.recovering && delay.resume_ms == 4, "a bad moment puts it at 0");
     for (int frame = 0; frame < 60 * 10; frame++)
     {
-        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.delay_ms == 0 && delay.resume_ms == 4, "for as long as it lasts");
     play_auto_delay(&delay, 8, 300.0);
@@ -104,7 +106,7 @@ static void test_auto_delay_misses_that_go_on()
     for (int frame = 0; frame < 60 * 300 && !delay.locked; frame++)
     {
         stuck = delay.delay_ms > 8 || (stuck && delay.delay_ms > 0);
-        auto_frame_delay_update(&delay, stuck, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, stuck, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.locked && delay.delay_ms == 7, "the shorter delays don't get the blame");
 
@@ -113,7 +115,7 @@ static void test_auto_delay_misses_that_go_on()
     for (int frame = 0; frame < 60 * 300 && !delay.locked; frame++)
     {
         bool bad = delay.delay_ms > 10 || (delay.delay_ms > 8 && frame % 480 < 120);
-        auto_frame_delay_update(&delay, bad, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, bad, PERIOD, MAX_MS, MARGIN_MS);
     }
     std::printf("auto delay, 9 and 10 ms failing 2 s in 8: locked at %u ms\n", delay.delay_ms);
     check(delay.locked && delay.delay_ms >= 7 && delay.delay_ms <= 8, "one that only works for a while isn't kept");
@@ -133,15 +135,15 @@ static void test_auto_delay_interrupted_and_restored()
     for (int frame = 0; frame < 600; frame++)   // another window has focus: interrupted on every loop
     {
         auto_frame_delay_interrupt(&delay);
-        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.delay_ms == before && delay.failed == 0, "nor do misses while something else has focus");
 
     auto_frame_delay_restore(&delay, 9);
-    auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+    auto_frame_delay_update(&delay, true, PERIOD, MAX_MS, MARGIN_MS);
     check(delay.started && delay.locked && delay.delay_ms == 9, "a restored value is locked at once, and stays");
     auto_frame_delay_reset(&delay);
-    check(auto_frame_delay_update(&delay, true, 0.0, MAX_MS) == 0 && !delay.locked, "searching again starts from 0");
+    check(auto_frame_delay_update(&delay, true, 0.0, MAX_MS, MARGIN_MS) == 0 && !delay.locked, "searching again starts from 0");
 }
 
 // Locked, then the picture gets heavier (a shader, a scene).
@@ -151,7 +153,7 @@ static void test_auto_delay_goes_stale()
     play_auto_delay(&delay, 8, 300.0);
     for (int frame = 0; frame < 60 * 120; frame++)
     {
-        auto_frame_delay_update(&delay, frame % 90 == 0 || frame % 1800 < 240, PERIOD, MAX_MS);   // 4 bad seconds every 30
+        auto_frame_delay_update(&delay, frame % 90 == 0 || frame % 1800 < 240, PERIOD, MAX_MS, MARGIN_MS);   // 4 bad seconds every 30
     }
     check(delay.locked && delay.delay_ms == 7, "locked: misses now and then, or a few bad seconds, change nothing");
 
@@ -160,7 +162,7 @@ static void test_auto_delay_goes_stale()
     while (delay.locked && seconds < 300.0)
     {
         bool missed = delay.delay_ms > 4;
-        auto_frame_delay_update(&delay, missed, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, missed, PERIOD, MAX_MS, MARGIN_MS);
         seconds += PERIOD;
         missing += missed ? PERIOD : 0.0;
     }
@@ -172,14 +174,14 @@ static void test_auto_delay_goes_stale()
     check(!auto_frame_delay_worth_keeping(&delay), "not kept yet: the one from before may still be good");
     for (int frame = 0; frame < 60 * 400; frame++)
     {
-        auto_frame_delay_update(&delay, delay.delay_ms > 4, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, delay.delay_ms > 4, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.locked && delay.found_ms == 3 && auto_frame_delay_worth_keeping(&delay), "tried once more, it isn't: kept");
 
     auto_frame_delay_restore(&delay, 0);
     for (int frame = 0; frame < 60 * 60; frame++)
     {
-        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, true, PERIOD, MAX_MS, MARGIN_MS);
     }
     check(delay.locked && delay.delay_ms == 0, "at 0 the misses aren't the delay's: it stays");
 }
@@ -192,50 +194,77 @@ static void test_auto_delay_passing_load()
     for (double load : LOADS)
     {
         AutoFrameDelay delay = {};
-        auto_frame_delay_restore(&delay, 12);
+        auto_frame_delay_restore(&delay, MOST_USED_MS);
         bool searched = false;
         double back = 0.0;
         for (double seconds = 0.0; seconds < load + 120.0; seconds += PERIOD)
         {
-            auto_frame_delay_update(&delay, seconds < load, PERIOD, MAX_MS);
+            auto_frame_delay_update(&delay, seconds < load, PERIOD, MAX_MS, MARGIN_MS);
             searched = searched || !delay.locked;
-            back = delay.delay_ms == 12 ? back : seconds;
+            back = delay.delay_ms == MOST_USED_MS ? back : seconds;
         }
-        std::printf("auto delay, %.0f s of load: 12 ms again %.0f s after it\n", load, back > load ? back - load : 0.0);
-        check(!searched && delay.delay_ms == 12 && back < load + 15.0, "a load that passes: no search, the same delay");
+        std::printf("auto delay, %.0f s of load: the same delay again %.0f s after it\n", load, back > load ? back - load : 0.0);
+        check(!searched && delay.delay_ms == MOST_USED_MS && back < load + 15.0, "a load that passes: no search, the same delay");
     }
 
     // One that leaves room for no delay, for longer than it waits: it searches
     // and ends low, and gets the old one back by itself.
     AutoFrameDelay delay = {};
-    auto_frame_delay_restore(&delay, 12);
+    auto_frame_delay_restore(&delay, MOST_USED_MS);
     bool kept_low = false;
-    uint32_t lowest = 12;
+    uint32_t lowest = MOST_USED_MS;
     for (double seconds = 0.0; seconds < 900.0; seconds += PERIOD)
     {
-        auto_frame_delay_update(&delay, seconds < 240.0 && delay.delay_ms > 0, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, seconds < 240.0 && delay.delay_ms > 0, PERIOD, MAX_MS, MARGIN_MS);
         lowest = delay.locked && delay.found_ms < lowest ? delay.found_ms : lowest;
-        kept_low = kept_low || (auto_frame_delay_worth_keeping(&delay) && delay.found_ms < 12);
+        kept_low = kept_low || (auto_frame_delay_worth_keeping(&delay) && delay.found_ms < MOST_USED_MS);
     }
-    check(lowest == 0 && delay.locked && delay.delay_ms == 12, "a long load: low, then the old delay again");
+    check(lowest == 0 && delay.locked && delay.delay_ms == MOST_USED_MS, "a long load: low, then the old delay again");
     check(!kept_low, "and the low one was never kept for the next time");
 }
 
 // Busy while the game starts, so it finds 0 (Andrés, 2026-12-20).
+// The margin (FRAME DELAY MARGIN): under what works, wherever the limit is.
+static void test_auto_delay_margin()
+{
+    struct MarginCase
+    {
+        uint32_t budget_ms;
+        uint32_t margin_ms;
+        uint32_t used_ms;
+    };
+    static const MarginCase CASES[] = {
+        {100, 2, 10}, {100, 0, 12}, {8, 2, 6}, {8, 0, 8}, {2, 4, 1}, {0, 2, 0},
+    };
+    for (const MarginCase& one : CASES)
+    {
+        AutoFrameDelay delay = {};
+        uint32_t tried = 0;
+        for (int frame = 0; frame < 60 * 300 && !delay.locked; frame++)
+        {
+            auto_frame_delay_update(&delay, delay.delay_ms > one.budget_ms, PERIOD, MAX_MS, one.margin_ms);
+            tried = delay.delay_ms > tried ? delay.delay_ms : tried;
+        }
+        std::printf("auto delay, limit %u ms, margin %u: %u ms\n", one.budget_ms, one.margin_ms, delay.delay_ms);
+        check(delay.locked && delay.delay_ms == one.used_ms, "the margin under the longest that works");
+        check(one.budget_ms < MAX_MS || tried == MAX_MS, "the most the display allows is tried all the same");
+    }
+}
+
 static void test_auto_delay_zero_is_not_final()
 {
     AutoFrameDelay delay = {};
     double seconds = 0.0;
     while (!delay.locked && seconds < 120.0)
     {
-        auto_frame_delay_update(&delay, delay.delay_ms > 0, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, delay.delay_ms > 0, PERIOD, MAX_MS, MARGIN_MS);
         seconds += PERIOD;
     }
     check(delay.locked && delay.found_ms == 0 && !auto_frame_delay_worth_keeping(&delay), "busy: 0, not kept for the next time");
     double quiet = 0.0;
     while (!(delay.locked && delay.found_ms > 0) && quiet < 600.0)
     {
-        auto_frame_delay_update(&delay, delay.delay_ms > 8, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, delay.delay_ms > 8, PERIOD, MAX_MS, MARGIN_MS);
         quiet += PERIOD;
     }
     std::printf("auto delay, 0 found while busy: %u ms after %.0f s of quiet\n", delay.found_ms, quiet);
@@ -249,7 +278,7 @@ static void test_auto_delay_zero_is_not_final()
     {
         bool was_locked = delay.locked;
         bool missed = delay.delay_ms > 0;
-        auto_frame_delay_update(&delay, missed, PERIOD, MAX_MS);
+        auto_frame_delay_update(&delay, missed, PERIOD, MAX_MS, MARGIN_MS);
         searches += was_locked && !delay.locked ? 1u : 0u;
         missing += missed ? PERIOD : 0.0;
     }
@@ -425,6 +454,7 @@ int main()
     test_auto_delay_goes_stale();
     test_auto_delay_passing_load();
     test_auto_delay_zero_is_not_final();
+    test_auto_delay_margin();
     test_catch_up();
     test_exact_slow_loop();
     test_vsync_unpaced();

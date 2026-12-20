@@ -20,8 +20,11 @@
 //      Pi that had held 9 a moment before);
 //   5. a delay that failed is tried once more, since a longer hiccup looks
 //      the same, and for FRAME_DELAY_RETRY_SECONDS: one at the very limit
-//      does well for a few. When it fails again the search ends, 1 ms under
-//      the last delay that worked;
+//      does well for a few. When it fails again the search ends;
+//      then, or at the most the display allows, it uses `margin_ms` less than
+//      the longest delay that worked (Andrés, 2026-12-20: a safety net, 2 ms
+//      unless the player changes it): what else the machine does now and then
+//      takes a millisecond or two, also where the longest one seemed fine;
 //   6. FRAME_DELAY_HOLD_SECONDS there without a failure lock it. A failure
 //      lowers it 1 ms more;
 //   7. once locked it's still watched. FRAME_DELAY_STALE_STEPS failed steps in
@@ -116,10 +119,12 @@ void auto_frame_delay_interrupt(AutoFrameDelay* delay);
 
 // Once per loop where the delay applies. missed: this loop missed a refresh;
 // elapsed_seconds: since the previous call (0 on the first); max_ms: from
-// auto_frame_delay_max_ms. Returns the delay to use (ms). `locked` going back
+// auto_frame_delay_max_ms; margin_ms: kept free under the longest that works
+// (one that works at all is used at 1 ms at least). Returns the delay to use (ms). `locked` going back
 // to false: the delay found before is no good any more (or was 0), and it
 // searches again.
-uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms);
+uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms,
+                                 uint32_t margin_ms);
 
 // Whether found_ms is worth keeping for the next time: locked, not 0 and not lower
 // than one from before that may still be good.
