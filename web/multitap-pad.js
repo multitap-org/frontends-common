@@ -29,6 +29,11 @@ const MULTITAP_PAD_BIT = { B: 0, Y: 1, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT
                            QUICK: 16, MENU: 17 };
 const MULTITAP_PAD_DEADZONE = 0.3;   // of the d-pad's half size: closer to its middle is no direction
 const MULTITAP_PAD_BUZZ_MS = 20;     // a press's buzz (piccolo's own touch pad: haptics.h HAPTICS_BUZZ_MS)
+// While a finger keeps a button or the d-pad held, a light tick repeats, as on
+// piccolo's own touch pad (haptics.h HAPTICS_KEEP_*). A page can't make a
+// vibration weaker, so this one is shorter than the press's instead.
+const MULTITAP_PAD_KEEP_MS = 10;
+const MULTITAP_PAD_KEEP_PERIOD_MS = 300;
 const MULTITAP_PAD_BOTH_REACH = 0.62;   // A + B: closer than this share of the distance between their centres to each
 const MULTITAP_PAD_PRESS_MS = 60;    // a menu item's press: held this long, so the program sees one frame with it (it takes rising edges)
 
@@ -44,6 +49,7 @@ const multitap_pad = {
   lit: 0,               // the bits drawn as held
   wanted: false,        // shown unless a gamepad is in use (PAD's choice, or the default)
   gamepads: 0,          // real gamepads connected
+  keep_timer: 0,        // the held ticks' (0: nothing is held)
   pulse: 0,             // bits held for a moment by the small menu (not by a finger)
   menu_open: false,     // the small menu is showing
 };
@@ -198,22 +204,42 @@ function multitap_pad_bits_at(x, y) {
   return 0;
 }
 
+function multitap_pad_vibrate(length_ms) {
+  if (multitap_pad.vibrate && navigator.vibrate) {
+    navigator.vibrate(length_ms);
+  }
+}
+
+// The held ticks. A new press starts their count again: it has its own buzz.
+function multitap_pad_keep(held, pressed) {
+  if (multitap_pad.keep_timer !== 0 && (pressed || !held)) {
+    clearInterval(multitap_pad.keep_timer);
+    multitap_pad.keep_timer = 0;
+  }
+  if (held && multitap_pad.keep_timer === 0) {
+    multitap_pad.keep_timer = setInterval(multitap_pad_vibrate, MULTITAP_PAD_KEEP_PERIOD_MS, MULTITAP_PAD_KEEP_MS);
+  }
+}
+
 // Everything held: lit on the page, sent to the program when it changed (a
 // short buzz for a new press, where the browser can).
 function multitap_pad_update() {
-  let bits = multitap_pad.pulse;
+  let fingers = 0;
   for (const held of multitap_pad.fingers.values()) {
-    bits |= held;
+    fingers |= held;
   }
+  const bits = fingers | multitap_pad.pulse;
   if (bits !== multitap_pad.lit) {
     multitap_pad_light(bits);
   }
   if (bits === multitap_pad.sent) {
     return;
   }
-  if ((bits & ~multitap_pad.sent) !== 0 && multitap_pad.vibrate && navigator.vibrate) {
-    navigator.vibrate(MULTITAP_PAD_BUZZ_MS);
+  const pressed = (bits & ~multitap_pad.sent) !== 0;
+  if (pressed) {
+    multitap_pad_vibrate(MULTITAP_PAD_BUZZ_MS);
   }
+  multitap_pad_keep(fingers !== 0, pressed);
   multitap_pad.sent = bits;
   if (typeof Module !== 'undefined' && Module.ccall && multitap_pad.attached) {
     Module.ccall(multitap_pad.options.state, null, ['number'], [bits]);
@@ -401,6 +427,7 @@ function multitap_pad_set_shown(shown) {
   document.body.classList.toggle('has-pad', shown);
   multitap_pad_light_toggles();
   multitap_pad.fingers.clear();
+  multitap_pad_keep(false, false);
   if (!shown && multitap_pad.menu_open) {
     multitap_pad_menu_close();
   }
