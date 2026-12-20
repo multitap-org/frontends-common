@@ -24,9 +24,21 @@
 //      the last delay that worked;
 //   6. FRAME_DELAY_HOLD_SECONDS there without a failure lock it. A failure
 //      lowers it 1 ms more;
-//   7. once locked it's still watched: FRAME_DELAY_STALE_STEPS failed steps in
-//      a row (a heavier shader or scene, a bigger window) start the search
-//      again from 0. Not when it's 0: those misses aren't the delay's.
+//   7. once locked it's still watched. FRAME_DELAY_STALE_STEPS failed steps in
+//      a row put it at 0, but the delay found isn't given up: mostly it's
+//      something else the machine is doing (Andrés, 2026-12-20: twice it
+//      searched for a minute to end where it was, and once it ended at 0). It
+//      goes back to it after FRAME_DELAY_ASIDE_SECONDS of going well, longer
+//      each time; only when it has failed after all of them (a heavier scene,
+//      a bigger window) does it search again from 0. Never when it's 0: those
+//      misses aren't the delay's;
+//   8. a search like that may end lower because of the same load. The delay
+//      from before is tried again after FRAME_DELAY_TRY_SECONDS of going well,
+//      then twice as long after each failure;
+//   9. 0 is never the last word, since a machine busy at the start finds it
+//      too (Andrés, 2026-12-20: it stayed at 0 for good): after
+//      FRAME_DELAY_ZERO_SECONDS of going well it searches again, then twice as
+//      long each time. Nor is it kept for the next time.
 //
 // It searched from the top before, and every single miss lowered it: it went
 // past delays that worked and ended at 0, with no way up (an Orange Pi that
@@ -57,6 +69,12 @@ constexpr double   FRAME_DELAY_RETRY_SECONDS  = 10.0;
 constexpr double   FRAME_DELAY_HOLD_SECONDS   = 15.0;
 constexpr uint32_t FRAME_DELAY_BAD_MISSES     = 3;
 constexpr uint32_t FRAME_DELAY_STALE_STEPS    = 3;
+constexpr uint32_t FRAME_DELAY_ASIDES         = 3;
+constexpr double   FRAME_DELAY_ASIDE_SECONDS[FRAME_DELAY_ASIDES] = {10.0, 30.0, 60.0};
+constexpr double   FRAME_DELAY_TRUST_SECONDS  = 60.0;     // going well this long, the asides count from the first again
+constexpr double   FRAME_DELAY_TRY_SECONDS    = 300.0;
+constexpr double   FRAME_DELAY_ZERO_SECONDS   = 60.0;
+constexpr double   FRAME_DELAY_TRY_MOST       = 1800.0;   // either wait, at most
 
 struct AutoFrameDelay
 {
@@ -71,7 +89,16 @@ struct AutoFrameDelay
     bool     holding        = false;   // the search ended: making sure of this delay
     double   hold_seconds   = 0.0;     // of steps that went well since
     bool     locked         = false;   // found: kept while it goes well
+    uint32_t found_ms       = 0;       // the delay it locked (delay_ms is 0 while aside)
     uint32_t stale_steps    = 0;       // failed steps in a row since it locked
+    bool     aside          = false;   // at 0, waiting for what makes it fail to pass
+    uint32_t asides         = 0;       // times it was, since it last went well for long
+    double   well_seconds   = 0.0;     // of steps that went well in a row since it locked, or went aside or back
+    uint32_t wanted_ms      = 0;       // the longest it locked in this game
+    bool     trying         = false;   // at wanted_ms, longer than the one found since
+    double   try_seconds    = FRAME_DELAY_TRY_SECONDS;   // going well this long before trying it
+    double   zero_seconds   = FRAME_DELAY_ZERO_SECONDS;   // going well at 0 this long before searching again
+    bool     try_failed     = false;   // it was tried and it's no good now
 };
 
 // A new game: the next update starts from 0 again.
@@ -90,5 +117,10 @@ void auto_frame_delay_interrupt(AutoFrameDelay* delay);
 // Once per loop where the delay applies. missed: this loop missed a refresh;
 // elapsed_seconds: since the previous call (0 on the first); max_ms: from
 // auto_frame_delay_max_ms. Returns the delay to use (ms). `locked` going back
-// to false: the delay found before is no good any more, and it searches again.
+// to false: the delay found before is no good any more (or was 0), and it
+// searches again.
 uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms);
+
+// Whether found_ms is worth keeping for the next time: locked, not 0 and not lower
+// than one from before that may still be good.
+bool auto_frame_delay_worth_keeping(const AutoFrameDelay* delay);

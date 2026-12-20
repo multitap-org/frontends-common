@@ -156,14 +156,25 @@ static void test_auto_delay_goes_stale()
     check(delay.locked && delay.delay_ms == 7, "locked: misses now and then, or a few bad seconds, change nothing");
 
     double seconds = 0.0;
-    while (delay.locked && seconds < 60.0)
+    double missing = 0.0;
+    while (delay.locked && seconds < 300.0)
     {
-        auto_frame_delay_update(&delay, delay.delay_ms > 4, PERIOD, MAX_MS);
+        bool missed = delay.delay_ms > 4;
+        auto_frame_delay_update(&delay, missed, PERIOD, MAX_MS);
         seconds += PERIOD;
+        missing += missed ? PERIOD : 0.0;
     }
-    check(!delay.locked && delay.delay_ms == 0 && seconds < 13.0, "frames missed for long start the search again");
+    std::printf("auto delay, a heavier picture: searches again after %.0f s, %.0f of them missing frames\n", seconds, missing);
+    check(!delay.locked && delay.delay_ms == 0 && seconds > 60.0 && seconds < 180.0, "failing every time it goes back: it searches again");
+    check(missing < 45.0, "most of the wait is at 0, which works");
     play_auto_delay(&delay, 4, 300.0);
     check(delay.locked && delay.delay_ms == 3, "and it finds what the heavier picture allows");
+    check(!auto_frame_delay_worth_keeping(&delay), "not kept yet: the one from before may still be good");
+    for (int frame = 0; frame < 60 * 400; frame++)
+    {
+        auto_frame_delay_update(&delay, delay.delay_ms > 4, PERIOD, MAX_MS);
+    }
+    check(delay.locked && delay.found_ms == 3 && auto_frame_delay_worth_keeping(&delay), "tried once more, it isn't: kept");
 
     auto_frame_delay_restore(&delay, 0);
     for (int frame = 0; frame < 60 * 60; frame++)
@@ -171,6 +182,79 @@ static void test_auto_delay_goes_stale()
         auto_frame_delay_update(&delay, true, PERIOD, MAX_MS);
     }
     check(delay.locked && delay.delay_ms == 0, "at 0 the misses aren't the delay's: it stays");
+}
+
+// The machine does something else for a while (Andrés's PC, 2026-12-20).
+static void test_auto_delay_passing_load()
+{
+    // `load` seconds that miss frames at any delay: the same one after, with no search.
+    const double LOADS[] = {5.0, 12.0, 40.0, 300.0};
+    for (double load : LOADS)
+    {
+        AutoFrameDelay delay = {};
+        auto_frame_delay_restore(&delay, 12);
+        bool searched = false;
+        double back = 0.0;
+        for (double seconds = 0.0; seconds < load + 120.0; seconds += PERIOD)
+        {
+            auto_frame_delay_update(&delay, seconds < load, PERIOD, MAX_MS);
+            searched = searched || !delay.locked;
+            back = delay.delay_ms == 12 ? back : seconds;
+        }
+        std::printf("auto delay, %.0f s of load: 12 ms again %.0f s after it\n", load, back > load ? back - load : 0.0);
+        check(!searched && delay.delay_ms == 12 && back < load + 15.0, "a load that passes: no search, the same delay");
+    }
+
+    // One that leaves room for no delay, for longer than it waits: it searches
+    // and ends low, and gets the old one back by itself.
+    AutoFrameDelay delay = {};
+    auto_frame_delay_restore(&delay, 12);
+    bool kept_low = false;
+    uint32_t lowest = 12;
+    for (double seconds = 0.0; seconds < 900.0; seconds += PERIOD)
+    {
+        auto_frame_delay_update(&delay, seconds < 240.0 && delay.delay_ms > 0, PERIOD, MAX_MS);
+        lowest = delay.locked && delay.found_ms < lowest ? delay.found_ms : lowest;
+        kept_low = kept_low || (auto_frame_delay_worth_keeping(&delay) && delay.found_ms < 12);
+    }
+    check(lowest == 0 && delay.locked && delay.delay_ms == 12, "a long load: low, then the old delay again");
+    check(!kept_low, "and the low one was never kept for the next time");
+}
+
+// Busy while the game starts, so it finds 0 (Andrés, 2026-12-20).
+static void test_auto_delay_zero_is_not_final()
+{
+    AutoFrameDelay delay = {};
+    double seconds = 0.0;
+    while (!delay.locked && seconds < 120.0)
+    {
+        auto_frame_delay_update(&delay, delay.delay_ms > 0, PERIOD, MAX_MS);
+        seconds += PERIOD;
+    }
+    check(delay.locked && delay.found_ms == 0 && !auto_frame_delay_worth_keeping(&delay), "busy: 0, not kept for the next time");
+    double quiet = 0.0;
+    while (!(delay.locked && delay.found_ms > 0) && quiet < 600.0)
+    {
+        auto_frame_delay_update(&delay, delay.delay_ms > 8, PERIOD, MAX_MS);
+        quiet += PERIOD;
+    }
+    std::printf("auto delay, 0 found while busy: %u ms after %.0f s of quiet\n", delay.found_ms, quiet);
+    check(delay.found_ms == 7 && quiet < 180.0, "it looks again by itself and finds the real one");
+
+    // A machine that really sustains none looks less and less often.
+    auto_frame_delay_reset(&delay);
+    uint32_t searches = 0;
+    double missing = 0.0;
+    for (seconds = 0.0; seconds < 3600.0; seconds += PERIOD)
+    {
+        bool was_locked = delay.locked;
+        bool missed = delay.delay_ms > 0;
+        auto_frame_delay_update(&delay, missed, PERIOD, MAX_MS);
+        searches += was_locked && !delay.locked ? 1u : 0u;
+        missing += missed ? PERIOD : 0.0;
+    }
+    std::printf("auto delay, no delay possible: %u searches and %.0f s missing frames in an hour\n", searches, missing);
+    check(searches <= 6 && missing < 30.0, "0 for real: hardly noticed");
 }
 
 // Feeds loop intervals (in periods) to frame_timing_measure_at and returns
@@ -339,6 +423,8 @@ int main()
     test_auto_delay_misses_that_go_on();
     test_auto_delay_interrupted_and_restored();
     test_auto_delay_goes_stale();
+    test_auto_delay_passing_load();
+    test_auto_delay_zero_is_not_final();
     test_catch_up();
     test_exact_slow_loop();
     test_vsync_unpaced();

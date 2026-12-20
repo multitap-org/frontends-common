@@ -13,6 +13,8 @@ void auto_frame_delay_restore(AutoFrameDelay* delay, uint32_t delay_ms)
     delay->started = true;
     delay->locked = true;
     delay->delay_ms = delay_ms;
+    delay->found_ms = delay_ms;
+    delay->wanted_ms = delay_ms;
 }
 
 uint32_t auto_frame_delay_max_ms(double display_hz)
@@ -62,6 +64,14 @@ static void step_failed(AutoFrameDelay* delay)
     delay->delay_ms = 0;
 }
 
+static void lock(AutoFrameDelay* delay)
+{
+    delay->locked = true;
+    delay->found_ms = delay->delay_ms;
+    delay->wanted_ms = delay->wanted_ms > delay->found_ms ? delay->wanted_ms : delay->found_ms;
+    delay->well_seconds = 0.0;
+}
+
 static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
 {
     if (delay->recovering)
@@ -72,7 +82,10 @@ static void step_went_well(AutoFrameDelay* delay, uint32_t max_ms)
     else if (delay->holding)
     {
         delay->hold_seconds += delay->step_seconds;
-        delay->locked = delay->hold_seconds >= FRAME_DELAY_HOLD_SECONDS;
+        if (delay->hold_seconds >= FRAME_DELAY_HOLD_SECONDS)
+        {
+            lock(delay);
+        }
     }
     else if (delay->delay_ms < max_ms)
     {
@@ -91,22 +104,122 @@ static double step_length(const AutoFrameDelay* delay)
     return retry ? FRAME_DELAY_RETRY_SECONDS : FRAME_DELAY_STEP_SECONDS;
 }
 
-// Whole steps, so a hiccup of a second or two can't start the search again.
-static void watch_locked(AutoFrameDelay* delay)
+// Locked, but at 0 for now.
+static void step_aside(AutoFrameDelay* delay)
+{
+    delay->aside = true;
+    delay->trying = false;
+    delay->delay_ms = 0;
+    delay->stale_steps = 0;
+    delay->well_seconds = 0.0;
+}
+
+static double twice(double seconds)
+{
+    return seconds * 2.0 < FRAME_DELAY_TRY_MOST ? seconds * 2.0 : FRAME_DELAY_TRY_MOST;
+}
+
+static void search_again(AutoFrameDelay* delay)
+{
+    uint32_t wanted_ms = delay->wanted_ms;
+    double zero_seconds = delay->zero_seconds;
+    *delay = AutoFrameDelay{};
+    delay->started = true;
+    delay->warmup_seconds = FRAME_DELAY_WARMUP_SECONDS;   // the game is long running
+    delay->wanted_ms = wanted_ms;
+    delay->zero_seconds = zero_seconds;
+}
+
+static void step_while_aside(AutoFrameDelay* delay)
+{
+    uint32_t wait = delay->asides > 0 ? delay->asides - 1 : 0;
+    if (delay->well_seconds >= FRAME_DELAY_ASIDE_SECONDS[wait])
+    {
+        delay->aside = false;
+        delay->delay_ms = delay->found_ms;
+        delay->well_seconds = 0.0;
+    }
+}
+
+// At the longer delay from before: one failed step is enough to leave it.
+static void step_while_trying(AutoFrameDelay* delay, bool bad)
+{
+    if (bad)
+    {
+        delay->try_seconds = twice(delay->try_seconds);
+        delay->try_failed = true;
+        step_aside(delay);
+    }
+    else if (delay->well_seconds >= FRAME_DELAY_HOLD_SECONDS)
+    {
+        delay->trying = false;
+        lock(delay);
+    }
+}
+
+static void step_at_found(AutoFrameDelay* delay, bool bad, uint32_t max_ms)
+{
+    delay->stale_steps = bad && delay->delay_ms > 0 ? delay->stale_steps + 1 : 0;
+    if (delay->stale_steps >= FRAME_DELAY_STALE_STEPS)
+    {
+        if (delay->asides >= FRAME_DELAY_ASIDES)
+        {
+            search_again(delay);
+            return;
+        }
+        delay->asides++;
+        step_aside(delay);
+        return;
+    }
+    if (delay->well_seconds >= FRAME_DELAY_TRUST_SECONDS)
+    {
+        delay->asides = 0;
+    }
+    if (delay->found_ms == 0)
+    {
+        if (max_ms > 0 && delay->well_seconds >= delay->zero_seconds)
+        {
+            delay->zero_seconds = twice(delay->zero_seconds);
+            search_again(delay);
+        }
+        return;
+    }
+    uint32_t wanted_ms = delay->wanted_ms < max_ms ? delay->wanted_ms : max_ms;
+    if (wanted_ms > delay->found_ms && delay->well_seconds >= delay->try_seconds)
+    {
+        delay->trying = true;
+        delay->delay_ms = wanted_ms;
+        delay->well_seconds = 0.0;
+    }
+}
+
+// Whole steps, so a hiccup of a second or two changes nothing.
+static void watch_locked(AutoFrameDelay* delay, uint32_t max_ms)
 {
     if (delay->step_seconds < FRAME_DELAY_STEP_SECONDS)
     {
         return;
     }
-    bool bad = delay->delay_ms > 0 && delay->step_misses >= FRAME_DELAY_BAD_MISSES;
-    delay->stale_steps = bad ? delay->stale_steps + 1 : 0;
+    bool bad = delay->step_misses >= FRAME_DELAY_BAD_MISSES;
+    delay->well_seconds = bad ? 0.0 : delay->well_seconds + delay->step_seconds;
     start_step(delay);
-    if (delay->stale_steps >= FRAME_DELAY_STALE_STEPS)
+    if (delay->aside)
     {
-        *delay = AutoFrameDelay{};
-        delay->started = true;
-        delay->warmup_seconds = FRAME_DELAY_WARMUP_SECONDS;   // the game is long running
+        step_while_aside(delay);
     }
+    else if (delay->trying)
+    {
+        step_while_trying(delay, bad);
+    }
+    else
+    {
+        step_at_found(delay, bad, max_ms);
+    }
+}
+
+bool auto_frame_delay_worth_keeping(const AutoFrameDelay* delay)
+{
+    return delay->locked && delay->found_ms > 0 && (delay->found_ms >= delay->wanted_ms || delay->try_failed);
 }
 
 uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elapsed_seconds, uint32_t max_ms)
@@ -135,7 +248,7 @@ uint32_t auto_frame_delay_update(AutoFrameDelay* delay, bool missed, double elap
     }
     if (delay->locked)
     {
-        watch_locked(delay);
+        watch_locked(delay, max_ms);
     }
     else if (delay->step_misses >= FRAME_DELAY_BAD_MISSES)
     {
