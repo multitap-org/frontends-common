@@ -32,6 +32,7 @@ constexpr double DEVICE_RATE = 48000.0;
 constexpr double DEVICE_BUFFER = 1024.0;   // 21 ms, like PipeWire here
 constexpr double FRAMES_PER_PUSH = 800.0;
 constexpr uint32_t FLOOR_MS = 52;          // audio_output: 2 x 21 ms + 10
+constexpr double   LOWEST_MS = 56.0;       // automatic: the first whole step over it
 
 struct Simulation
 {
@@ -210,13 +211,46 @@ static void test_auto_comes_down_soon()
     check(control.target_ms <= 70.0 && sim.gaps == 0, "two quiet minutes undo it");
 }
 
+// It finds its target and stays; a small raise is kept, a bad moment is undone.
+static void test_auto_settles()
+{
+    RateControl control = {};
+    rate_control_init(&control, 120, true, FLOOR_MS);
+    Simulation sim = {};
+    run(&sim, &control, 400.0, 0.0);
+    double found = control.target_ms;
+    uint32_t lowers = control.lowers;
+    std::printf("auto from 120 ms: settled at %.0f ms after %u lowers\n", found, lowers);
+    check(control.settled && found <= 72.0, "it settles low");
+    check(static_cast<uint32_t>(found) % RATE_CONTROL_AUTO_STEP_MS == 0, "on a whole step");
+    run(&sim, &control, 1800.0, 0.0);
+    check(control.target_ms == found && control.lowers == lowers && control.raises == 0, "and doesn't move in half an hour");
+
+    rate_control_update(&control, 0.0, 0.016, true);
+    run(&sim, &control, 600.0, 0.0);
+    check(control.settled && control.target_ms == found + RATE_CONTROL_AUTO_STEP_MS, "one underrun: one step up, kept");
+
+    for (int stall = 0; stall < 6; stall++)   // a machine busy for a while
+    {
+        rate_control_update(&control, 0.0, 0.016, true);
+        run(&sim, &control, 2.0, 0.0);
+    }
+    double high = control.target_ms;
+    check(!control.settled && high >= found + RATE_CONTROL_AUTO_RESUME_MS, "many: it looks again");
+    run(&sim, &control, 600.0, 0.0);
+    std::printf("auto, busy for a while: up to %.0f ms, settled again at %.0f ms\n", high, control.target_ms);
+    check(control.settled && control.target_ms <= found + RATE_CONTROL_AUTO_STEP_MS, "and settles low again");
+}
+
 static void test_limits()
 {
     RateControl control = {};
     rate_control_init(&control, 500, true, FLOOR_MS);
     check(control.target_ms == RATE_CONTROL_MAX_TARGET_MS, "a target above the maximum is clamped");
     rate_control_init(&control, 5, true, FLOOR_MS);
-    check(control.target_ms == FLOOR_MS, "a target below the floor is raised to it");
+    check(control.target_ms == LOWEST_MS, "automatic, below the floor: the first whole step over it");
+    rate_control_init(&control, 5, false, FLOOR_MS);
+    check(control.target_ms == FLOOR_MS, "fixed, below the floor: raised to it");
 
     // The correction never exceeds max_deviation, whatever the queue.
     rate_control_init(&control, 60, false, FLOOR_MS);
@@ -246,6 +280,7 @@ int main()
     test_auto_rises_until_stalls_stop_hurting();
     test_auto_comes_down_without_stalls();
     test_auto_comes_down_soon();
+    test_auto_settles();
     test_limits();
     if (g_failures == 0)
     {

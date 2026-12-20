@@ -12,15 +12,25 @@
 //
 // Latency target, fixed or automatic (decided by Andrés 2026-11-13):
 //   - fixed: the target stays where it was set;
-//   - automatic: starts low and finds the smallest target this machine
-//     survives. An underrun (the queue ran dry: a stall longer than the
-//     queue) raises it RATE_CONTROL_AUTO_RAISE_MS. After
-//     RATE_CONTROL_AUTO_QUIET_SECONDS without underruns, if the queue never
-//     dropped below RATE_CONTROL_AUTO_MARGIN_MS in that time, it comes down
-//     half the room it had over that, between RATE_CONTROL_AUTO_LOWER_MS and
-//     RATE_CONTROL_AUTO_LOWER_MOST_MS (Andrés, 2026-12-19: 5 ms at a time, one
-//     bad moment took six minutes to undo). Never below the floor (two device buffers
-//     + a little, see audio_output) nor above RATE_CONTROL_MAX_TARGET_MS.
+//   - automatic: starts low, finds a target this machine survives and stays
+//     there. Always a multiple of RATE_CONTROL_AUTO_STEP_MS (Andrés,
+//     2026-12-20: it went on trying to come down every 30 s for good, at a
+//     target that was already as low as it gets):
+//       - an underrun (the queue ran dry: a stall longer than the queue)
+//         raises it one step;
+//       - searching, after RATE_CONTROL_AUTO_QUIET_SECONDS without underruns
+//         it comes down half the room the queue had over
+//         RATE_CONTROL_AUTO_MARGIN_MS in that time, up to
+//         RATE_CONTROL_AUTO_LOWER_MOST_MS (5 ms at a time, one bad moment took
+//         six minutes to undo). With no room for a whole step, or at the
+//         floor, it has settled;
+//       - settled, it doesn't come down. Only underruns that raised it
+//         RATE_CONTROL_AUTO_RESUME_MS or more over where it settled start the
+//         search again: one raise is kept, it's what that stall needed.
+//     The quiet seconds count from when the queue got to the target: while it
+//     still fills (the start, after a raise) it looks as if there were no room.
+//     Never below the floor (two device buffers + a little, see audio_output)
+//     nor above RATE_CONTROL_MAX_TARGET_MS.
 //
 // The queue reading jumps by a whole device buffer each time the device takes
 // one, so the controller works on a smoothed reading (RATE_CONTROL_SMOOTHING_SECONDS).
@@ -33,9 +43,9 @@
 constexpr double   RATE_CONTROL_DEFAULT_MAX_DEVIATION = 0.005;
 constexpr uint32_t RATE_CONTROL_MAX_TARGET_MS         = 200;
 constexpr uint32_t RATE_CONTROL_AUTO_START_MS         = 40;
-constexpr uint32_t RATE_CONTROL_AUTO_RAISE_MS         = 10;
-constexpr uint32_t RATE_CONTROL_AUTO_LOWER_MS         = 5;
-constexpr uint32_t RATE_CONTROL_AUTO_LOWER_MOST_MS    = 20;
+constexpr uint32_t RATE_CONTROL_AUTO_STEP_MS          = 8;
+constexpr uint32_t RATE_CONTROL_AUTO_LOWER_MOST_MS    = 24;
+constexpr uint32_t RATE_CONTROL_AUTO_RESUME_MS        = 24;
 constexpr double   RATE_CONTROL_AUTO_QUIET_SECONDS    = 30.0;
 constexpr double   RATE_CONTROL_AUTO_MARGIN_MS        = 15.0;
 constexpr double   RATE_CONTROL_SMOOTHING_SECONDS     = 0.25;
@@ -57,6 +67,9 @@ struct RateControl
     double   quiet_seconds = 0.0;   // since the last underrun or change of target
     double   since_raise   = 1e9;   // seconds since the last automatic raise
     double   low_water_ms  = 1e9;   // the lowest queue seen in that time
+    bool     filled        = false; // automatic: the queue got to the target since it last changed
+    bool     settled       = false; // automatic: it found its target, and stays
+    double   settled_ms    = 0.0;   // where
     uint32_t raises        = 0;     // statistics: automatic target changes
     uint32_t lowers        = 0;
 };
