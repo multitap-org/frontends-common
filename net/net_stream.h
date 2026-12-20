@@ -9,6 +9,14 @@
 //
 //   video  type 1 | frame u32 | flags u8 (bit 0 keyframe) | chunk u16 | chunks u16 | bytes...
 //   audio  type 2 | frame u32 | rate mHz u32 | first u16 | count u16 | count x { left i16 | right i16 }
+//   input  type 3 | frame u32 | input u32
+//
+// `input` goes just before a frame's chunks: the newest state of this
+// device's pad (net_input.h's counter) the game had when it ran that frame.
+// The device knows when it sent that state, so from there to showing the
+// frame is the whole latency, the network both ways included, on its own
+// clock alone (Andrés, 2026-12-19). Not sent to a device without a pad. A
+// client that doesn't know it drops it.
 //
 // `frame` is piccolo's loop number (with run-ahead the picture is the shown
 // one and the audio the real frame's: both carry the loop's number). A coded
@@ -97,12 +105,14 @@ constexpr uint8_t NET_STREAM_MAX_RUN_AHEAD = 4;
 
 constexpr uint8_t NET_STREAM_VIDEO = 1;
 constexpr uint8_t NET_STREAM_AUDIO = 2;
+constexpr uint8_t NET_STREAM_INPUT = 3;
 constexpr uint8_t NET_STREAM_WANT_VIDEO = 1;
 constexpr uint8_t NET_STREAM_WANT_AUDIO = 2;
 
 constexpr size_t   NET_STREAM_CHUNK = 1100;          // payload bytes per packet (under the MTU with every header)
 constexpr size_t   NET_STREAM_VIDEO_HEADER = 10;
 constexpr size_t   NET_STREAM_AUDIO_HEADER = 13;
+constexpr size_t   NET_STREAM_INPUT_SIZE = 9;
 constexpr uint32_t NET_STREAM_AUDIO_PIECE = 256;     // stereo samples per audio packet (1024 bytes)
 constexpr uint32_t NET_STREAM_MAX_CHUNKS = 4096;     // a frame's chunks at most (4.5 MB)
 
@@ -203,7 +213,13 @@ size_t net_stream_write_video(uint8_t* out, size_t capacity, uint32_t frame, boo
 size_t net_stream_write_audio(uint8_t* out, size_t capacity, uint32_t frame, double sample_rate,
                               const int16_t* samples, uint32_t first, uint32_t count);
 
+// The pad state a frame was run with. Returns its size.
+size_t net_stream_write_input(uint8_t* out, size_t capacity, uint32_t frame, uint32_t input);
+
 // --- receiving ----------------------------------------------------------------
+
+// False unless it's exactly an input packet.
+bool net_stream_read_input(const uint8_t* data, size_t size, uint32_t* frame, uint32_t* input);
 
 struct NetStreamAudio
 {

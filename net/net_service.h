@@ -78,6 +78,7 @@ struct NetServiceSource
     uint32_t             height = 0;
     FramePixelFormat     format = FramePixelFormat::rgb565;
     uint32_t             frame = 0;          // the frontend's loop number
+    uint32_t             inputs[NET_MAX_PEERS] = {};   // each peer's newest pad state in it (0: none)
     bool                 video_ready = false;
     std::vector<int16_t> audio;              // stereo pairs since the thread last took them
     uint32_t             audio_frame = 0;
@@ -219,9 +220,13 @@ bool net_service_streaming_source(const NetService* service, uint32_t source);
 
 // Not locked (takes `frame_lock` briefly): the frame `source` shows now,
 // tightly packed in `format`, with its loop number and the stream's info. A
-// frame not taken yet is replaced (the thread codes the newest).
+// frame not taken yet is replaced (the thread codes the newest). `inputs`
+// (NET_MAX_PEERS of them, or nullptr): each peer's pad state the frame ran
+// with, 0 for none (input_net_peer_frame); the device measures its latency
+// with it (net_stream.h's input packet).
 void net_service_submit_frame(NetService* service, uint32_t source, const uint8_t* pixels, uint32_t width,
-                              uint32_t height, FramePixelFormat format, uint32_t frame, const NetStreamInfo* info);
+                              uint32_t height, FramePixelFormat format, uint32_t frame, const NetStreamInfo* info,
+                              const uint32_t* inputs = nullptr);
 // Not locked: the audio `source` made in this loop (stereo pairs), added to
 // what the thread hasn't sent yet.
 void net_service_submit_audio(NetService* service, uint32_t source, const int16_t* samples, size_t count,

@@ -234,11 +234,17 @@ int main(int argc, char** argv)
     std::vector<uint8_t> got;
     uint32_t got_frames = 0;
     uint32_t exact = 0;
+    uint32_t right_inputs = 0;
     uint32_t last_frame = 0;
     for (uint32_t n = 1; n <= 60; n++)
     {
         make_frame(&sent, n);
-        net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info);
+        uint32_t inputs[NET_MAX_PEERS];
+        for (uint32_t& input : inputs)
+        {
+            input = n % 2 == 0 ? 1000 + n : 0;   // every other frame: none told with the rest
+        }
+        net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info, inputs);
         net_service_submit_audio(host, 0, audio.data(), SAMPLES, n);
         host_drain(host);
         // Wait for this frame (on loopback it comes within a few ms; a slow
@@ -250,9 +256,11 @@ int main(int argc, char** argv)
             FramePixelFormat format = FramePixelFormat::xrgb8888;
             uint32_t frame = 0;
             NetStreamInfo frame_info;
-            if (net_client_service_take_frame(client, &got, &width, &height, &format, &frame, &frame_info))
+            uint32_t input = 1;
+            if (net_client_service_take_frame(client, &got, &width, &height, &format, &frame, &frame_info, &input))
             {
                 got_frames++;
+                right_inputs += input == (frame % 2 == 0 ? 1000 + frame : 0) ? 1 : 0;
                 last_frame = frame;
                 if (frame == n && width == WIDTH && height == HEIGHT && format == FramePixelFormat::rgb565 &&
                     got.size() == sent.size() && std::memcmp(got.data(), sent.data(), sent.size()) == 0 &&
@@ -275,6 +283,7 @@ int main(int argc, char** argv)
     check(got_frames >= 55, "frames arrived");
     check(exact >= 55, "they arrived exact, with their stream_info");
     check(last_frame == 60, "the last one too");
+    check(right_inputs == got_frames, "each with the pad state it ran with, or none");
 
     NetClientStreamStats stats;
     net_client_service_lock(client);

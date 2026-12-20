@@ -111,9 +111,28 @@ static void test_stats()
     check(net_stream_write_stats(message, 10, &stats) == 0, "stream_stats needs its room");
 }
 
+// The pad state a frame ran with reads back, and is taken for nothing else.
+static void test_input()
+{
+    uint8_t packet[NET_STREAM_INPUT_SIZE + 1] = {};
+    size_t size = net_stream_write_input(packet, sizeof(packet), 70000, 0x80000001u);
+    uint32_t frame = 0;
+    uint32_t input = 0;
+    check(size == NET_STREAM_INPUT_SIZE && net_stream_read_input(packet, size, &frame, &input) && frame == 70000 &&
+              input == 0x80000001u,
+          "an input packet reads back");
+    check(!net_stream_read_input(packet, size - 1, &frame, &input) && !net_stream_read_input(packet, size + 1, &frame, &input),
+          "one of another size isn't read");
+    NetStreamReceiver receiver;
+    check(net_stream_receive_video(&receiver, packet, size) == NetStreamResult::nothing && !receiver.asked,
+          "a client that doesn't know it drops it");
+    check(net_stream_write_input(packet, NET_STREAM_INPUT_SIZE - 1, 1, 1) == 0, "an input packet needs its room");
+}
+
 int main()
 {
     test_stats();
+    test_input();
     FrameDeltaEncoder encoder;
     NetStreamReceiver receiver;
     std::vector<uint8_t> pixels;

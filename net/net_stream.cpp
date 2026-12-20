@@ -393,9 +393,32 @@ size_t net_stream_write_audio(uint8_t* out, size_t capacity, uint32_t frame, dou
     return size;
 }
 
+size_t net_stream_write_input(uint8_t* out, size_t capacity, uint32_t frame, uint32_t input)
+{
+    if (capacity < NET_STREAM_INPUT_SIZE)
+    {
+        return 0;
+    }
+    out[0] = NET_STREAM_INPUT;
+    put32(out + 1, frame);
+    put32(out + 5, input);
+    return NET_STREAM_INPUT_SIZE;
+}
+
 // ---------------------------------------------------------------------------
 // Receiving
 // ---------------------------------------------------------------------------
+
+bool net_stream_read_input(const uint8_t* data, size_t size, uint32_t* frame, uint32_t* input)
+{
+    if (size != NET_STREAM_INPUT_SIZE || data[0] != NET_STREAM_INPUT)
+    {
+        return false;
+    }
+    *frame = get32(data + 1);
+    *input = get32(data + 5);
+    return true;
+}
 
 bool net_stream_read_audio(const uint8_t* data, size_t size, NetStreamAudio* audio, std::vector<int16_t>* storage)
 {

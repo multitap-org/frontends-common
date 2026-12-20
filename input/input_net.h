@@ -73,6 +73,10 @@ void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const
 // joined yet, or no port was free: a guest that watches).
 int32_t input_net_peer_port(const InputNet* net, const InputSystem* system, uint32_t peer);
 
+// The newest state applied of the peer's first pad (net_input.h's counter; 0:
+// no pad): what a frame run now has of it (net_service_submit_frame's inputs).
+uint32_t input_net_peer_frame(const InputNet* net, uint32_t peer);
+
 // Whether the peer is silent now (net_access_peer_silent_ms at least
 // NET_SESSION_SILENT_MS; call it each frame). Going silent releases
 // everything its pads hold; they keep their ports. A state from it (it

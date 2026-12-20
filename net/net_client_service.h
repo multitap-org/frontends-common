@@ -95,6 +95,7 @@ struct NetClientServiceFrame
     uint32_t             height = 0;
     FramePixelFormat     format = FramePixelFormat::rgb565;
     uint32_t             frame = 0;          // the host's loop number
+    uint32_t             input = 0;          // our pad's state it ran with (net_input.h's counter; 0: not told)
     NetStreamInfo        info;               // the stream_info in force when it was decoded
 };
 
@@ -125,6 +126,8 @@ struct NetClientServiceStream
     uint8_t              flags = 0;            // NET_STREAM_WANT_*, 0 = not streaming
     bool                 play_audio = true;    // false: audio is counted, not played (tests, tools)
     NetStreamReceiver    receiver;
+    uint32_t             input_frame = 0;      // the last input packet's frame...
+    uint32_t             input = 0;            // ...and the state it ran with (0: none yet)
     double               last_request = -1.0;  // when a keyframe was last asked for
     NetStreamInfo        info;
     bool                 has_info = false;
@@ -202,10 +205,11 @@ void net_client_service_set_frame_queue(NetClientService* service, uint32_t dept
 // ones past it are skipped), so with depth 1 the newest. Its pixels are
 // swapped into `pixels` (tightly packed, width x height in `format`; the
 // vector given back is reused, so after the first few frames nothing
-// allocates). `info`: the stream_info it goes with. False when there's
-// nothing new.
+// allocates). `info`: the stream_info it goes with. `input`: the pad state it
+// ran with (0: the host didn't say). False when there's nothing new.
 bool net_client_service_take_frame(NetClientService* service, std::vector<uint8_t>* pixels, uint32_t* width,
-                                   uint32_t* height, FramePixelFormat* format, uint32_t* frame, NetStreamInfo* info);
+                                   uint32_t* height, FramePixelFormat* format, uint32_t* frame, NetStreamInfo* info,
+                                   uint32_t* input = nullptr);
 
 // --- between net_client_service*.cpp (not for piccoletto) ---------------------
 

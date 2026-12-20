@@ -181,6 +181,11 @@ int32_t input_net_peer_port(const InputNet* net, const InputSystem* system, uint
     return INPUT_NO_PORT;
 }
 
+uint32_t input_net_peer_frame(const InputNet* net, uint32_t peer)
+{
+    return peer < NET_MAX_PEERS && net->pads[peer][0].active ? net->pads[peer][0].last_frame : 0;
+}
+
 void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const InputNetJoin* join)
 {
     if (peer >= NET_MAX_PEERS)

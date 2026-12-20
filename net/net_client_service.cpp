@@ -31,6 +31,8 @@ static void stream_reset(NetClientService* service)
     stream->receiver.shown = 0;
     stream->receiver.last_shown = 0;
     stream->receiver.frame = 0;
+    stream->input_frame = 0;
+    stream->input = 0;
     stream->last_request = -1.0;
     stream->has_info = false;
     stream->stats = NetClientStreamStats{};
@@ -64,6 +66,10 @@ static void stream_packet(NetClientService* service, const uint8_t* data, size_t
         net_client_service_audio_play(stream, &audio);
         return;
     }
+    if (net_stream_read_input(data, size, &stream->input_frame, &stream->input))
+    {
+        return;   // its frame comes behind it
+    }
     uint32_t last_frame = stream->receiver.last_shown;
     bool had_frame = stream->stats.frames > 0;
     auto decoding = std::chrono::steady_clock::now();
@@ -95,6 +101,7 @@ static void stream_packet(NetClientService* service, const uint8_t* data, size_t
     slot->height = decoder->height;
     slot->format = decoder->format;
     slot->frame = stream->receiver.frame;
+    slot->input = stream->input_frame == slot->frame ? stream->input : 0;
     slot->info = stream->info;
     stream->count++;
     stream->stats.skipped = stream->skipped;
@@ -320,7 +327,8 @@ void net_client_service_stream_stats(NetClientService* service, NetClientStreamS
 }
 
 bool net_client_service_take_frame(NetClientService* service, std::vector<uint8_t>* pixels, uint32_t* width,
-                                   uint32_t* height, FramePixelFormat* format, uint32_t* frame, NetStreamInfo* info)
+                                   uint32_t* height, FramePixelFormat* format, uint32_t* frame, NetStreamInfo* info,
+                                   uint32_t* input)
 {
     service->frame_lock.lock();
     NetClientServiceStream* stream = &service->stream;
@@ -338,6 +346,10 @@ bool net_client_service_take_frame(NetClientService* service, std::vector<uint8_
         *format = slot->format;
         *frame = slot->frame;
         *info = slot->info;
+        if (input != nullptr)
+        {
+            *input = slot->input;
+        }
         stream->first = (stream->first + 1) % NET_CLIENT_SERVICE_FRAMES;
         stream->count--;
     }

@@ -44,6 +44,7 @@ struct SourceTake
     uint32_t         height = 0;
     FramePixelFormat format = FramePixelFormat::rgb565;
     uint32_t         frame = 0;
+    uint32_t         inputs[NET_MAX_PEERS] = {};
     uint32_t         audio_frame = 0;
     NetStreamInfo    info;
 };
@@ -63,6 +64,7 @@ static void source_take(NetServiceSource* source, SourceTake* take)
         take->height = source->height;
         take->format = source->format;
         take->frame = source->frame;
+        std::memcpy(take->inputs, source->inputs, sizeof(take->inputs));
         source->video_ready = false;
         take->video = true;
     }
@@ -198,6 +200,12 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
             bool skip = stream->keyframe_wanted[peer] && !key && !keyframe_delta;
             const uint8_t* coded = key ? source->key_coded.data() : source->coded.data();
             size_t size = key ? key_size : coded_size;
+            if (!skip && take->inputs[peer] != 0)
+            {
+                // Lost or refused: the device has no latency for this frame, nothing else.
+                size_t input_size = net_stream_write_input(packet, stream->packet.size(), take->frame, take->inputs[peer]);
+                net_access_send(&service->access, peer, NetChannel::stream, packet, input_size);
+            }
             bool sent = !skip && send_video(service, peer, take->frame, key || keyframe_delta, coded, size);
             if (sent && (key || keyframe_delta))
             {
@@ -419,7 +427,8 @@ bool net_service_streaming_source(const NetService* service, uint32_t source)
 }
 
 void net_service_submit_frame(NetService* service, uint32_t source, const uint8_t* pixels, uint32_t width,
-                              uint32_t height, FramePixelFormat format, uint32_t frame, const NetStreamInfo* info)
+                              uint32_t height, FramePixelFormat format, uint32_t frame, const NetStreamInfo* info,
+                              const uint32_t* inputs)
 {
     if (source >= NET_SERVICE_MAX_SOURCES)
     {
@@ -435,6 +444,10 @@ void net_service_submit_frame(NetService* service, uint32_t source, const uint8_
     to->format = format;
     to->frame = frame;
     to->info = *info;
+    for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
+    {
+        to->inputs[peer] = inputs != nullptr ? inputs[peer] : 0;
+    }
     for (NetServiceStreamStats* counts : {&service->stream.stats, &service->stream.second})
     {
         counts->handed++;
