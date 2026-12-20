@@ -148,11 +148,42 @@ static void remove_gamepad(InputSdl* sdl, InputSystem* system, SDL_JoystickID id
 
 // The device of a mouse by SDL's id, added the first time it is seen.
 // (Touch and pen pretend to be a mouse too: not this.)
+// SDL's id for events no one mouse owns (SDL_mouse.c's SDL_GLOBAL_MOUSE_ID: not public).
+constexpr SDL_MouseID GLOBAL_MOUSE_ID = 0;
+
 static uint32_t mouse_device(InputSdl* sdl, InputSystem* system, SDL_MouseID which)
 {
     if (which == SDL_TOUCH_MOUSEID || which == SDL_PEN_MOUSEID)
     {
         return 0;
+    }
+    // GLOBAL_MOUSE_ID (0): outside relative mode SDL3 sends every mouse's
+    // motion and buttons with it, not with the mouse's own id. It's the mouse
+    // already here, not another one (DEVICES listed MOUSE 1 that never lit
+    // and MOUSE 2 that every mouse lit: Andrés, 2026-12-20). The other way
+    // round too: a mouse announced after the global id took one goes to it.
+    if (sdl->mice.size() == 1 && (which == GLOBAL_MOUSE_ID || sdl->mice[0].which == GLOBAL_MOUSE_ID))
+    {
+        const InputDevice* device = input_devices_find_const(&system->devices, sdl->mice[0].device);
+        if (device != nullptr && device->connected)
+        {
+            if (which != GLOBAL_MOUSE_ID)
+            {
+                sdl->mice[0].which = which;   // its own id from now on (MOUSE_REMOVED names it)
+            }
+            return sdl->mice[0].device;
+        }
+    }
+    if (which == GLOBAL_MOUSE_ID)
+    {
+        for (size_t m = 0; m < sdl->mice.size(); m++)
+        {
+            const InputDevice* device = input_devices_find_const(&system->devices, sdl->mice[m].device);
+            if (device != nullptr && device->connected)
+            {
+                return sdl->mice[m].device;   // several: the first one
+            }
+        }
     }
     for (size_t m = 0; m < sdl->mice.size(); m++)
     {
