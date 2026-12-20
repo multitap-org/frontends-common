@@ -1,5 +1,5 @@
-// haptics' timing, the same on every platform: the crossing's two ticks and
-// SLIDE GRACE's pulse (haptics.h). The platform's file plays the steps.
+// haptics' timing, the same on every platform: the crossing's two ticks, a
+// held button's ticks and SLIDE GRACE's pulse (haptics.h). The platform's file plays the steps.
 
 #include "haptics.h"
 
@@ -47,6 +47,15 @@ HapticsStep haptics_hold_step(Haptics* haptics, bool held, uint64_t now_ms)
     return step;
 }
 
+void haptics_keep(Haptics* haptics, bool held, bool pressed, uint64_t now_ms)
+{
+    if (held && (pressed || !haptics->keeping))
+    {
+        haptics->next_keep_ms = now_ms + HAPTICS_KEEP_PERIOD_MS;
+    }
+    haptics->keeping = held;
+}
+
 HapticsStep haptics_next(Haptics* haptics, uint64_t now_ms)
 {
     HapticsStep step;
@@ -67,6 +76,16 @@ HapticsStep haptics_next(Haptics* haptics, uint64_t now_ms)
         step.kind = HapticsStepKind::play;
         step.strength = haptics_pulse_strength(now_ms - start);
         step.length_ms = 2 * HAPTICS_PULSE_STEP_MS;
+    }
+    else if (haptics->keeping && now_ms >= haptics->next_keep_ms)
+    {
+        haptics->next_keep_ms = now_ms + HAPTICS_KEEP_PERIOD_MS;
+        if (!haptics->holding)   // the pulse plays: this one is left out
+        {
+            step.kind = HapticsStepKind::play;
+            step.strength = HAPTICS_KEEP_STRENGTH;
+            step.length_ms = HAPTICS_KEEP_MS;
+        }
     }
     return step;
 }

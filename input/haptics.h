@@ -4,15 +4,17 @@
 // vibrator (SDL lists it as a haptic device on Android; in a browser, the
 // Vibration API). On the desktop there's none: nothing happens.
 //
-// Three feels (Andrés, 2026-12-06 / 12-15), so the thumb knows what the pad
+// Four feels (Andrés, 2026-12-06 / 12-15 / 12-20), so the thumb knows what the pad
 // did without looking:
 //   - a press: one short buzz (haptics_buzz);
+//   - a button that stays held, the d-pad above all: a light tick every so
+//     often, so it's felt that it's still pressed (haptics_keep);
 //   - a slide onto another button: two sharp ticks (haptics_cross);
 //   - a button held by SLIDE GRACE (retroui's pad_grace.h): a continuous
 //     vibration that swells and fades, like a pulse, while it lasts
 //     (haptics_hold). Not a tick every so often: one vibration, its strength
 //     going round a wave (haptics_pulse_strength).
-// The ticks' second half and the pulse are played by haptics_update, every
+// The ticks' second half, the held ticks and the pulse are played by haptics_update, every
 // frame. Their timing is haptics_next's (no device: testable); the
 // platform's file only plays a strength for a time, or stops.
 
@@ -30,6 +32,8 @@ struct Haptics
     uint64_t next_pulse_ms = 0;          // the next step
     bool     second_tick = false;        // haptics_cross's second tick is due
     uint64_t second_tick_ms = 0;
+    bool     keeping = false;            // haptics_keep on: a finger holds a button
+    uint64_t next_keep_ms = 0;           // its next tick
     uint64_t quiet_until_ms = 0;         // the ticks play: the pulse waits until then
 };
 
@@ -56,6 +60,13 @@ constexpr float    HAPTICS_PULSE_HIGH = 0.9f;
 constexpr uint32_t HAPTICS_PULSE_PERIOD_MS = 160;
 constexpr uint32_t HAPTICS_PULSE_STEP_MS = 40;
 
+// A held button's ticks: this far apart, the first one this long after the
+// last press. Weaker than the press's buzz, since they go on for as long as
+// the button is held; as long, or a small motor wouldn't get going.
+constexpr float    HAPTICS_KEEP_STRENGTH = 0.4f;
+constexpr uint32_t HAPTICS_KEEP_MS = 20;
+constexpr uint32_t HAPTICS_KEEP_PERIOD_MS = 300;
+
 // One short buzz.
 void haptics_buzz(const Haptics* haptics);
 
@@ -67,7 +78,12 @@ void haptics_cross(Haptics* haptics, uint64_t now_ms);
 // true and stops when it turns false. Call it every frame.
 void haptics_hold(Haptics* haptics, bool held, uint64_t now_ms);
 
-// Every frame, after haptics_cross / haptics_hold: plays what is due.
+// Whether a finger holds a button: its ticks go on while this is true.
+// `pressed`: one was pressed (or slid onto) this frame, so they count from now.
+// Call it every frame. They give way to haptics_hold's pulse.
+void haptics_keep(Haptics* haptics, bool held, bool pressed, uint64_t now_ms);
+
+// Every frame, after haptics_cross / haptics_hold / haptics_keep: plays what is due.
 void haptics_update(Haptics* haptics, uint64_t now_ms);
 
 // --- The timing (haptics.cpp, no device) -------------------------------------
@@ -96,7 +112,7 @@ HapticsStep haptics_cross_step(Haptics* haptics, uint64_t now_ms);
 // haptics_hold's change: a stop when the pulse ends, else none.
 HapticsStep haptics_hold_step(Haptics* haptics, bool held, uint64_t now_ms);
 
-// What is due at `now_ms`: the second tick, a pulse step, or nothing.
+// What is due at `now_ms`: the second tick, a pulse step, a held button's tick, or nothing.
 HapticsStep haptics_next(Haptics* haptics, uint64_t now_ms);
 
 // --- The platform's file -------------------------------------------------------

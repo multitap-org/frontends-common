@@ -80,8 +80,42 @@ static void cross_then_pulse()
     check(haptics_hold_step(&early, false, 10).kind == HapticsStepKind::none, "no stop over the ticks");
 }
 
+// A button held: a light tick every period, from the last press on.
+static void keep()
+{
+    Haptics haptics;
+    int32_t ticks = 0;
+    for (uint64_t now = 0; now < 4 * HAPTICS_KEEP_PERIOD_MS; now += 10)
+    {
+        haptics_keep(&haptics, true, now == 0, now);
+        HapticsStep step = haptics_next(&haptics, now);
+        check(step.kind == HapticsStepKind::none || near(step.strength, HAPTICS_KEEP_STRENGTH), "held: only light ticks");
+        ticks += step.kind == HapticsStepKind::play ? 1 : 0;
+    }
+    check(ticks == 3, "one every period, none with the press");
+    uint64_t now = 4 * HAPTICS_KEEP_PERIOD_MS;
+    haptics_keep(&haptics, true, true, now);   // another button, or another direction
+    check(haptics_next(&haptics, now).kind == HapticsStepKind::none, "a new press: they count from it");
+    check(haptics_next(&haptics, now + HAPTICS_KEEP_PERIOD_MS).kind == HapticsStepKind::play, "and go on");
+    haptics_keep(&haptics, false, false, now + HAPTICS_KEEP_PERIOD_MS + 10);
+    check(haptics_next(&haptics, now + 10000).kind == HapticsStepKind::none, "let go: no more");
+
+    // Another button held by SLIDE GRACE: only the pulse.
+    Haptics both;
+    haptics_keep(&both, true, true, 0);
+    haptics_hold_step(&both, true, 0);
+    bool light = false;
+    for (uint64_t at = 0; at < 1000; at += 7)
+    {
+        HapticsStep step = haptics_next(&both, at);
+        light = light || (step.kind == HapticsStepKind::play && step.length_ms == HAPTICS_KEEP_MS);
+    }
+    check(!light, "the grace's pulse has no ticks in it");
+}
+
 int main()
 {
+    keep();
     wave();
     cross();
     pulse();
