@@ -55,13 +55,32 @@ function multitap_hud_room() {
   };
 }
 
-// Where it was left, as a share (0..1) of the room across and down, so it
-// stays on the page when that changes size. null: never moved.
+// The height its top edge can be put in, the card's own left out: a top kept
+// as a share of it doesn't move when the card grows.
+function multitap_hud_space() {
+  return Math.max(0, document.getElementById('main').clientHeight - 2 * MULTITAP_HUD_MARGIN);
+}
+
+// The card grows down from its top edge, and goes up only as much as it must to
+// stay on the page, never past its top (Andrés, 2026-12-21: "debe crecer siempre
+// desde arriba hacia abajo a menos que no alcance abajo").
+function multitap_hud_top(top, room_height) {
+  return Math.max(0, Math.min(room_height, top));
+}
+
+// Where it was left: x a share (0..1) of the room across, top a share of the
+// space down (so both follow the page's size, not the card's), and bottom when
+// it was dropped on the bottom edge: it stays there and grows up. null: never moved.
 function multitap_hud_saved_place() {
   try {
     const saved = JSON.parse(localStorage.getItem(multitap_hud_key()));
-    if (saved !== null && typeof saved.x === 'number' && typeof saved.y === 'number') {
-      return { x: Math.min(1, Math.max(0, saved.x)), y: Math.min(1, Math.max(0, saved.y)) };
+    if (saved !== null && typeof saved.x === 'number' && typeof saved.top === 'number') {
+      return { x: Math.min(1, Math.max(0, saved.x)), top: Math.min(1, Math.max(0, saved.top)) * multitap_hud_space(),
+               bottom: saved.bottom === true };
+    }
+    if (saved !== null && typeof saved.x === 'number' && typeof saved.y === 'number') {   // kept before 2026-12-21: y a share of the room
+      const y = Math.min(1, Math.max(0, saved.y));
+      return { x: Math.min(1, Math.max(0, saved.x)), top: y * multitap_hud_room().height, bottom: y === 1 };
     }
   } catch (error) {
     // Never moved, then.
@@ -92,9 +111,9 @@ function multitap_hud_place() {
     if (MULTITAP_HUD_MARGIN + x + document.getElementById('hud').offsetWidth > icons.left - main.left) {
       y = Math.max(y, icons.bottom - main.top);
     }
-    multitap_hud_move_to(x, Math.min(room.height, y));
+    multitap_hud_move_to(x, multitap_hud_top(y, room.height));
   } else {
-    multitap_hud_move_to(place.x * room.width, place.y * room.height);
+    multitap_hud_move_to(place.x * room.width, place.bottom ? room.height : multitap_hud_top(place.top, room.height));
   }
 }
 
@@ -146,8 +165,10 @@ function multitap_hud_up(event) {
     y = near_y;
   }
   multitap_hud_move_to(x, y);
+  const space = multitap_hud_space();
   try {
-    localStorage.setItem(multitap_hud_key(), JSON.stringify({ x: room.width > 0 ? x / room.width : 0, y: room.height > 0 ? y / room.height : 0 }));
+    localStorage.setItem(multitap_hud_key(), JSON.stringify({ x: room.width > 0 ? x / room.width : 0, top: space > 0 ? y / space : 0,
+                                                             bottom: room.height > 0 && y >= room.height }));
   } catch (error) {
     // Not remembered.
   }
