@@ -21,7 +21,7 @@ static const char* const ACTION_NAMES[INPUT_ACTION_COUNT] = {
     "cursor.right", "cursor.left", "cursor.down", "cursor.up", "mouse.left", "mouse.right", "mouse.middle",
     "mouse.wheel_up", "mouse.wheel_down", "gun.reload", "gun.aux_a", "gun.aux_b", "gun.aux_c", "gun.start", "gun.select",
     "ui.up", "ui.down", "ui.left", "ui.right", "ui.accept", "ui.back", "ui.page_left", "ui.page_right", "ui.alternate", "ui.reset",
-    "hotkey.enable", "hotkey.menu", "hotkey.quick_menu", "hotkey.save_state", "hotkey.load_state",
+    "hotkey.enable", "hotkey.menu", "hotkey.save_state", "hotkey.load_state",
     "hotkey.fast_forward", "hotkey.grab_mouse", "hotkey.ports", "hotkey.pause", "hotkey.rewind", "hotkey.dvr",
     "hotkey.remap", "hotkey.screenshot", "hotkey.reset", "hotkey.undo_save_state", "hotkey.undo_load_state",
     "hotkey.volume_up", "hotkey.volume_down", "hotkey.zoom_in", "hotkey.zoom_out", "hotkey.zoom_auto",
@@ -39,6 +39,11 @@ bool input_action_parse(const char* name, InputAction* action)
     if (std::strcmp(name, "ui.open_menu") == 0)
     {
         *action = InputAction::ui_alternate;   // its name before ALTERNATE (input.cfg files from before 2026-12-04)
+        return true;
+    }
+    if (std::strcmp(name, "hotkey.quick_menu") == 0)
+    {
+        *action = InputAction::hotkey_menu;   // QUICK MENU's own hotkey before 2026-12-21: MENU is the one menu key now
         return true;
     }
     for (uint32_t i = 0; i < INPUT_ACTION_COUNT; i++)

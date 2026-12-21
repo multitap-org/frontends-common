@@ -117,8 +117,43 @@ static bool parse_buttons(const std::string& text, uint16_t* buttons)
 // Reading
 // ---------------------------------------------------------------------------
 
+// QUICK MENU's own hotkey (before 2026-12-21, when MENU became the one menu
+// key): its controls join MENU's when MENU was changed too. Otherwise MENU's
+// defaults stay, and they hold QUICK MENU's old ones (F1, HOTKEY + START).
+static const char LEGACY_QUICK_MENU[] = "hotkey.quick_menu";
+
+static void add_legacy_quick_menu(InputProfile* profile, const InputSource* sources)
+{
+    for (size_t o = 0; o < profile->overrides.size(); o++)
+    {
+        InputBindingOverride* menu = &profile->overrides[o];
+        if (menu->action != InputAction::hotkey_menu)
+        {
+            continue;
+        }
+        for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+        {
+            bool there = sources[s].type == InputSourceType::none;
+            uint32_t empty = INPUT_SOURCES_PER_ACTION;
+            for (uint32_t m = 0; m < INPUT_SOURCES_PER_ACTION && !there; m++)
+            {
+                there = input_source_equal(menu->sources[m], sources[s]);
+                if (menu->sources[m].type == InputSourceType::none && empty == INPUT_SOURCES_PER_ACTION)
+                {
+                    empty = m;
+                }
+            }
+            if (!there && empty < INPUT_SOURCES_PER_ACTION)
+            {
+                menu->sources[empty] = sources[s];
+            }
+        }
+    }
+}
+
 static void read_bindings(InputProfile* profile, const SettingsFileSection* section, bool retropad)
 {
+    InputSource legacy_quick_menu[INPUT_SOURCES_PER_ACTION] = {};
     for (size_t e = 0; e < section->entries.size(); e++)
     {
         const SettingsFileEntry* entry = &section->entries[e];
@@ -137,6 +172,14 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
                          entry->key.c_str(), entry->value.c_str());
             continue;
         }
+        if (entry->key == LEGACY_QUICK_MENU)
+        {
+            for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+            {
+                legacy_quick_menu[s] = change.sources[s];
+            }
+            continue;   // (added to MENU's below, whichever comes first in the file)
+        }
         bool replaced = false;
         for (size_t o = 0; o < profile->overrides.size(); o++)
         {
@@ -151,6 +194,7 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
             profile->overrides.push_back(change);
         }
     }
+    add_legacy_quick_menu(profile, legacy_quick_menu);
 }
 
 // `with_game`: game:<core>/<device>/<controller>/<game>, else core:<core>/<device>/<controller>.

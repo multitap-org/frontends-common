@@ -69,7 +69,7 @@ static void gamepad_bindings(InputBindingSet* set)
     input_bind(set, InputAction::pad_left_y_plus, axis(InputAxis::left_y, true));
     input_bind(set, InputAction::pad_left_y_minus, axis(InputAxis::left_y, false));
     input_bind(set, InputAction::hotkey_enable, button(InputButton::back));
-    input_bind(set, InputAction::hotkey_quick_menu, button(InputButton::start));
+    input_bind(set, InputAction::hotkey_menu, button(InputButton::start));
 }
 
 // One frame: update, then forget the taps (as a frontend does).
@@ -140,7 +140,11 @@ static void test_sources()
     check(input_sources_count(rows) == 1 && input_source_equal(rows[0], north), "rows: removed, the rest moves up");
 
     InputAction action = InputAction::count;
-    check(input_action_parse("hotkey.quick_menu", &action) && action == InputAction::hotkey_quick_menu, "actions: by name");
+    check(input_action_parse("hotkey.menu", &action) && action == InputAction::hotkey_menu, "actions: by name");
+    action = InputAction::count;
+    check(input_action_parse("hotkey.quick_menu", &action) && action == InputAction::hotkey_menu,
+          "actions: QUICK MENU's old name is MENU");
+    check(std::strcmp(input_action_name(InputAction::hotkey_menu), "hotkey.menu") == 0, "actions: MENU's name");
     check(std::strcmp(input_action_name(InputAction::pad_l2), "pad.l2") == 0, "actions: name");
 }
 
@@ -206,14 +210,14 @@ static void test_keyboard_join_and_play()
     // The keyboard's hotkeys fire by themselves in the game (no HOTKEY MODE, B8).
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 96, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "keyboard: F1 alone is the quick menu");
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: F1 alone is the menu");
     check(system->controllers[0].layer == InputLayer::game, "keyboard: ...from the GAME layer");
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     frame(system, 112, &out);
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 128, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "keyboard: Shift + F1 is the quick menu");
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: Shift + F1 is the menu");
     check(system->controllers[0].layer == InputLayer::hotkey, "keyboard: in the HOTKEY layer with Shift");
     input_devices_set_code(&system->devices, keyboard, HID_Z, true);
     frame(system, 144, &out);
@@ -242,7 +246,6 @@ static void test_keyboard_game_focus()
     input_add_controller(system, keyboard, "Keyboard", &keys);
     system->controllers[0].hotkey_mode = InputHotkeyMode::stays_on;
     InputFrame out = {};
-    uint32_t quick = static_cast<uint32_t>(InputAction::hotkey_quick_menu);
     uint32_t pause = static_cast<uint32_t>(InputAction::hotkey_pause);
     uint32_t menu = static_cast<uint32_t>(InputAction::hotkey_menu);
     uint32_t ports = static_cast<uint32_t>(InputAction::hotkey_ports);
@@ -290,14 +293,14 @@ static void test_keyboard_game_focus()
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 208, &out);
-    check(!out.pressed[quick] && !out.pressed[menu], "focus on: F1 and Escape are no hotkeys");
+    check(!out.pressed[menu], "focus on: F1 and Escape are no hotkeys");
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
     frame(system, 224, &out);
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 240, &out);
-    check(!out.pressed[quick] && system->controllers[0].layer == InputLayer::game, "focus on: Shift + F1 is no hotkey either");
+    check(!out.pressed[menu] && system->controllers[0].layer == InputLayer::game, "focus on: Shift + F1 is no hotkey either");
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     input_devices_set_code(&system->devices, keyboard, HID_Z, true);
@@ -306,11 +309,11 @@ static void test_keyboard_game_focus()
     input_devices_set_code(&system->devices, keyboard, HID_Z, false);
     frame(system, 272, &out);
 
-    // Off again: F1 is the quick menu.
+    // Off again: F1 is the menu.
     system->settings.keyboard_game_focus = false;
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 288, &out);
-    check(out.pressed[quick], "focus off again: F1 is the quick menu");
+    check(out.pressed[menu], "focus off again: F1 is the menu");
     delete system;
 }
 
@@ -365,14 +368,14 @@ static void test_keyboard_hotkeys_free()
 
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 16, &out);
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "free: off, F1 alone is no hotkey in the UI");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "free: off, F1 alone is no hotkey in the UI");
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     frame(system, 32, &out);
 
     system->settings.keyboard_hotkeys_free = true;
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 48, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "free: F1 alone is the quick menu");
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "free: F1 alone is the menu");
     check(!out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F1 is no longer OPEN MENU");
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     input_devices_set_code(&system->devices, keyboard, HID_F10, true);
@@ -522,14 +525,14 @@ static void test_gamepad_hotkeys()
     uint32_t controller = input_add_controller(system, pad, "Pad", &pad_set);
     input_join(system, controller);
     InputFrame out = {};
-    uint32_t quick_menu = static_cast<uint32_t>(InputAction::hotkey_quick_menu);
+    uint32_t menu = static_cast<uint32_t>(InputAction::hotkey_menu);
     uint32_t back = static_cast<uint32_t>(InputButton::back);
     uint32_t start = static_cast<uint32_t>(InputButton::start);
 
     // START alone: the game's, not a hotkey.
     input_devices_set_code(&system->devices, pad, start, true);
     frame(system, 0, &out);
-    check(!out.pressed[quick_menu] && (out.pad_buttons[0] & PAD_BIT_START) != 0, "hold: START alone is the game's");
+    check(!out.pressed[menu] && (out.pad_buttons[0] & PAD_BIT_START) != 0, "hold: START alone is the game's");
     input_devices_set_code(&system->devices, pad, start, false);
     frame(system, 16, &out);
 
@@ -537,13 +540,13 @@ static void test_gamepad_hotkeys()
     input_devices_set_code(&system->devices, pad, back, true);
     frame(system, 32, &out);
     check((out.pad_buttons[0] & (1u << 2)) != 0, "hold: a quick SELECT reaches the game");
-    // Held past the delay: the RetroPad goes quiet, SELECT+START = quick menu.
+    // Held past the delay: the RetroPad goes quiet, SELECT+START = the menu.
     frame(system, 200, &out);
     check(out.pad_buttons[0] == 0, "hold: RetroPad quiet while enable is held");
     check(out.gamepad_enable_alone, "hold: SELECT held alone is reported (port 1)");
     input_devices_set_code(&system->devices, pad, start, true);
     frame(system, 216, &out);
-    check(out.pressed[quick_menu], "hold: SELECT+START is the quick menu");
+    check(out.pressed[menu], "hold: SELECT+START is the menu");
     check(!out.gamepad_enable_alone, "hold: not alone once a hotkey fired with it");
     input_devices_set_code(&system->devices, pad, start, false);
     input_devices_set_code(&system->devices, pad, back, false);
@@ -563,13 +566,13 @@ static void test_gamepad_hotkeys()
     check(out.pad_buttons[0] == 0, "one hotkey: no RetroPad while on");
     input_devices_set_code(&system->devices, pad, start, true);
     frame(system, 1200, &out);
-    check(out.pressed[quick_menu], "one hotkey: START fires the hotkey");
+    check(out.pressed[menu], "one hotkey: START fires the hotkey");
     input_devices_set_code(&system->devices, pad, start, false);
     frame(system, 1216, &out);
     check(system->controllers[controller].layer == InputLayer::game, "one hotkey: back to the game after one");
     input_devices_set_code(&system->devices, pad, start, true);
     frame(system, 1232, &out);
-    check(!out.pressed[quick_menu] && (out.pad_buttons[0] & PAD_BIT_START) != 0, "one hotkey: START is the game's again");
+    check(!out.pressed[menu] && (out.pad_buttons[0] & PAD_BIT_START) != 0, "one hotkey: START is the game's again");
     input_devices_set_code(&system->devices, pad, start, false);
     frame(system, 1248, &out);
 
@@ -603,7 +606,7 @@ static void test_gamepad_hotkeys()
     frame(system, 8200, &out);
     input_devices_set_code(&system->devices, pad, start, false);
     frame(system, 8250, &out);
-    check(out.pressed[quick_menu] || system->controllers[controller].layer == InputLayer::hotkey, "stays on: a hotkey fires");
+    check(out.pressed[menu] || system->controllers[controller].layer == InputLayer::hotkey, "stays on: a hotkey fires");
     check(system->controllers[controller].layer == InputLayer::hotkey, "stays on: still on after a hotkey");
     for (uint64_t t = 9000; t <= 9150; t += 50)
     {
@@ -836,7 +839,7 @@ static void test_shared_ports()
     frame(system, 900, &out);
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::start), true);
     frame(system, 916, &out);
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)] && (out.pad_buttons[3] & PAD_BIT_START) != 0,
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)] && (out.pad_buttons[3] & PAD_BIT_START) != 0,
           "n:n: hotkeys only from GUI");
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::back), false);
     input_devices_set_code(&system->devices, pads[3], static_cast<uint32_t>(InputButton::start), false);
@@ -1003,7 +1006,7 @@ static void test_menus_and_defaults()
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 0, &out);
     check(input_controller_port(system, controller) == 0, "menus: START joins with the UI up too");
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "menus: F1 alone is no hotkey in the UI either");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "menus: F1 alone is no hotkey in the UI either");
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
     input_devices_set_code(&system->devices, keyboard, HID_Z, true);
     frame(system, 16, &out);
@@ -1056,14 +1059,14 @@ static void test_menus_and_defaults()
               input_is_bound(&with_dpad, InputAction::ui_up, button(InputButton::dpad_up)),
           "defaults: the interface moves with the D-pad only");
 
-    // The gamepad defaults: B bottom, A right, R2 on the trigger, SELECT+START quick menu, Y the main menu.
+    // The gamepad defaults: B bottom, A right, R2 on the trigger, SELECT+START or Y the menu.
     InputBindingSet pad_set = {};
     input_default_gamepad_bindings(&pad_set);
     check(input_is_bound(&pad_set, InputAction::pad_b, button(InputButton::south)), "defaults: B is the bottom button");
     check(input_is_bound(&pad_set, InputAction::pad_a, button(InputButton::east)), "defaults: A is the right button");
     check(input_is_bound(&pad_set, InputAction::pad_r2, axis(InputAxis::right_trigger, true)), "defaults: R2 is the trigger");
     check(input_is_bound(&pad_set, InputAction::hotkey_enable, button(InputButton::back)), "defaults: HOTKEY ENABLE is SELECT");
-    check(input_is_bound(&pad_set, InputAction::hotkey_quick_menu, button(InputButton::start)), "defaults: + START = quick menu");
+    check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::start)), "defaults: + START = menu");
     check(input_is_bound(&pad_set, InputAction::ui_alternate, button(InputButton::west)), "defaults: Y (left) opens the menu bar");
     check(input_is_bound(&pad_set, InputAction::ui_reset, button(InputButton::north)), "defaults: the top button is RESET");
     InputAction old_name = InputAction::count;
@@ -1100,12 +1103,16 @@ static void test_menus_and_defaults()
     check(input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_up)]) == 0 &&
               input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_down)]) == 0,
           "defaults: VOLUME UP / DOWN have no gamepad button");
+    check(input_is_bound(&keys, InputAction::hotkey_zoom_out, key_source(47)) &&
+              input_is_bound(&keys, InputAction::hotkey_zoom_in, key_source(48)),
+          "defaults: ZOOM OUT / IN are [ and ]");
     for (uint32_t a = static_cast<uint32_t>(InputAction::hotkey_zoom_in); a <= static_cast<uint32_t>(InputAction::hotkey_zoom_auto); a++)
     {
-        check(input_sources_count(keys.sources[a]) == 0 && input_sources_count(pad_set.sources[a]) == 0,
-              "defaults: ZOOM IN / OUT / AUTO are unbound");
+        check(input_sources_count(pad_set.sources[a]) == 0, "defaults: ZOOM has no gamepad button");
     }
-    check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::west)), "defaults: + Y (left) = main menu");
+    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_zoom_auto)]) == 0,
+          "defaults: ZOOM AUTO has no key");
+    check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::west)), "defaults: + Y (left) = menu");
     InputAction last = InputAction::count;
     check(input_action_parse("hotkey.fast_forward", &last) && last == InputAction::hotkey_fast_forward, "actions: names line up");
     delete system;
@@ -1141,7 +1148,7 @@ static void test_retropad_interface()
     out = {};
     frame(system, 32, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "retropad ui: START opens the menu bar");
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "retropad ui: no hotkeys");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "retropad ui: no hotkeys");
 
     input_devices_set_retropad(&system->devices, screen, 0, centered);
     input_devices_find(&system->devices, screen)->game_only = true;
@@ -1245,6 +1252,38 @@ static void test_config()
     delete third;
 }
 
+// An input.cfg from before 2026-12-21, when QUICK MENU had a hotkey of its
+// own: its controls join MENU's when MENU was changed too (whichever comes
+// first); alone, MENU keeps its defaults, which hold QUICK MENU's old ones.
+static void test_config_old_quick_menu()
+{
+    const char* TEXT = "[ui/pad-a]\nhotkey.quick_menu = button:north\nhotkey.menu = button:west\n"
+                       "[ui/pad-b]\nhotkey.quick_menu = button:north\n"
+                       "[ui/pad-c]\nhotkey.menu = button:west\nhotkey.quick_menu = none\n";
+    SettingsFile parsed = {};
+    settings_file_parse(&parsed, TEXT, std::strlen(TEXT), "test");
+    InputSystem* system = new InputSystem{};
+    input_config_read(system, &parsed);
+    const InputProfile* a = input_profile(system, "pad-a");
+    const InputProfile* b = input_profile(system, "pad-b");
+    const InputProfile* c = input_profile(system, "pad-c");
+    check(a != nullptr && a->overrides.size() == 1 && a->overrides[0].action == InputAction::hotkey_menu &&
+              input_source_equal(a->overrides[0].sources[0], button(InputButton::west)) &&
+              input_source_equal(a->overrides[0].sources[1], button(InputButton::north)),
+          "old quick menu: its button joins MENU's");
+    check(b != nullptr && b->overrides.empty(), "old quick menu: alone, MENU keeps its defaults");
+    check(c != nullptr && c->overrides.size() == 1 && input_source_equal(c->overrides[0].sources[0], button(InputButton::west)) &&
+              c->overrides[0].sources[1].type == InputSourceType::none,
+          "old quick menu: unbound, it takes nothing from MENU");
+    SettingsFile again = {};
+    input_config_write(system, &again);
+    std::string text;
+    settings_file_to_text(&again, nullptr, &text);
+    check(text.find("quick_menu") == std::string::npos && text.find("hotkey.menu = button:west button:north") != std::string::npos,
+          "old quick menu: written back as MENU only");
+    delete system;
+}
+
 static void test_capture_and_remove()
 {
     InputSystem* system = new InputSystem{};
@@ -1262,7 +1301,7 @@ static void test_capture_and_remove()
     check(!input_capture_poll(system, 0, &source), "capture: a key already held doesn't count");
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 16, &out);
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)], "capture: no hotkeys while capturing");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "capture: no hotkeys while capturing");
     check(input_capture_poll(system, 16, &source) && source.type == InputSourceType::key && source.code == HID_F1,
           "capture: the new key (a key counts at once)");
     check(!system->capture.active, "capture: done after one");
@@ -1863,16 +1902,16 @@ static void test_conflicts()
     check(input_binding_conflicts(&keys, found, 16) == 0, "conflicts: none in the keyboard's defaults");
     check(input_binding_conflicts(&pad, found, 16) == 0, "conflicts: none in a gamepad's defaults");
     check(input_binding_conflict_with(&pad, InputAction::hotkey_remap) == InputAction::count,
-          "conflicts: REMAP on START beside START and QUICK MENU is fine");
+          "conflicts: REMAP on START beside START and MENU is fine");
 
     // Two hotkeys on one button.
     InputBindingSet two = pad;
     input_bind(&two, InputAction::hotkey_save_state, button(InputButton::start));
     uint32_t count = input_binding_conflicts(&two, found, 16);
-    check(count == 1 && found[0].first == InputAction::hotkey_quick_menu && found[0].second == InputAction::hotkey_save_state,
+    check(count == 1 && found[0].first == InputAction::hotkey_menu && found[0].second == InputAction::hotkey_save_state,
           "conflicts: two hotkeys on START");
     check(input_source_equal(found[0].source, button(InputButton::start)), "conflicts: ...on that control");
-    check(input_binding_conflict_with(&two, InputAction::hotkey_save_state) == InputAction::hotkey_quick_menu,
+    check(input_binding_conflict_with(&two, InputAction::hotkey_save_state) == InputAction::hotkey_menu,
           "conflicts: found from either side");
 
     // HOTKEY ENABLE on REMAP's button.
@@ -2047,6 +2086,7 @@ int main()
     test_menus_and_defaults();
     test_retropad_interface();
     test_config();
+    test_config_old_quick_menu();
     test_capture_and_remove();
     test_core_profiles();
     test_combos_and_game_remaps();

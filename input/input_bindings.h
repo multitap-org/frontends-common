@@ -133,8 +133,8 @@ enum class InputAction
     ui_reset,       // a tap resets the focused row at the scope edited; held, at every scope
     // Hotkeys.
     hotkey_enable,
-    hotkey_menu,
-    hotkey_quick_menu,
+    hotkey_menu,         // the one menu key: the menu that fits (QUICK MENU in a game, MAIN MENU otherwise;
+                         // Andrés, 2026-12-21; it took QUICK MENU's own hotkey and its keys)
     hotkey_save_state,
     hotkey_load_state,
     hotkey_fast_forward,
@@ -154,8 +154,8 @@ enum class InputAction
     hotkey_volume_up,    // the frontend's own volume a step up and a step down (= and - on the main
     hotkey_volume_down,  // row and the keypad's + and -; no gamepad button; on Android the hardware
                          // volume keys stay the system's)
-    hotkey_zoom_in,      // the interface's size a step up, a step down, back to AUTO (nothing bound
-    hotkey_zoom_out,     // by default: found once in SETTINGS and left there, Andrés 2026-12-04)
+    hotkey_zoom_in,      // the interface's size a step up, a step down, back to AUTO (the keyboard's
+    hotkey_zoom_out,     // ] and [ by default, Andrés 2026-12-21; AUTO has no key)
     hotkey_zoom_auto,
     hotkey_screen_manager,          // SCREEN MANAGER, the views' layouts (F7: the switch-screens Fn key on most laptops)
     hotkey_quick_switch_previous,   // QUICK SWITCH: the primary view back and on (Page Up / Page Down,
@@ -469,7 +469,7 @@ struct InputFrame
 // Actions and hotkey modes (input_bindings.cpp)
 // ---------------------------------------------------------------------------
 
-// "pad.b", "ui.accept", "hotkey.quick_menu"... (for settings files).
+// "pad.b", "ui.accept", "hotkey.menu"... (for settings files).
 const char* input_action_name(InputAction action);
 bool        input_action_parse(const char* name, InputAction* action);
 
@@ -523,7 +523,7 @@ InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction 
 // The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), F10
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
-// Shift + F1 quick menu, F2 save, F3 ports, F4 load, Escape menu, Space fast
+// Shift + Escape or F1 menu, F2 save, F3 ports, F4 load, Space fast
 // forward, Enter pause, F11 grab mouse, F8 screenshot, Backspace the DVR).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
@@ -531,8 +531,8 @@ void input_default_keyboard_bindings(InputBindingSet* set);
 // bottom, A right, Y left, X top; triggers L2 / R2, stick clicks L3 / R3,
 // sticks analog). Interface: the d-pad only (the stick is added by hand),
 // accept = bottom, back = right, shoulders page, the left button (Y) opens
-// the menu bar's first menu. Hotkeys with HOTKEY ENABLE = Select: Start
-// quick menu, the left button menu, R save, L load, R2 fast forward, the top
+// the menu bar's first menu. Hotkeys with HOTKEY ENABLE = Select: the left
+// button or Start the menu, R save, L load, R2 fast forward, the top
 // button the ports board; REMAP = Start (held, watched by the frontend). The
 // cursor on the right stick, R2 its click / trigger, L2 the other button.
 void input_default_gamepad_bindings(InputBindingSet* set);

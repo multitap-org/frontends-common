@@ -515,9 +515,7 @@ static void test_remote_pads()
         input_update(system, 1916, &hotkey_frame);
         check(hotkey_frame.pressed[static_cast<uint32_t>(InputAction::hotkey_save_state)],
               "a remote pad on port 1 can SAVE STATE");
-        check(!hotkey_frame.pressed[static_cast<uint32_t>(InputAction::hotkey_quick_menu)] &&
-                  !hotkey_frame.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)],
-              "but not open the menus");
+        check(!hotkey_frame.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "but not open the menu");
     }
 
     // RetroPad packets (type 2): the phone mapped its controls itself; the
