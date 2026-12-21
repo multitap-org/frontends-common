@@ -119,7 +119,7 @@ static void run(Simulation* sim, RateControl* control, double seconds, double se
             sim->sum_queued_ms += queued_ms;
             sim->samples++;
         }
-        double correction = rate_control_update(control, queued_ms, elapsed, dry);
+        double correction = rate_control_update(control, queued_ms, elapsed, dry, false);
         // Resampled to the device: fewer frames when playing faster.
         sim->queued += FRAMES_PER_PUSH / (sim->base_speed * correction);
     }
@@ -226,13 +226,22 @@ static void test_auto_settles()
     run(&sim, &control, 1800.0, 0.0);
     check(control.target_ms == found && control.lowers == lowers && control.raises == 0, "and doesn't move in half an hour");
 
-    rate_control_update(&control, 0.0, 0.016, true);
+    rate_control_update(&control, 0.0, 0.016, true, false);
+    run(&sim, &control, 60.0, 0.0);
+    check(control.target_ms == found + RATE_CONTROL_AUTO_STEP_MS, "one underrun: one step up");
     run(&sim, &control, 600.0, 0.0);
-    check(control.settled && control.target_ms == found + RATE_CONTROL_AUTO_STEP_MS, "one underrun: one step up, kept");
+    check(control.settled && control.target_ms == found, "and a quiet while undoes it (2026-12-21)");
+
+    for (int lost = 0; lost < 20; lost++)   // lost frames: the loop stopped, the queue ran dry
+    {
+        rate_control_update(&control, 0.0, 0.033, true, true);
+        run(&sim, &control, 5.0, 0.0);
+    }
+    check(control.target_ms == found && control.raises == 1, "a stall doesn't raise it");
 
     for (int stall = 0; stall < 6; stall++)   // a machine busy for a while
     {
-        rate_control_update(&control, 0.0, 0.016, true);
+        rate_control_update(&control, 0.0, 0.016, true, false);
         run(&sim, &control, 2.0, 0.0);
     }
     double high = control.target_ms;
@@ -254,9 +263,9 @@ static void test_limits()
 
     // The correction never exceeds max_deviation, whatever the queue.
     rate_control_init(&control, 60, false, FLOOR_MS);
-    double fast = rate_control_update(&control, 10000.0, 0.016, false);
+    double fast = rate_control_update(&control, 10000.0, 0.016, false, false);
     rate_control_init(&control, 60, false, FLOOR_MS);
-    double slow = rate_control_update(&control, 0.0, 0.016, false);
+    double slow = rate_control_update(&control, 0.0, 0.016, false, false);
     check(fast <= 1.0 + RATE_CONTROL_DEFAULT_MAX_DEVIATION + 1e-12, "never faster than max_deviation");
     check(slow >= 1.0 - RATE_CONTROL_DEFAULT_MAX_DEVIATION - 1e-12, "never slower than max_deviation");
 
@@ -265,7 +274,7 @@ static void test_limits()
     rate_control_init(&control, 60, false, FLOOR_MS);
     for (int i = 0; i < 6000; i++)
     {
-        rate_control_update(&control, 200.0, 0.016, false);
+        rate_control_update(&control, 200.0, 0.016, false, false);
     }
     std::printf("anti-windup: integral %.3f after 96 s far above the target\n", control.integral);
     check(control.integral < 0.05, "the integral doesn't wind up while saturated");

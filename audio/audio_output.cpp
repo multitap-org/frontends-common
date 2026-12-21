@@ -429,18 +429,28 @@ static bool in_background(const AudioOutput* output, uint64_t now)
 // DRC (rate_control.h): more queued than the target -> play a little faster,
 // less -> slower. libsamplerate glides to the new ratio within the next
 // block (no step).
-static void update_rate_control(AudioOutput* output, int64_t queued_frames_now, bool underrun)
+// A stall: the time since the last push is well over what that push played
+// (a lost frame is twice it).
+constexpr double AUDIO_OUTPUT_STALL_BLOCKS = 1.75;
+
+static double since_last_push(AudioOutput* output)
 {
     uint64_t now = SDL_GetTicksNS();
     double elapsed = output->last_push_ns > 0 ? static_cast<double>(now - output->last_push_ns) / 1e9 : 0.0;
     output->last_push_ns = now;
+    return elapsed;
+}
+
+static void update_rate_control(AudioOutput* output, int64_t queued_frames_now, double elapsed, bool underrun, bool stalled)
+{
+    uint64_t now = SDL_GetTicksNS();
     if (!output->rate_control || in_background(output, now))
     {
         return;   // off, or the loop's timing means nothing now: keep the speed
     }
     double queued_ms = static_cast<double>(queued_frames_now) * 1000.0 / static_cast<double>(output->device_rate);
     double target_before = output->rate.target_ms;
-    output->current_ratio = output->base_ratio * rate_control_update(&output->rate, queued_ms, elapsed, underrun);
+    output->current_ratio = output->base_ratio * rate_control_update(&output->rate, queued_ms, elapsed, underrun, stalled);
     if (output->rate.target_ms != target_before)
     {
         SDL_LogInfo(SDL_LOG_CATEGORY_AUDIO, "Audio latency target: %.0f -> %.0f ms (automatic)", target_before,
@@ -456,6 +466,9 @@ void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frame
     }
 
     int64_t queued = queued_frames(output);
+    double elapsed = since_last_push(output);
+    double block = output->core_rate > 0.0 ? static_cast<double>(frames) / output->core_rate : 0.0;
+    bool stalled = output->started && block > 0.0 && elapsed > AUDIO_OUTPUT_STALL_BLOCKS * block;
 
     // Ran dry: the device played everything we had and is now playing silence
     // (an audible gap). Start again with a cushion so we don't hit it next frame.
@@ -489,12 +502,12 @@ void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frame
         output->underruns++;
         // Logged one by one: the timing pattern tells drift (evenly spaced)
         // from stalls (bursts, e.g. the window was hidden and vsync stopped).
-        SDL_LogInfo(SDL_LOG_CATEGORY_AUDIO, "Audio underrun #%llu at %.2f s",
+        SDL_LogInfo(SDL_LOG_CATEGORY_AUDIO, "Audio underrun #%llu at %.2f s%s",
                     static_cast<unsigned long long>(output->underruns),
-                    static_cast<double>(SDL_GetTicks()) / 1000.0);
+                    static_cast<double>(SDL_GetTicks()) / 1000.0, stalled ? " (a stall: the target stays)" : "");
     }
     output->started = true;
-    update_rate_control(output, queued, underrun);
+    update_rate_control(output, queued, elapsed, underrun, stalled);
 
     // Too far ahead (display faster than the core, or a burst of frames):
     // dropping this block keeps latency bounded at the cost of a click.

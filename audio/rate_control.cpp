@@ -86,6 +86,14 @@ static void adjust_target(RateControl* control, double queued_ms, double elapsed
     }
     if (control->settled)
     {
+        // Settled: after a long quiet stretch it looks again (a raise isn't kept for good).
+        control->quiet_seconds += elapsed_seconds;
+        if (control->quiet_seconds >= RATE_CONTROL_AUTO_RETRY_SECONDS)
+        {
+            control->settled = false;
+            control->quiet_seconds = 0.0;
+            control->low_water_ms = 1e9;
+        }
         return;
     }
     control->filled = control->filled || control->smoothed_ms >= control->target_ms - RATE_CONTROL_AUTO_STEP_MS;
@@ -104,9 +112,17 @@ static void adjust_target(RateControl* control, double queued_ms, double elapsed
     control->low_water_ms = 1e9;
 }
 
-double rate_control_update(RateControl* control, double queued_ms, double elapsed_seconds, bool underrun)
+double rate_control_update(RateControl* control, double queued_ms, double elapsed_seconds, bool underrun, bool stalled)
 {
     elapsed_seconds = clamp(elapsed_seconds, 0.0, 1.0);   // a long pause isn't a reason to swing
+    if (stalled && control->smoothed_ms >= 0.0)
+    {
+        // The loop stopped: this reading is the stall's, not the speed's. The
+        // same correction as before; nothing learned, the target as it was.
+        control->since_raise += elapsed_seconds;
+        double before = clamp((control->smoothed_ms - control->target_ms) / control->target_ms, -1.0, 1.0);
+        return 1.0 + control->max_deviation * clamp(PROPORTIONAL_GAIN * before + control->integral, -1.0, 1.0);
+    }
     if (control->automatic)
     {
         adjust_target(control, queued_ms, elapsed_seconds, underrun);
