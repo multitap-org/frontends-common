@@ -9,7 +9,8 @@
 // buttons and axes; input_bindings turns that into actions.
 //
 // Codes:
-//   keys     USB HID usage ids (SDL scancodes use the same numbers);
+//   keys     by character: a key that types one is INPUT_KEY_CHARACTER +
+//            that character, the others their USB HID usage id (see Keys);
 //   buttons  InputButton, by position (SDL's gamepad layout);
 //   axes     InputAxis, -1..1 (triggers 0..1);
 //   mouse    InputMouseButton (the wheel's two ways as taps), plus its
@@ -44,7 +45,16 @@ enum class InputMouseButton
 
 constexpr uint32_t INPUT_MOUSE_BUTTON_COUNT = static_cast<uint32_t>(InputMouseButton::count);
 
-constexpr uint32_t INPUT_KEY_COUNT = 512;
+// Keys are by the character they type, not by their place (Andrés,
+// 2026-12-21: "todo debe ser por carácter", or the names INPUT shows don't
+// match the keyboard). A key that types a character with no modifier is
+// INPUT_KEY_CHARACTER + that character: Latin-1, in lower case ('z', '[',
+// 'ñ'). The others (F1, Return, Escape, Backspace, Tab, Space, the arrows,
+// Shift, the keypad's...) keep their USB HID usage id, below it, which is
+// the same on every layout. A key whose character is not Latin-1 (a Cyrillic
+// letter) counts as the character the US layout has in its place.
+constexpr uint32_t INPUT_KEY_CHARACTER = 512;
+constexpr uint32_t INPUT_KEY_COUNT = INPUT_KEY_CHARACTER + 256;
 
 enum class InputButton
 {
@@ -240,7 +250,7 @@ bool input_devices_ignored(const InputDevice* device);
 enum class InputSourceType
 {
     none,
-    key,          // code = HID usage
+    key,          // code = a character key or a HID usage (INPUT_KEY_CHARACTER)
     button,       // code = InputButton
     axis_plus,    // code = InputAxis, the positive half
     axis_minus,   // the negative half
@@ -267,10 +277,29 @@ bool input_source_equal(InputSource a, InputSource b);
 // buttons: 0 or 1; taps count as 1).
 float input_source_value(const InputDevice* device, InputSource source);
 
-// "key:Z", "key:Return", "button:south", "axis:left_x+", "axis:right_trigger+".
-// Unknown key codes are written as numbers ("key:#231"). False if it doesn't fit.
+// "key:Z", "key:[", "key:Ñ", "key:Return", "button:south", "axis:left_x+",
+// "axis:right_trigger+". Keys with no name are written as their HID usage
+// ("key:#101"). False if it doesn't fit.
+// Older files had keys by place: "key:#29" (a HID usage) and the names of
+// the US layout's places ("key:LeftBracket", "key:Minus"). They are read as
+// the character the US layout has there ('z', '[', '-').
 bool input_source_format(InputSource source, char* out, size_t out_size);
 bool input_source_parse(const char* text, InputSource* source);
 
-// The name a key has in the text form ("Z", "Return", "F1"...), or nullptr.
+// The name a key has in the text form and in the UI: the character itself,
+// letters in upper case ("Z", "[", "Ñ"), or the key's name ("Return",
+// "F1"...). Nullptr if it has none.
 const char* input_key_name(uint32_t code);
+
+// The code of the key that types `character` (any case: 'Z' and 'z' are
+// one key). 0 if it is not a printable Latin-1 character; a space is the
+// Space key (its HID usage).
+uint16_t input_key_character(uint32_t character);
+
+// The character of a character key (lower case), 0 for the others.
+uint32_t input_key_character_of(uint32_t code);
+
+// A HID usage as the US layout reads it: 29 (the Z place) is 'z', 47 is
+// '['; a usage of a key with no character (F1, the arrows) stays itself.
+// For old files, and for keys whose character is not Latin-1.
+uint16_t input_key_from_us_usage(uint32_t usage);

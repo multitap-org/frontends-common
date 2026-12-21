@@ -19,6 +19,66 @@ static InputSdlGamepad* find_gamepad(InputSdl* sdl, SDL_JoystickID id)
     return nullptr;
 }
 
+uint16_t input_sdl_key_code(uint32_t scancode)
+{
+    if (scancode == 0 || scancode >= INPUT_SDL_SCANCODE_COUNT)
+    {
+        return 0;
+    }
+    // With no modifier: SDL's key.key has them (Shift + 1 is '!'), and the
+    // press and the release must be one key, whatever was held between.
+    SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(scancode), SDL_KMOD_NONE, true);
+    if ((key & SDLK_SCANCODE_MASK) != 0)
+    {
+        uint32_t usage = key & ~SDLK_SCANCODE_MASK;   // a key with no character: its HID usage
+        return static_cast<uint16_t>(usage < INPUT_KEY_CHARACTER ? usage : 0);
+    }
+    // SDL gives these control characters; they are keys by name.
+    switch (key)
+    {
+    case SDLK_RETURN:
+        return 40;
+    case SDLK_ESCAPE:
+        return 41;
+    case SDLK_BACKSPACE:
+        return 42;
+    case SDLK_TAB:
+        return 43;
+    case SDLK_SPACE:
+        return 44;
+    case SDLK_DELETE:
+        return 76;
+    default:
+        break;
+    }
+    uint16_t code = input_key_character(key);
+    // Not Latin-1, or nothing (a dead key on some systems): the character
+    // the US layout has in its place.
+    return code != 0 ? code : input_key_from_us_usage(scancode);
+}
+
+void input_sdl_keyboard_codes(bool* keys, uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++)
+    {
+        keys[i] = false;
+    }
+    int state_count = 0;
+    const bool* state = SDL_GetKeyboardState(&state_count);
+    for (int s = 0; state != nullptr && s < state_count; s++)
+    {
+        if (!state[s])
+        {
+            continue;
+        }
+        uint16_t code = input_sdl_key_code(static_cast<uint32_t>(s));
+        if (code != 0 && code < count)
+        {
+            keys[code] = true;
+        }
+    }
+}
+
 bool input_sdl_has_face_buttons(SDL_Gamepad* gamepad)
 {
     return SDL_GamepadHasButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH) && SDL_GamepadHasButton(gamepad, SDL_GAMEPAD_BUTTON_EAST);
@@ -277,11 +337,25 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
         {
             break;
         }
-        input_devices_set_code(&system->devices, sdl->keyboard_device, static_cast<uint32_t>(event->key.scancode), down);
+        uint32_t scancode = static_cast<uint32_t>(event->key.scancode);
+        if (scancode >= INPUT_SDL_SCANCODE_COUNT)
+        {
+            break;
+        }
+        uint16_t code = down || sdl->key_codes[scancode] == 0 ? input_sdl_key_code(scancode) : sdl->key_codes[scancode];
+        sdl->key_codes[scancode] = down ? code : 0;
+        if (code != 0)
+        {
+            input_devices_set_code(&system->devices, sdl->keyboard_device, code, down);
+        }
         break;
     }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         input_devices_release_all(&system->devices, sdl->keyboard_device);
+        for (uint32_t s = 0; s < INPUT_SDL_SCANCODE_COUNT; s++)
+        {
+            sdl->key_codes[s] = 0;
+        }
         for (size_t m = 0; m < sdl->mice.size(); m++)
         {
             input_devices_release_all(&system->devices, sdl->mice[m].device);

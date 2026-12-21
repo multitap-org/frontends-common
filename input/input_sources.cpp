@@ -56,15 +56,12 @@ struct KeyName
     const char* name;
 };
 
-// HID usage ids (the keyboard page).
+// The keys that type no character, by HID usage id (the keyboard page): the
+// same on every layout. Return, Escape, Backspace, Tab and Space are here
+// too (SDL gives them control characters), and the keypad's keys (its own,
+// whatever they type).
 static const KeyName KEY_NAMES[] = {
-    {4, "A"}, {5, "B"}, {6, "C"}, {7, "D"}, {8, "E"}, {9, "F"}, {10, "G"}, {11, "H"}, {12, "I"},
-    {13, "J"}, {14, "K"}, {15, "L"}, {16, "M"}, {17, "N"}, {18, "O"}, {19, "P"}, {20, "Q"}, {21, "R"},
-    {22, "S"}, {23, "T"}, {24, "U"}, {25, "V"}, {26, "W"}, {27, "X"}, {28, "Y"}, {29, "Z"},
-    {30, "1"}, {31, "2"}, {32, "3"}, {33, "4"}, {34, "5"}, {35, "6"}, {36, "7"}, {37, "8"}, {38, "9"}, {39, "0"},
     {40, "Return"}, {41, "Escape"}, {42, "Backspace"}, {43, "Tab"}, {44, "Space"},
-    {45, "Minus"}, {46, "Equals"}, {47, "LeftBracket"}, {48, "RightBracket"}, {49, "Backslash"},
-    {51, "Semicolon"}, {52, "Apostrophe"}, {53, "Grave"}, {54, "Comma"}, {55, "Period"}, {56, "Slash"},
     {57, "CapsLock"},
     {58, "F1"}, {59, "F2"}, {60, "F3"}, {61, "F4"}, {62, "F5"}, {63, "F6"}, {64, "F7"}, {65, "F8"},
     {66, "F9"}, {67, "F10"}, {68, "F11"}, {69, "F12"},
@@ -77,6 +74,139 @@ static const KeyName KEY_NAMES[] = {
     {228, "RightCtrl"}, {229, "RightShift"}, {230, "RightAlt"}, {231, "RightGui"},
 };
 constexpr size_t KEY_NAME_COUNT = sizeof(KEY_NAMES) / sizeof(KEY_NAMES[0]);
+
+struct KeyPlace
+{
+    uint16_t    usage;
+    char        character;
+    const char* old_name;   // its name in files from before keys were by character (nullptr: a letter or digit's own)
+};
+
+// The US layout's characters by HID usage, for old files ("key:#47",
+// "key:LeftBracket") and for keys whose character isn't Latin-1. The two ISO
+// keys (50 and 100) are the US layout's backslash, as SDL's default keymap.
+static const KeyPlace US_PLACES[] = {
+    {45, '-', "Minus"}, {46, '=', "Equals"}, {47, '[', "LeftBracket"}, {48, ']', "RightBracket"},
+    {49, '\\', "Backslash"}, {50, '\\', nullptr}, {51, ';', "Semicolon"}, {52, '\'', "Apostrophe"},
+    {53, '`', "Grave"}, {54, ',', "Comma"}, {55, '.', "Period"}, {56, '/', "Slash"}, {100, '\\', nullptr},
+};
+constexpr size_t US_PLACE_COUNT = sizeof(US_PLACES) / sizeof(US_PLACES[0]);
+
+// Latin-1's printable characters (no space, no soft hyphen).
+static constexpr bool printable_latin1(uint32_t c)
+{
+    return (c > 0x20 && c < 0x7f) || (c >= 0xa1 && c <= 0xff && c != 0xad);
+}
+
+static constexpr uint32_t lower_latin1(uint32_t c)
+{
+    bool upper = (c >= 'A' && c <= 'Z') || (c >= 0xc0 && c <= 0xde && c != 0xd7);
+    return upper ? c + 0x20 : c;
+}
+
+static constexpr uint32_t upper_latin1(uint32_t c)
+{
+    bool lower = (c >= 'a' && c <= 'z') || (c >= 0xe0 && c <= 0xfe && c != 0xf7);
+    return lower ? c - 0x20 : c;
+}
+
+// Each character key's name: the character in upper case, in UTF-8.
+struct KeyCharacterNames
+{
+    char names[256][4] = {};
+};
+
+static constexpr KeyCharacterNames key_character_names()
+{
+    KeyCharacterNames table = {};
+    for (uint32_t c = 0; c < 256; c++)
+    {
+        if (!printable_latin1(c))
+        {
+            continue;
+        }
+        uint32_t u = upper_latin1(c);
+        if (u < 0x80)
+        {
+            table.names[c][0] = static_cast<char>(u);
+        }
+        else
+        {
+            table.names[c][0] = static_cast<char>(0xc0 | (u >> 6));
+            table.names[c][1] = static_cast<char>(0x80 | (u & 0x3f));
+        }
+    }
+    return table;
+}
+
+static constexpr KeyCharacterNames KEY_CHARACTER_NAMES = key_character_names();
+
+uint16_t input_key_character(uint32_t character)
+{
+    if (character == ' ')
+    {
+        return 44;   // Space
+    }
+    if (!printable_latin1(character))
+    {
+        return 0;
+    }
+    return static_cast<uint16_t>(INPUT_KEY_CHARACTER + lower_latin1(character));
+}
+
+uint32_t input_key_character_of(uint32_t code)
+{
+    if (code < INPUT_KEY_CHARACTER || code >= INPUT_KEY_COUNT)
+    {
+        return 0;
+    }
+    return code - INPUT_KEY_CHARACTER;
+}
+
+uint16_t input_key_from_us_usage(uint32_t usage)
+{
+    if (usage >= 4 && usage <= 29)
+    {
+        return input_key_character('a' + (usage - 4));
+    }
+    if (usage >= 30 && usage <= 38)
+    {
+        return input_key_character('1' + (usage - 30));
+    }
+    if (usage == 39)
+    {
+        return input_key_character('0');
+    }
+    for (size_t i = 0; i < US_PLACE_COUNT; i++)
+    {
+        if (US_PLACES[i].usage == usage)
+        {
+            return input_key_character(static_cast<uint32_t>(US_PLACES[i].character));
+        }
+    }
+    return static_cast<uint16_t>(usage < INPUT_KEY_CHARACTER ? usage : 0);
+}
+
+// One character in UTF-8 and nothing after it (Latin-1 needs at most two
+// bytes); 0 if the text is something else.
+static uint32_t single_character(const char* text)
+{
+    uint32_t first = static_cast<unsigned char>(text[0]);
+    if (first == 0)
+    {
+        return 0;
+    }
+    if (first < 0x80)
+    {
+        return text[1] == '\0' ? first : 0;
+    }
+    uint32_t second = static_cast<unsigned char>(text[1]);
+    if ((first & 0xe0) != 0xc0 || (second & 0xc0) != 0x80 || text[2] != '\0')
+    {
+        return 0;
+    }
+    return ((first & 0x1f) << 6) | (second & 0x3f);
+}
 
 static const char* const BUTTON_NAMES[INPUT_BUTTON_COUNT] = {
     "south", "east", "west", "north", "back", "guide", "start", "left_stick", "right_stick",
@@ -94,6 +224,11 @@ static const char* const MOUSE_BUTTON_NAMES[INPUT_MOUSE_BUTTON_COUNT] = {
 
 const char* input_key_name(uint32_t code)
 {
+    uint32_t character = input_key_character_of(code);
+    if (character != 0)
+    {
+        return KEY_CHARACTER_NAMES.names[character][0] != '\0' ? KEY_CHARACTER_NAMES.names[character] : nullptr;
+    }
     for (size_t i = 0; i < KEY_NAME_COUNT; i++)
     {
         if (KEY_NAMES[i].code == code)
@@ -116,6 +251,10 @@ static bool format_control(InputSource source, char* out, size_t out_size)
     case InputSourceType::key:
     {
         const char* name = input_key_name(source.code);
+        if (name == nullptr && source.code >= INPUT_KEY_CHARACTER)
+        {
+            return false;   // (no character key is without a name)
+        }
         written = name != nullptr ? std::snprintf(out, out_size, "key:%s", name)
                                   : std::snprintf(out, out_size, "key:#%u", static_cast<unsigned>(source.code));
         break;
@@ -186,17 +325,19 @@ static bool parse_control(const char* text, InputSource* source)
     if (std::strncmp(text, "key:", 4) == 0)
     {
         const char* name = text + 4;
-        if (name[0] == '#')
+        if (name[0] == '#' && name[1] >= '0' && name[1] <= '9')
         {
+            // A HID usage: a key with no name, or a key by place from an
+            // older file (read as the US layout's character there).
             char* end = nullptr;
-            unsigned long code = std::strtoul(name + 1, &end, 10);
-            if (end == name + 1 || *end != '\0' || code >= INPUT_KEY_COUNT)
+            unsigned long usage = std::strtoul(name + 1, &end, 10);
+            if (*end != '\0' || usage >= INPUT_KEY_CHARACTER)
             {
                 return false;
             }
             source->type = InputSourceType::key;
-            source->code = static_cast<uint16_t>(code);
-            return true;
+            source->code = input_key_from_us_usage(static_cast<uint32_t>(usage));
+            return source->code != 0;
         }
         for (size_t i = 0; i < KEY_NAME_COUNT; i++)
         {
@@ -207,7 +348,23 @@ static bool parse_control(const char* text, InputSource* source)
                 return true;
             }
         }
-        return false;
+        for (size_t i = 0; i < US_PLACE_COUNT; i++)
+        {
+            if (US_PLACES[i].old_name != nullptr && std::strcmp(US_PLACES[i].old_name, name) == 0)
+            {
+                source->type = InputSourceType::key;
+                source->code = input_key_character(static_cast<uint32_t>(US_PLACES[i].character));
+                return true;
+            }
+        }
+        uint16_t code = input_key_character(single_character(name));
+        if (code == 0)
+        {
+            return false;
+        }
+        source->type = InputSourceType::key;
+        source->code = code;
+        return true;
     }
     if (std::strncmp(text, "button:", 7) == 0)
     {
@@ -258,9 +415,16 @@ static bool parse_control(const char* text, InputSource* source)
 }
 
 // "<control>@<percent>" (the percent optional).
+// Where a suffix ('@' or '*') may start: after "key:" and the key's first
+// byte, which may be that very character ("key:*", "key:@50").
+static const char* suffix_search_start(const char* text)
+{
+    return std::strncmp(text, "key:", 4) == 0 && text[4] != '\0' ? text + 5 : text;
+}
+
 static bool parse_with_percent(const char* text, InputSource* source)
 {
-    const char* at = std::strchr(text, '@');
+    const char* at = std::strchr(suffix_search_start(text), '@');
     if (at == nullptr)
     {
         return parse_control(text, source);
@@ -285,7 +449,7 @@ static bool parse_with_percent(const char* text, InputSource* source)
 bool input_source_parse(const char* text, InputSource* source)
 {
     // "...*<frames>": the turbo apart.
-    const char* star = std::strchr(text, '*');
+    const char* star = std::strchr(suffix_search_start(text), '*');
     if (star == nullptr)
     {
         return parse_with_percent(text, source);

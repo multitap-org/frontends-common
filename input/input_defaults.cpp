@@ -15,10 +15,14 @@ static InputSource key(uint16_t code)
     return source;
 }
 
-// HID usage ids for the defaults.
-constexpr uint16_t HID_A = 4, HID_E = 8, HID_Q = 20, HID_R = 21, HID_S = 22, HID_W = 26, HID_X = 27, HID_Z = 29;
-constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44, HID_MINUS = 45,
-                   HID_EQUALS = 46, HID_LEFT_BRACKET = 47, HID_RIGHT_BRACKET = 48;
+// A character key (by the character it types, input_devices.h).
+static InputSource char_key(char character)
+{
+    return key(input_key_character(static_cast<unsigned char>(character)));
+}
+
+// HID usage ids of the keys with no character, for the defaults.
+constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44;
 constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F6 = 63, HID_F7 = 64, HID_F8 = 65, HID_F9 = 66, HID_F10 = 67, HID_F11 = 68;
 constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
@@ -33,14 +37,14 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::pad_down, key(HID_DOWN));
     input_bind(set, InputAction::pad_left, key(HID_LEFT));
     input_bind(set, InputAction::pad_right, key(HID_RIGHT));
-    input_bind(set, InputAction::pad_a, key(HID_X));
-    input_bind(set, InputAction::pad_b, key(HID_Z));
-    input_bind(set, InputAction::pad_x, key(HID_S));
-    input_bind(set, InputAction::pad_y, key(HID_A));
-    input_bind(set, InputAction::pad_l, key(HID_Q));
-    input_bind(set, InputAction::pad_r, key(HID_W));
-    input_bind(set, InputAction::pad_l2, key(HID_E));
-    input_bind(set, InputAction::pad_r2, key(HID_R));
+    input_bind(set, InputAction::pad_a, char_key('x'));
+    input_bind(set, InputAction::pad_b, char_key('z'));
+    input_bind(set, InputAction::pad_x, char_key('s'));
+    input_bind(set, InputAction::pad_y, char_key('a'));
+    input_bind(set, InputAction::pad_l, char_key('q'));
+    input_bind(set, InputAction::pad_r, char_key('w'));
+    input_bind(set, InputAction::pad_l2, char_key('e'));
+    input_bind(set, InputAction::pad_r2, char_key('r'));
     input_bind(set, InputAction::pad_start, key(HID_RETURN));
     input_bind(set, InputAction::pad_select, key(HID_RIGHT_SHIFT));
     input_bind(set, InputAction::gun_start, key(HID_RETURN));
@@ -77,8 +81,8 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_rewind, key(HID_BACKSPACE));
     input_bind(set, InputAction::hotkey_screenshot, key(HID_F8));   // RetroArch's key for it
     // The interface's size a step down / up (Andrés, 2026-12-21): [ and ].
-    input_bind(set, InputAction::hotkey_zoom_out, key(HID_LEFT_BRACKET));
-    input_bind(set, InputAction::hotkey_zoom_in, key(HID_RIGHT_BRACKET));
+    input_bind(set, InputAction::hotkey_zoom_out, char_key('['));
+    input_bind(set, InputAction::hotkey_zoom_in, char_key(']'));
     // SCREEN MANAGER: F7, usually the switch-screens Fn key on Windows laptops
     // (Andrés, 2026-12-13). QUICK SWITCH: Page Up / Page Down (Andrés,
     // 2026-12-13); in the INTERFACE layer they stay the pages' keys.
@@ -86,11 +90,13 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_quick_switch_previous, key(HID_PAGE_UP));
     input_bind(set, InputAction::hotkey_quick_switch_next, key(HID_PAGE_DOWN));
     input_bind(set, InputAction::hotkey_statistics, key(HID_F6));
-    // VOLUME: + and - (Andrés, 2026-12-04): the main row's = (+ with Shift,
-    // the modifier, on most layouts) and -, and the keypad's. ZOOM: none.
-    input_bind(set, InputAction::hotkey_volume_up, key(HID_EQUALS));
+    // VOLUME: + and - (Andrés, 2026-12-04): the characters = (+ with Shift,
+    // the modifier, on the US layout) and -, and the keypad's own keys.
+    // Keys are by character: a layout that types = or [ only with Shift or
+    // AltGr (Spanish) has no key for it.
+    input_bind(set, InputAction::hotkey_volume_up, char_key('='));
     input_bind(set, InputAction::hotkey_volume_up, key(HID_KEYPAD_PLUS));
-    input_bind(set, InputAction::hotkey_volume_down, key(HID_MINUS));
+    input_bind(set, InputAction::hotkey_volume_down, char_key('-'));
     input_bind(set, InputAction::hotkey_volume_down, key(HID_KEYPAD_MINUS));
 }
 

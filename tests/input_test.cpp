@@ -29,7 +29,7 @@ static void check(bool condition, const char* what)
     }
 }
 
-constexpr uint32_t HID_Z = 29, HID_X = 27, HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
+constexpr uint32_t KEY_Z = INPUT_KEY_CHARACTER + 'z', KEY_X = INPUT_KEY_CHARACTER + 'x', HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
 constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67, HID_TAB = 43, HID_F3 = 60;
 constexpr uint32_t PAD_BIT_B = 1u << 0, PAD_BIT_START = 1u << 3, PAD_BIT_A = 1u << 8;
 
@@ -158,7 +158,7 @@ static void test_keyboard_join_and_play()
     input_add_controller(system, keyboard, "Keyboard", &keys);
     InputFrame out = {};
 
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 0, &out);
     check(out.pad_buttons[0] == 0, "keyboard: nothing before joining");
 
@@ -200,8 +200,8 @@ static void test_keyboard_join_and_play()
     frame(system, 60, &out);
 
     // A tap shorter than a frame still counts once.
-    input_devices_set_code(&system->devices, keyboard, HID_X, true);
-    input_devices_set_code(&system->devices, keyboard, HID_X, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_X, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_X, false);
     frame(system, 64, &out);
     check((out.pad_buttons[0] & PAD_BIT_A) != 0, "keyboard: a short tap counts");
     frame(system, 80, &out);
@@ -219,16 +219,16 @@ static void test_keyboard_join_and_play()
     frame(system, 128, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: Shift + F1 is the menu");
     check(system->controllers[0].layer == InputLayer::hotkey, "keyboard: in the HOTKEY layer with Shift");
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 144, &out);
     check(out.pad_buttons[0] == 0, "keyboard: no RetroPad in the HOTKEY layer");
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     frame(system, 160, &out);
     check(out.pad_buttons[0] == 0, "keyboard: back in the game, Z held since the switch is ignored");
-    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
     frame(system, 176, &out);
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 192, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) != 0, "keyboard: pressed again, it plays");
     delete system;
@@ -303,10 +303,10 @@ static void test_keyboard_game_focus()
     check(!out.pressed[menu] && system->controllers[0].layer == InputLayer::game, "focus on: Shift + F1 is no hotkey either");
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
     input_devices_set_code(&system->devices, keyboard, HID_F1, false);
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 256, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) != 0, "focus on: Z still plays B");
-    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
     frame(system, 272, &out);
 
     // Off again: F1 is the menu.
@@ -459,11 +459,11 @@ static void test_shared_port_and_reconnects()
     InputFrame out = {};
 
     // The keyboard is put on port 1 without joining.
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 0, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) != 0 && input_port_has(system, 0, keyboard_controller) && system->ports[0].size() == 1,
           "shared: the keyboard is on port 1");
-    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
 
     // A gamepad does nothing until START; then it's on port 1 too.
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::south), true);
@@ -475,11 +475,11 @@ static void test_shared_port_and_reconnects()
     check(out.joined_port == 0 && input_port_has(system, 0, pad_controller), "shared: the gamepad joins port 1 (only the keyboard there)");
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::start), false);
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::east), true);
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 48, &out);
     check((out.pad_buttons[0] & (PAD_BIT_A | PAD_BIT_B)) == (PAD_BIT_A | PAD_BIT_B), "shared: both press port 1");
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::east), false);
-    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
 
     // Joining works with the UI up; only port 1's gamepad drives the UI.
     system->settings.ui_active = true;
@@ -502,10 +502,10 @@ static void test_shared_port_and_reconnects()
 
     // Without sharing, the keyboard needs START.
     system->settings.keyboard_shares_port1 = false;
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 112, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) == 0, "not shared: the keyboard plays only after joining");
-    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
     frame(system, 128, &out);
     check(!input_port_has(system, 0, keyboard_controller) && input_port_has(system, 1, keyboard_controller),
@@ -1008,16 +1008,16 @@ static void test_menus_and_defaults()
     check(input_controller_port(system, controller) == 0, "menus: START joins with the UI up too");
     check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "menus: F1 alone is no hotkey in the UI either");
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 16, &out);
     check(out.pad_buttons[0] == 0, "menus: the keyboard doesn't play");
     system->settings.ui_active = false;
     frame(system, 32, &out);
     check(out.pad_buttons[0] == 0, "menus closed: quiet while Z is still held");
-    input_devices_set_code(&system->devices, keyboard, HID_Z, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);   // START, a RetroPad button too
     frame(system, 48, &out);
-    input_devices_set_code(&system->devices, keyboard, HID_Z, true);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 64, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) != 0, "menus closed: it plays again once let go");
 
@@ -1094,17 +1094,17 @@ static void test_menus_and_defaults()
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
           "defaults: QUICK SWITCH is Page Up / Page Down");
-    check(input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(46)) &&
+    check(input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(input_key_character('='))) &&
               input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(87)),
           "defaults: VOLUME UP is = and the keypad's +");
-    check(input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(45)) &&
+    check(input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(input_key_character('-'))) &&
               input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(86)),
           "defaults: VOLUME DOWN is - and the keypad's -");
     check(input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_up)]) == 0 &&
               input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_down)]) == 0,
           "defaults: VOLUME UP / DOWN have no gamepad button");
-    check(input_is_bound(&keys, InputAction::hotkey_zoom_out, key_source(47)) &&
-              input_is_bound(&keys, InputAction::hotkey_zoom_in, key_source(48)),
+    check(input_is_bound(&keys, InputAction::hotkey_zoom_out, key_source(input_key_character('['))) &&
+              input_is_bound(&keys, InputAction::hotkey_zoom_in, key_source(input_key_character(']'))),
           "defaults: ZOOM OUT / IN are [ and ]");
     for (uint32_t a = static_cast<uint32_t>(InputAction::hotkey_zoom_in); a <= static_cast<uint32_t>(InputAction::hotkey_zoom_auto); a++)
     {
@@ -1891,6 +1891,92 @@ static void test_pad_positions()
           "pad: sticks");
 }
 
+// Keys by character (Andrés, 2026-12-21): their names and text form, and
+// the keys by place of older files read as the US layout's characters.
+static bool key_text(const char* text, uint32_t code, const char* written)
+{
+    InputSource source = {};
+    char out[64] = {};
+    return input_source_parse(text, &source) && source.type == InputSourceType::key && source.code == code &&
+           input_source_format(source, out, sizeof(out)) && std::strcmp(out, written) == 0;
+}
+
+static void test_key_characters()
+{
+    check(input_key_character('Z') == KEY_Z && input_key_character('z') == KEY_Z, "keys: a letter in either case is one key");
+    check(input_key_character(' ') == 44, "keys: a space is the Space key");
+    check(input_key_character(0x7f) == 0 && input_key_character(0x100) == 0 && input_key_character(0) == 0,
+          "keys: no code for what isn't printable Latin-1");
+    check(input_key_character_of(KEY_Z) == 'z' && input_key_character_of(HID_F1) == 0, "keys: the character back");
+    check(input_key_character(0xd1) == input_key_character(0xf1), "keys: Ñ and ñ are one key");
+    check(std::strcmp(input_key_name(input_key_character(0xf1)), "\xc3\x91") == 0, "keys: ñ is named Ñ");
+    check(std::strcmp(input_key_name(input_key_character('[')), "[") == 0, "keys: [ is named [");
+    check(std::strcmp(input_key_name(HID_F1), "F1") == 0 && input_key_name(29) == nullptr,
+          "keys: F1 keeps its name; a letter's old place has none");
+
+    // Round trips.
+    check(key_text("key:Z", KEY_Z, "key:Z"), "keys: Z");
+    check(key_text("key:z", KEY_Z, "key:Z"), "keys: z read as Z");
+    check(key_text("key:[", INPUT_KEY_CHARACTER + '[', "key:["), "keys: [");
+    check(key_text("key:]", INPUT_KEY_CHARACTER + ']', "key:]"), "keys: ]");
+    check(key_text("key:=", INPUT_KEY_CHARACTER + '=', "key:="), "keys: =");
+    check(key_text("key:-", INPUT_KEY_CHARACTER + '-', "key:-"), "keys: -");
+    check(key_text("key:+", INPUT_KEY_CHARACTER + '+', "key:+"), "keys: +");
+    check(key_text("key:#", INPUT_KEY_CHARACTER + '#', "key:#"), "keys: # (a German key)");
+    check(key_text("key:\xc3\xb1", INPUT_KEY_CHARACTER + 0xf1, "key:\xc3\x91"), "keys: ñ read and written as Ñ");
+    check(key_text("key:\xc2\xb4", INPUT_KEY_CHARACTER + 0xb4, "key:\xc2\xb4"), "keys: the acute accent (Spanish)");
+    check(key_text("key:Return", HID_RETURN, "key:Return"), "keys: Return");
+    check(key_text("key:Space", 44, "key:Space"), "keys: Space");
+    check(key_text("key:LeftShift", HID_LEFT_SHIFT, "key:LeftShift"), "keys: Left Shift");
+    check(key_text("key:KeypadMinus", 86, "key:KeypadMinus"), "keys: the keypad's - stays its own");
+    InputSource source = {};
+    char out[64] = {};
+    check(input_source_parse("key:**3", &source) && source.code == INPUT_KEY_CHARACTER + '*' && source.turbo == 3 &&
+              input_source_format(source, out, sizeof(out)) && std::strcmp(out, "key:**3") == 0,
+          "keys: * with turbo");
+    check(input_source_parse("key:@@50", &source) && source.code == INPUT_KEY_CHARACTER + '@' && source.percent == 50 &&
+              input_source_format(source, out, sizeof(out)) && std::strcmp(out, "key:@@50") == 0,
+          "keys: @ at a percent");
+    check(input_source_parse("key:[*2", &source) && source.code == INPUT_KEY_CHARACTER + '[' && source.turbo == 2,
+          "keys: [ with turbo");
+    check(!input_source_parse("key:ZZ", &source) && !input_source_parse("key:\xc4\x9b", &source) &&
+              !input_source_parse("key:", &source),
+          "keys: two characters, one outside Latin-1, nothing: refused");
+
+    // Older files: keys by place.
+    check(key_text("key:#29", KEY_Z, "key:Z"), "migration: #29 (the Z place) is Z");
+    check(key_text("key:#47", INPUT_KEY_CHARACTER + '[', "key:["), "migration: #47 is [");
+    check(key_text("key:#30", INPUT_KEY_CHARACTER + '1', "key:1"), "migration: #30 is 1");
+    check(key_text("key:#39", INPUT_KEY_CHARACTER + '0', "key:0"), "migration: #39 is 0");
+    check(key_text("key:#58", HID_F1, "key:F1"), "migration: #58 is F1");
+    check(key_text("key:#101", 101, "key:#101"), "migration: a key with no name stays a number");
+    check(key_text("key:LeftBracket", INPUT_KEY_CHARACTER + '[', "key:["), "migration: LeftBracket is [");
+    check(key_text("key:RightBracket", INPUT_KEY_CHARACTER + ']', "key:]"), "migration: RightBracket is ]");
+    check(key_text("key:Minus", INPUT_KEY_CHARACTER + '-', "key:-"), "migration: Minus is -");
+    check(key_text("key:Equals", INPUT_KEY_CHARACTER + '=', "key:="), "migration: Equals is =");
+    check(key_text("key:Backslash", INPUT_KEY_CHARACTER + '\\', "key:\\"), "migration: Backslash is \\");
+    check(key_text("key:Semicolon", INPUT_KEY_CHARACTER + ';', "key:;"), "migration: Semicolon is ;");
+    check(key_text("key:Apostrophe", INPUT_KEY_CHARACTER + '\'', "key:'"), "migration: Apostrophe is '");
+    check(key_text("key:Grave", INPUT_KEY_CHARACTER + '`', "key:`"), "migration: Grave is `");
+    check(key_text("key:Comma", INPUT_KEY_CHARACTER + ',', "key:,"), "migration: Comma is ,");
+    check(key_text("key:Period", INPUT_KEY_CHARACTER + '.', "key:."), "migration: Period is .");
+    check(key_text("key:Slash", INPUT_KEY_CHARACTER + '/', "key:/"), "migration: Slash is /");
+    check(input_key_from_us_usage(4) == input_key_character('a') && input_key_from_us_usage(82) == HID_UP,
+          "migration: A's place is A, Up stays Up");
+
+    // The defaults by character.
+    InputBindingSet keys;
+    input_default_keyboard_bindings(&keys);
+    InputSource zoom_out = {};
+    zoom_out.type = InputSourceType::key;
+    zoom_out.code = input_key_character('[');
+    InputSource b = {};
+    b.type = InputSourceType::key;
+    b.code = KEY_Z;
+    check(input_is_bound(&keys, InputAction::hotkey_zoom_out, zoom_out) && input_is_bound(&keys, InputAction::pad_b, b),
+          "defaults: ZOOM OUT on [, B on Z");
+}
+
 // Conflicts: two actions on one control that would fire together.
 static void test_conflicts()
 {
@@ -1944,30 +2030,30 @@ static void test_keyboard_pad_buttons()
 {
     InputBindingSet keys;
     input_default_keyboard_bindings(&keys);
-    bool down[512] = {};
-    check(input_keyboard_pad_buttons(&keys, down, 512) == 0, "keyboard pad: nothing down");
-    down[27] = true;    // X = A
-    down[40] = true;    // Enter = START
-    down[229] = true;   // Right Shift = SELECT
+    bool down[INPUT_KEY_COUNT] = {};
+    check(input_keyboard_pad_buttons(&keys, down, INPUT_KEY_COUNT) == 0, "keyboard pad: nothing down");
+    down[KEY_X] = true;   // X = A
+    down[40] = true;      // Enter = START
+    down[229] = true;     // Right Shift = SELECT
     uint16_t expected = static_cast<uint16_t>(pad_bit(InputAction::pad_a) | pad_bit(InputAction::pad_start) |
                                               pad_bit(InputAction::pad_select));
-    check(input_keyboard_pad_buttons(&keys, down, 512) == expected, "keyboard pad: X Enter RShift = A START SELECT");
-    check(input_keyboard_pad_buttons(&keys, down, 100) ==
-              static_cast<uint16_t>(pad_bit(InputAction::pad_a) | pad_bit(InputAction::pad_start)),
+    check(input_keyboard_pad_buttons(&keys, down, INPUT_KEY_COUNT) == expected, "keyboard pad: X Enter RShift = A START SELECT");
+    check(input_keyboard_pad_buttons(&keys, down, 300) ==
+              static_cast<uint16_t>(pad_bit(InputAction::pad_start) | pad_bit(InputAction::pad_select)),
           "keyboard pad: a key past key_count is not read");
 
-    down[27] = false;
+    down[KEY_X] = false;
     down[40] = false;
     down[229] = false;
     input_unbind_all(&keys, InputAction::pad_b);
     InputSource j = {};
     j.type = InputSourceType::key;
-    j.code = 13;   // J
+    j.code = input_key_character('j');
     input_bind(&keys, InputAction::pad_b, j);
-    down[29] = true;   // Z: B no more
-    check(input_keyboard_pad_buttons(&keys, down, 512) == 0, "keyboard pad: unbound Z does nothing");
-    down[13] = true;
-    check(input_keyboard_pad_buttons(&keys, down, 512) == pad_bit(InputAction::pad_b), "keyboard pad: rebound J = B");
+    down[KEY_Z] = true;   // Z: B no more
+    check(input_keyboard_pad_buttons(&keys, down, INPUT_KEY_COUNT) == 0, "keyboard pad: unbound Z does nothing");
+    down[j.code] = true;
+    check(input_keyboard_pad_buttons(&keys, down, INPUT_KEY_COUNT) == pad_bit(InputAction::pad_b), "keyboard pad: rebound J = B");
 }
 
 // input_sdl_rumble_due: a change is sent at once; a level held past SDL's
@@ -2069,6 +2155,7 @@ static void test_macro_not_shared_across_cores()
 int main()
 {
     test_sources();
+    test_key_characters();
     test_keyboard_join_and_play();
     test_keyboard_hotkeys_free();
     test_keyboard_game_focus();

@@ -502,8 +502,9 @@ bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource 
 
 // "These keys as a RetroPad", for a frontend without the router (piccoletto):
 // the RetroPad buttons (bit = RETRO_DEVICE_ID_JOYPAD_*, pad_b .. pad_r3)
-// whose key bindings in `set` are down. `keys` is indexed by HID usage, which
-// is SDL's scancode (SDL_GetKeyboardState's array, `key_count` long). Only
+// whose key bindings in `set` are down. `keys` is indexed by the router's
+// key code (input_devices.h, Keys; input_sdl_keyboard_codes fills it from
+// SDL_GetKeyboardState), `key_count` long. Only
 // key sources count; sticks, turbo and the HOTKEY layer are the router's.
 // With input_default_keyboard_bindings it is piccolo's default keyboard.
 uint16_t input_keyboard_pad_buttons(const InputBindingSet* set, const bool* keys, uint32_t key_count);

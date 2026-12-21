@@ -38,9 +38,15 @@ struct InputSdlMouse
     uint32_t device = 0;   // InputDevices id
 };
 
+// SDL's scancodes (SDL_SCANCODE_COUNT).
+constexpr uint32_t INPUT_SDL_SCANCODE_COUNT = 512;
+
 struct InputSdl
 {
     uint32_t                     keyboard_device = 0;
+    // The key code each held scancode went down as: its release lets go of
+    // the same one, even if the layout changed meanwhile.
+    uint16_t                     key_codes[INPUT_SDL_SCANCODE_COUNT] = {};
     std::vector<InputSdlMouse>   mice;                      // each its own device (several: one cursor each)
     std::vector<InputSdlGamepad> gamepads;
     std::vector<uint32_t>        unmapped;                  // joysticks SDL doesn't know as gamepads (to be mapped)
@@ -57,6 +63,16 @@ void input_sdl_shutdown(InputSdl* sdl);
 // Keys, gamepad buttons and axes, gamepads coming and going, focus lost
 // (everything released: the key-ups go to another window).
 void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event* event);
+
+// The router's code for a key (input_devices.h, Keys): the character the
+// layout types on it with no modifier (SDL's keycode options apply: Latin
+// letters on a non-Latin layout, AZERTY's top row as digits), else its HID
+// usage (F1, the arrows, Shift...). 0 for a scancode SDL doesn't know.
+uint16_t input_sdl_key_code(uint32_t scancode);
+
+// SDL_GetKeyboardState by the router's key codes (`keys` is `count` long,
+// INPUT_KEY_COUNT for all of them), for input_keyboard_pad_buttons.
+void input_sdl_keyboard_codes(bool* keys, uint32_t count);
 
 // Whether an opened SDL gamepad has face buttons (A and B). SDL also lists
 // devices that aren't gamepads (a TV remote's keys, keyboard receivers): the
