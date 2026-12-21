@@ -92,9 +92,11 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_statistics, key(HID_F6));
     // VOLUME: + and - (Andrés, 2026-12-04): the characters = (+ with Shift,
     // the modifier, on the US layout) and -, and the keypad's own keys.
-    // Keys are by character: a layout that types = or [ only with Shift or
-    // AltGr (Spanish) has no key for it.
+    // Keys are by character: a layout that types = only with Shift has +
+    // on its own key (Spanish, German), so + too (Andrés, 2026-12-21). [ and
+    // ] (ZOOM) stay; on a layout where they take AltGr, INPUT changes them.
     input_bind(set, InputAction::hotkey_volume_up, char_key('='));
+    input_bind(set, InputAction::hotkey_volume_up, char_key('+'));
     input_bind(set, InputAction::hotkey_volume_up, key(HID_KEYPAD_PLUS));
     input_bind(set, InputAction::hotkey_volume_down, char_key('-'));
     input_bind(set, InputAction::hotkey_volume_down, key(HID_KEYPAD_MINUS));
