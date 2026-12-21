@@ -31,6 +31,14 @@ bool debug_ui_process_event(const SDL_Event* event);
 // Call once per frame before any ImGui:: widget calls.
 void debug_ui_begin_frame();
 
+// Zoom, to try another screen on this one: the UI is laid out as if the
+// window were `width` x `height` pixels and drawn shrunk (or grown) to fit
+// it (Andrés, 2026-12-21: a phone's 1080x2400 on a desktop). 0 x 0: off.
+// Pointer events go through debug_ui_zoom_event first, so every reader of
+// them (ImGui, the fingers, the cores' mice) sees the zoomed screen's pixels.
+void debug_ui_set_zoom(float width, float height);
+void debug_ui_zoom_event(SDL_Event* event);
+
 // Finishes the imgui frame and records its draw commands. Must be called inside
 // the active rendering pass (between renderer_begin_rendering and renderer_end_frame).
 void debug_ui_render(VkCommandBuffer command_buffer);

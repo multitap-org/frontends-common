@@ -18,6 +18,9 @@
 // Which renderer backend ImGui was set up with (ImGui itself is one global
 // context; this goes with it).
 static DebugUiRenderer g_renderer = DebugUiRenderer::none;
+static SDL_Window*     g_window = nullptr;
+static float           g_zoom_width = 0.0f;    // debug_ui_set_zoom (0: off)
+static float           g_zoom_height = 0.0f;
 
 void debug_ui_set_renderer(DebugUiRenderer renderer)
 {
@@ -28,6 +31,7 @@ void debug_ui_create_context(SDL_Window* window)
 {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    g_window = window;
 
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
@@ -136,7 +140,56 @@ void debug_ui_begin_frame()
         debug_ui_vulkan_new_frame();
     }
     ImGui_ImplSDL3_NewFrame();
+    if (g_zoom_width > 0.0f && g_zoom_height > 0.0f)
+    {
+        // The same framebuffer, named in the zoomed screen's pixels.
+        ImGuiIO& io = ImGui::GetIO();
+        float pixels_x = io.DisplaySize.x * io.DisplayFramebufferScale.x;
+        float pixels_y = io.DisplaySize.y * io.DisplayFramebufferScale.y;
+        io.DisplaySize = ImVec2(g_zoom_width, g_zoom_height);
+        io.DisplayFramebufferScale = ImVec2(pixels_x / g_zoom_width, pixels_y / g_zoom_height);
+    }
     ImGui::NewFrame();
+}
+
+void debug_ui_set_zoom(float width, float height)
+{
+    g_zoom_width = width > 0.0f && height > 0.0f ? width : 0.0f;
+    g_zoom_height = width > 0.0f && height > 0.0f ? height : 0.0f;
+}
+
+void debug_ui_zoom_event(SDL_Event* event)
+{
+    int32_t width = 0;
+    int32_t height = 0;
+    if (g_zoom_width <= 0.0f || g_window == nullptr || !SDL_GetWindowSize(g_window, &width, &height) || width <= 0 ||
+        height <= 0)
+    {
+        return;
+    }
+    // From the window's points (where SDL puts the pointer) to the zoomed screen's.
+    float x = g_zoom_width / static_cast<float>(width);
+    float y = g_zoom_height / static_cast<float>(height);
+    switch (event->type)
+    {
+        case SDL_EVENT_MOUSE_MOTION:
+            event->motion.x *= x;
+            event->motion.y *= y;
+            event->motion.xrel *= x;
+            event->motion.yrel *= y;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            event->button.x *= x;
+            event->button.y *= y;
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            event->wheel.mouse_x *= x;
+            event->wheel.mouse_y *= y;
+            break;
+        default:
+            break;   // (fingers are 0..1 of the window: the same on both)
+    }
 }
 
 // With the ImGui context, which is global too.
