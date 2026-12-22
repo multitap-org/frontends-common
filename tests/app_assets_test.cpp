@@ -19,17 +19,7 @@
 
 #include "app_assets.h"
 #include "host_fs.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static void write(const std::string& path, const char* text)
 {
@@ -76,7 +66,7 @@ static void check_manifest_copy(const std::string& scratch)
     if (chdir(apk.c_str()) != 0)
     {
         std::printf("FAIL can't go to %s\n", apk.c_str());
-        g_failures++;
+        g_test_failures++;
         return;
     }
     write(media + "mine.txt", "mine");
@@ -189,9 +179,5 @@ int main(int argc, char** argv)
               !host_fs_exists((media + "stamp").c_str()) && holds(media + "mine.txt", "mine"),
           "taken away: the copy only");
     check_manifest_copy(scratch);
-    if (g_failures == 0)
-    {
-        std::printf("app assets: all checks passed\n");
-    }
-    return g_failures == 0 ? 0 : 1;
+    return test_result("app assets");
 }

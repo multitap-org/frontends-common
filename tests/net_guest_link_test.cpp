@@ -30,20 +30,10 @@
 #include "net_guest.h"
 #if defined(MULTITAP_TEST_HTTP)
 #include "net_http.h"
+#include "test_check.h"
 #endif
 
 extern char** environ;
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    std::printf("%s %s\n", condition ? "ok  " : "FAIL", what);
-    if (!condition)
-    {
-        g_failures++;
-    }
-}
 
 // A device as these tests describe it: a piccolo (offers everything) or a
 // phone (offers nothing), using everything they could.
@@ -496,9 +486,5 @@ int main(int argc, char** argv)
     net_http_shutdown();
 #endif
     net_shutdown();
-    if (g_failures == 0)
-    {
-        std::printf("net guest link: all checks passed\n");
-    }
-    return g_failures == 0 ? 0 : 1;
+    return test_result("net guest link");
 }

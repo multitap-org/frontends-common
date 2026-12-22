@@ -5,23 +5,12 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "net_stream.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static uint32_t g_random = 777;
 
@@ -286,11 +275,5 @@ int main()
     NetStreamInfo not_info;
     check(!net_stream_read_info(out, console_size, &not_info), "stream_console isn't taken for stream_info");
 
-    if (g_failures == 0)
-    {
-        std::printf("net stream: all checks passed\n");
-        return 0;
-    }
-    std::printf("%d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("net stream");
 }

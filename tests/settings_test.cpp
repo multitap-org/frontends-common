@@ -10,17 +10,7 @@
 
 #include "host_fs.h"
 #include "settings.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static const char* layer_text(SettingLayer layer)
 {
@@ -51,7 +41,7 @@ static void check_effective(const Settings* settings, const char* key, const cha
     {
         std::printf("FAIL %s: %s expected \"%s\" from %s, got \"%s\" from %s\n", what, key, expected,
                     layer_text(expected_source), value != nullptr ? value : "(null)", layer_text(source));
-        g_failures++;
+        g_test_failures++;
     }
 }
 
@@ -388,11 +378,5 @@ int main(int argc, char** argv)
     test_layer_has_values();
     test_load_save(argv[1]);
 
-    if (g_failures == 0)
-    {
-        std::printf("settings: all checks passed\n");
-        return 0;
-    }
-    std::printf("settings: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("settings");
 }

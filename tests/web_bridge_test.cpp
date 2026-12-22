@@ -3,23 +3,12 @@
 // commands (web_commands.h: their order, a full queue, replaced ones).
 
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <string>
 
 #include "web_commands.h"
 #include "web_document.h"
-
-static int g_failures = 0;
-
-static void check(bool ok, const char* what)
-{
-    if (!ok)
-    {
-        std::fprintf(stderr, "FAIL: %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static void test_document()
 {
@@ -131,6 +120,5 @@ int main()
 {
     test_document();
     test_commands();
-    std::printf("%s\n", g_failures == 0 ? "web bridge: all checks passed" : "web bridge: FAILED");
-    return g_failures == 0 ? 0 : 1;
+    return test_result("web bridge");
 }

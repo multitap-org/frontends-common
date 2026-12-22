@@ -14,17 +14,7 @@
 #include "archive.h"
 #include "host_fs.h"
 #include "miniz.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static const char* GAME_NAME  = "Game One.sfc";
 static const char* SECOND_NAME = "sub/G\xC3\xA2me Two.md";   // "Gâme", UTF-8
@@ -209,11 +199,5 @@ int main(int argc, char** argv)
 
     test_damaged(data_folder, scratch);
 
-    if (g_failures == 0)
-    {
-        std::printf("archive: all checks passed\n");
-        return 0;
-    }
-    std::printf("archive: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("archive");
 }

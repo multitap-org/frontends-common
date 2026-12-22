@@ -10,8 +10,7 @@
 #include <SDL3/SDL.h>
 
 #include "app_window.h"
-
-static int g_failures = 0;
+#include "test_check.h"
 
 static void check_size(SDL_Window* window, int expected_width, int expected_height, const char* what)
 {
@@ -21,7 +20,7 @@ static void check_size(SDL_Window* window, int expected_width, int expected_heig
     if (width != expected_width || height != expected_height)
     {
         std::printf("FAIL %s: expected %dx%d, got %dx%d\n", what, expected_width, expected_height, width, height);
-        g_failures++;
+        g_test_failures++;
     }
 }
 
@@ -58,11 +57,5 @@ int main()
     SDL_DestroyWindow(window);
     SDL_Quit();
 
-    if (g_failures == 0)
-    {
-        std::printf("app window: all checks passed\n");
-        return 0;
-    }
-    std::printf("app window: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("app window");
 }

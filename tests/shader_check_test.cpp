@@ -6,20 +6,9 @@
 // Exit code 0 = all checks passed. Each failure is printed.
 
 #include <cstdint>
-#include <cstdio>
 
 #include "shader_check.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 constexpr double   TARGET_NS = 16666667.0;   // 60 fps
 constexpr uint64_t FAST_NS   = 16666667;
@@ -116,9 +105,5 @@ int main()
         check(run(&state, &now, WHOLE_CHECK, SLOW_NS), "no baseline: slow preset asked");
     }
 
-    if (g_failures == 0)
-    {
-        std::printf("shader_check: all checks passed\n");
-    }
-    return g_failures == 0 ? 0 : 1;
+    return test_result("shader_check");
 }

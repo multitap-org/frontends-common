@@ -3,20 +3,8 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
-
 #include "vhs_effect.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static void test_connecting()
 {
@@ -93,9 +81,5 @@ int main()
     test_connecting();
     test_held();
     test_grid();
-    if (g_failures == 0)
-    {
-        std::printf("vhs effect: all checks passed\n");
-    }
-    return g_failures == 0 ? 0 : 1;
+    return test_result("vhs effect");
 }

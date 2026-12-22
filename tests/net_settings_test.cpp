@@ -4,7 +4,6 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -13,17 +12,7 @@
 #include "net_pairing.h"   // net_message_required_access
 #include "net_settings.h"
 #include "settings.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static const LocalizedString STRINGS[] = {
     {"volume", "VOLUME"},
@@ -306,11 +295,5 @@ int main()
 {
     test_messages();
     test_host();
-    if (g_failures == 0)
-    {
-        std::printf("net settings: all checks passed\n");
-        return 0;
-    }
-    std::printf("%d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("net settings");
 }

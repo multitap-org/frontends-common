@@ -7,8 +7,7 @@
 #include <cstdio>
 
 #include "window_size.h"
-
-static int g_failures = 0;
+#include "test_check.h"
 
 static void check_size(bool ok, uint32_t width, uint32_t height, uint32_t expected_width, uint32_t expected_height,
                        const char* what)
@@ -17,16 +16,7 @@ static void check_size(bool ok, uint32_t width, uint32_t height, uint32_t expect
     {
         std::printf("FAIL %s: expected %ux%u, got %ux%u%s\n", what, expected_width, expected_height, width, height,
                     ok ? "" : " (returned false)");
-        g_failures++;
-    }
-}
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
+        g_test_failures++;
     }
 }
 
@@ -114,11 +104,5 @@ int main()
 {
     test_fixed();
     test_dynamic();
-    if (g_failures == 0)
-    {
-        std::printf("window size: all checks passed\n");
-        return 0;
-    }
-    std::printf("window size: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("window size");
 }

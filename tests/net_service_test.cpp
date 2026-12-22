@@ -15,17 +15,7 @@
 #include "host_fs.h"
 #include "net_client.h"
 #include "net_service.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 // A device as these tests describe it: a piccolo (offers everything) or a
 // phone (offers nothing), using everything they could.
@@ -421,11 +411,5 @@ int main(int argc, char** argv)
     delete client;
     delete service;
     net_shutdown();
-    if (g_failures == 0)
-    {
-        std::printf("net service: all checks passed\n");
-        return 0;
-    }
-    std::printf("%d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("net service");
 }

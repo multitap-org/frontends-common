@@ -21,18 +21,8 @@
 #include "net_link.h"
 #if defined(MULTITAP_TEST_ARCHIVES)
 #include "net_content_folders.h"
+#include "test_check.h"
 #endif
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -394,11 +384,5 @@ int main(int argc, char** argv)
 #else
     (void)argv;   // the folders are only for the archive checks
 #endif
-    if (g_failures == 0)
-    {
-        std::printf("net content: all checks passed\n");
-        return 0;
-    }
-    std::printf("%d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("net content");
 }

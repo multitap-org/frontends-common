@@ -6,17 +6,7 @@
 #include <cstring>
 
 #include "signature.h"
-
-static int32_t failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL: %s\n", what);
-        failures++;
-    }
-}
+#include "test_check.h"
 
 // index_sign keygen / sign of "multitap signature test\n".
 static const char* const TEST_PUBLIC = "66ed9135cc62c8225c4e459dd0f48665bd73e05e673deaa0c500068a222dd032";
@@ -65,10 +55,5 @@ int main()
     check(!signature_key_from_hex("1234", &keys[0]), "short public key refused");
     check(!signature_key_from_hex(nullptr, &keys[0]), "null public key refused");
 
-    if (failures == 0)
-    {
-        std::printf("signature: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("signature");
 }

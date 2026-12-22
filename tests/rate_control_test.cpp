@@ -16,17 +16,7 @@
 #include <cstdio>
 
 #include "rate_control.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 constexpr double DEVICE_RATE = 48000.0;
 constexpr double DEVICE_BUFFER = 1024.0;   // 21 ms, like PipeWire here
@@ -291,11 +281,5 @@ int main()
     test_auto_comes_down_soon();
     test_auto_settles();
     test_limits();
-    if (g_failures == 0)
-    {
-        std::printf("rate control: all checks passed\n");
-        return 0;
-    }
-    std::printf("rate control: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("rate control");
 }

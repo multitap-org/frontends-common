@@ -14,17 +14,7 @@
 #include "file_hash.h"
 #include "host_fs.h"
 #include "net_http.h"
-
-static int32_t failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL: %s\n", what);
-        failures++;
-    }
-}
+#include "test_check.h"
 
 static const char* const FILES_ZIP_SHA256 = "6fdf181df66fe8740a59c24d0b4566fa6979a6663e910fa1e66bb82cc06c023f";
 constexpr int64_t FILES_ZIP_SIZE = 1245;
@@ -104,10 +94,5 @@ int main(int argc, char** argv)
     }
 
     net_http_shutdown();
-    if (failures == 0)
-    {
-        std::printf("net_http: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("net_http");
 }

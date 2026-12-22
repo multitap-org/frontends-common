@@ -19,17 +19,7 @@
 #include <vector>
 
 #include "rewind_recorder.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 constexpr size_t INPUT_SIZE = 12;
 
@@ -375,9 +365,5 @@ int main()
     test_behind();
     test_pause_twice();
     test_bad_config();
-    if (g_failures == 0)
-        std::printf("rewind recorder: all checks passed\n");
-    else
-        std::printf("rewind recorder: %d checks failed\n", g_failures);
-    return g_failures == 0 ? 0 : 1;
+    return test_result("rewind recorder");
 }

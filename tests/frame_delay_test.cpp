@@ -6,17 +6,7 @@
 
 #include "frame_delay.h"
 #include "frame_timing.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 constexpr double PERIOD = 1.0 / 60.0;
 
@@ -458,11 +448,5 @@ int main()
     test_catch_up();
     test_exact_slow_loop();
     test_vsync_unpaced();
-    if (g_failures == 0)
-    {
-        std::printf("frame delay: all checks passed\n");
-        return 0;
-    }
-    std::printf("frame delay: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("frame delay");
 }

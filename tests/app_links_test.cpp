@@ -21,17 +21,7 @@
 #include <unistd.h>
 
 #include "app_links.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 int main(int argc, char** argv)
 {
@@ -123,10 +113,5 @@ int main(int argc, char** argv)
     delete plain;
     delete after;
     rmdir(runtime.c_str());
-    if (g_failures == 0)
-    {
-        std::printf("app links: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("app links");
 }

@@ -17,8 +17,7 @@
 #include "gl_shader_chain.h"
 #include "host_fs.h"
 #include "video_texture.h"
-
-static int g_failures = 0;
+#include "test_check.h"
 
 // Every pixel of a 2x2 picture: red, green / blue, white (row 0 first).
 static const uint8_t EXPECTED[4][3] = { { 255, 0, 0 }, { 0, 255, 0 }, { 0, 0, 255 }, { 255, 255, 255 } };
@@ -50,7 +49,7 @@ static void check_pixels(AppShell* shell, GLuint framebuffer, uint32_t width, ui
             {
                 std::printf("FAIL %s: pixel %u,%u is %u %u %u %u, expected %u %u %u 255\n", what, x, y, pixel[0],
                             pixel[1], pixel[2], pixel[3], expected[0], expected[1], expected[2]);
-                g_failures++;
+                g_test_failures++;
                 return;
             }
         }
@@ -65,20 +64,20 @@ static void check_format(AppShell* shell, FramePixelFormat format, const void* p
     if (!video_texture_create(&texture, shell, 5, 3, format, true))
     {
         std::printf("FAIL %s: no texture\n", name);
-        g_failures++;
+        g_test_failures++;
         return;
     }
     if (!app_shell_begin_frame(shell) || !app_shell_acquire(shell))
     {
         std::printf("FAIL %s: no frame\n", name);
-        g_failures++;
+        g_test_failures++;
         video_texture_destroy(&texture, shell);
         return;
     }
     if (!video_texture_upload(&texture, shell, pixels, 2, 2))
     {
         std::printf("FAIL %s: upload\n", name);
-        g_failures++;
+        g_test_failures++;
     }
     check_pixels(shell, texture.gl.framebuffer, 2, 2, 1, name);
 
@@ -95,7 +94,7 @@ static void check_format(AppShell* shell, FramePixelFormat format, const void* p
     if (!gl_picture_prepare(&picture, &shell->gl, &texture.gl, texture.has_content, &viewport) || !picture.use_copy)
     {
         std::printf("FAIL %s: no picture copy\n", name);
-        g_failures++;
+        g_test_failures++;
     }
     else
     {
@@ -133,7 +132,7 @@ static void check_chain(AppShell* shell, const char* folder)
         !write_text(base + "/stage1.glpreset", "passes = 1\npass0 = invert.glsl\npass0_scale = viewport\n"))
     {
         std::printf("FAIL chain: can't write the presets in %s\n", folder);
-        g_failures++;
+        g_test_failures++;
         return;
     }
     GlShaderChain chain = {};
@@ -141,7 +140,7 @@ static void check_chain(AppShell* shell, const char* folder)
         !gl_shader_chain_load(&chain, &shell->gl, 1, (base + "/stage1.glpreset").c_str()))
     {
         std::printf("FAIL chain: presets didn't load\n");
-        g_failures++;
+        g_test_failures++;
         gl_shader_chain_destroy(&chain, &shell->gl);
         return;
     }
@@ -161,7 +160,7 @@ static void check_chain(AppShell* shell, const char* folder)
         !gl_shader_chain_prepare(&chain, &shell->gl, &texture.gl, texture.has_content, &viewport))
     {
         std::printf("FAIL chain: no frame\n");
-        g_failures++;
+        g_test_failures++;
     }
     else
     {
@@ -173,13 +172,13 @@ static void check_chain(AppShell* shell, const char* folder)
         if (!gl_shader_chain_stage0_result(&chain, &middle, &width, &height) || width != 2 || height != 2)
         {
             std::printf("FAIL chain: stage 0's result\n");
-            g_failures++;
+            g_test_failures++;
         }
         // Gain 0 in stage 1: black everywhere.
         if (!gl_shader_chain_set_param(&chain, &shell->gl, 1, "u_gain", 0.0f))
         {
             std::printf("FAIL chain: set_param found no u_gain\n");
-            g_failures++;
+            g_test_failures++;
         }
         gl_shader_chain_record(&chain, &shell->gl, &texture.gl, nullptr);
         uint8_t pixel[4] = {};
@@ -189,7 +188,7 @@ static void check_chain(AppShell* shell, const char* folder)
         if (pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0)
         {
             std::printf("FAIL chain: gain 0 left %u %u %u\n", pixel[0], pixel[1], pixel[2]);
-            g_failures++;
+            g_test_failures++;
         }
         else
         {
@@ -229,11 +228,5 @@ int main(int argc, char** argv)
 
     gl_check_errors(&shell.gl, "gl video test");
     app_shell_destroy(&shell);
-    if (g_failures != 0)
-    {
-        std::printf("FAIL: %d checks failed\n", g_failures);
-        return 1;
-    }
-    std::printf("gl video: all checks passed\n");
-    return 0;
+    return test_result("gl video");
 }

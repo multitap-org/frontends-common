@@ -5,22 +5,11 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
 #include <cstring>
 #include <vector>
 
 #include "frame_delta.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static uint32_t g_random = 12345;
 
@@ -149,11 +138,5 @@ int main()
     check(frame_delta_encode(&encoder, wide.data(), 0, 224, FramePixelFormat::rgb565, false, coded_wide.data()) == 0,
           "width 0 refused");
 
-    if (g_failures == 0)
-    {
-        std::printf("frame delta: all checks passed\n");
-        return 0;
-    }
-    std::printf("%d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("frame delta");
 }

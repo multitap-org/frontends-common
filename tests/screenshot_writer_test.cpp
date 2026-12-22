@@ -5,7 +5,6 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -14,17 +13,7 @@
 #include <SDL3/SDL_timer.h>
 
 #include "screenshot_writer.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 // A 3x2 picture, its top-left pixel red-ish (200, 100, 50), the rest black.
 static ScreenshotImage make_image(ScreenshotPixels format, const std::string& path)
@@ -145,9 +134,5 @@ int main(int argc, char** argv)
     ScreenshotImage refused = make_image(ScreenshotPixels::rgba8, folder + "/refused.png");
     check(!screenshot_writer_submit(&stopped, &refused) && refused.pixels == nullptr, "a stopped writer refuses");
 
-    if (g_failures == 0)
-    {
-        std::printf("screenshot writer: all checks passed\n");
-    }
-    return g_failures == 0 ? 0 : 1;
+    return test_result("screenshot writer");
 }

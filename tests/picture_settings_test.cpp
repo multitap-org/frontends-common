@@ -13,17 +13,7 @@
 #include <string>
 
 #include "picture_settings.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static bool near(float a, float b)
 {
@@ -201,11 +191,5 @@ int main(int argc, char** argv)
     check_offscreen();
     check_profiles();
     check_shaders(argv[1]);
-    if (g_failures != 0)
-    {
-        std::printf("picture settings: %d failed\n", g_failures);
-        return 1;
-    }
-    std::printf("picture settings: all checks passed\n");
-    return 0;
+    return test_result("picture settings");
 }

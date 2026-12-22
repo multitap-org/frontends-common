@@ -524,7 +524,7 @@ endif()
 # add_test and its properties stay with each test, as each differs.
 function(frontends_common_test name)
     add_executable(frontend_${name}_test tests/${name}_test.cpp)
-    target_link_libraries(frontend_${name}_test PRIVATE ${ARGN})
+    target_link_libraries(frontend_${name}_test PRIVATE host_test ${ARGN})
     multitap_set_project_flags(frontend_${name}_test)
 endfunction()
 
@@ -764,7 +764,7 @@ endif()
 if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
     # Games from a client: messages, pages, and the game folders (with archives).
     add_executable(frontend_net_content_test tests/net_content_test.cpp)
-    target_link_libraries(frontend_net_content_test PRIVATE frontend_net)
+    target_link_libraries(frontend_net_content_test PRIVATE host_test frontend_net)
     if(MULTITAP_ARCHIVES)
         target_compile_definitions(frontend_net_content_test PRIVATE MULTITAP_TEST_ARCHIVES)
     endif()
@@ -792,9 +792,9 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
     # UDP and WebRTC (and the card through net_http where it's built).
     if(MULTITAP_HAVE_RTC AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_executable(frontend_net_guest_link_test tests/net_guest_link_test.cpp)
-        target_link_libraries(frontend_net_guest_link_test PRIVATE frontend_net)
+        target_link_libraries(frontend_net_guest_link_test PRIVATE host_test frontend_net)
         if(TARGET frontend_download)
-            target_link_libraries(frontend_net_guest_link_test PRIVATE frontend_download)
+            target_link_libraries(frontend_net_guest_link_test PRIVATE host_test frontend_download)
             target_compile_definitions(frontend_net_guest_link_test PRIVATE MULTITAP_TEST_HTTP)
         endif()
         add_dependencies(frontend_net_guest_link_test beacon)
@@ -857,6 +857,6 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
     frontends_common_test(input_net frontend_net)
     add_test(NAME frontend_input_net COMMAND frontend_input_net_test)
     set_tests_properties(frontend_input_net PROPERTIES
-                         PASS_REGULAR_EXPRESSION "all input_net checks passed"
+                         PASS_REGULAR_EXPRESSION "input net: all checks passed"
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 endif()

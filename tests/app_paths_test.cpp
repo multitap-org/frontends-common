@@ -9,17 +9,7 @@
 
 #include "app_paths.h"
 #include "host_fs.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static void check_root(const char* xdg, const char* home, const char* expected, const char* what)
 {
@@ -30,7 +20,7 @@ static void check_root(const char* xdg, const char* home, const char* expected, 
     {
         std::printf("FAIL %s: expected %s, got %s\n", what, expected != nullptr ? expected : "(none)",
                     found ? root.c_str() : "(none)");
-        g_failures++;
+        g_test_failures++;
     }
 }
 
@@ -83,11 +73,5 @@ int main(int argc, char** argv)
     test_xdg_rule();
     test_setup(argv[1]);
 
-    if (g_failures == 0)
-    {
-        std::printf("app paths: all checks passed\n");
-        return 0;
-    }
-    std::printf("app paths: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("app paths");
 }

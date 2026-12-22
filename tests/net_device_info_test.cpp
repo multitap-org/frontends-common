@@ -11,17 +11,7 @@
 #include <string>
 
 #include "net_device_info.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static void test_fields()
 {
@@ -131,11 +121,5 @@ int main()
     test_fields();
     test_name_cut();
     test_default_name();
-    if (g_failures == 0)
-    {
-        std::printf("net device info: all checks passed\n");
-        return 0;
-    }
-    std::printf("net device info: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("net device info");
 }

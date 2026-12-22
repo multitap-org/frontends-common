@@ -5,20 +5,8 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
-
 #include "video_output.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 int main()
 {
@@ -46,10 +34,5 @@ int main()
     check(!video_output_capture_lost(output), "a taken capture is not lost");
 
     delete output;
-    if (g_failures != 0)
-    {
-        return 1;
-    }
-    std::printf("video output capture: all checks passed\n");
-    return 0;
+    return test_result("video output capture");
 }

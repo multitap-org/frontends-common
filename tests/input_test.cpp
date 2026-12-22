@@ -17,17 +17,7 @@
 #include "input_devices.h"
 #include "input_layouts.h"
 #include "input_sdl.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 constexpr uint32_t KEY_Z = INPUT_KEY_CHARACTER + 'z', KEY_X = INPUT_KEY_CHARACTER + 'x', HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
 constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67, HID_TAB = 43, HID_F3 = 60;
@@ -2187,11 +2177,5 @@ int main()
     test_rumble_resend();
     test_combo_held_at_layer_switch();
     test_macro_not_shared_across_cores();
-    if (g_failures == 0)
-    {
-        std::printf("input: all checks passed\n");
-        return 0;
-    }
-    std::printf("input: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("input");
 }

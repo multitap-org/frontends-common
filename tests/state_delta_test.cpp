@@ -11,15 +11,14 @@
 #include <vector>
 
 #include "state_delta.h"
-
-static int g_failures = 0;
+#include "test_check.h"
 
 static void check(bool condition, const char* what, size_t size)
 {
     if (!condition)
     {
         std::printf("FAIL %s (size %zu)\n", what, size);
-        g_failures++;
+        g_test_failures++;
     }
 }
 
@@ -164,10 +163,5 @@ int main()
         check_size(sizes[i]);
     }
     check_malformed();
-    if (g_failures == 0)
-    {
-        std::printf("state delta: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("state delta");
 }

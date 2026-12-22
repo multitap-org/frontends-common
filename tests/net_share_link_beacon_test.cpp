@@ -21,17 +21,7 @@
 #include "host_fs.h"
 #include "net_service.h"
 #include "net_share_link.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 // A device as these tests describe it: a piccolo (offers everything) or a
 // phone (offers nothing), using everything they could.
@@ -247,10 +237,5 @@ int main(int argc, char** argv)
     net_keypair_wipe(&client_key);
     net_keypair_wipe(&second_key);
     net_shutdown();
-    if (g_failures == 0)
-    {
-        std::printf("net share link beacon: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("net share link beacon");
 }

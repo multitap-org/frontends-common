@@ -20,8 +20,8 @@
 #include "app_shell.h"
 #include "video_output.h"
 #include "video_texture.h"
+#include "test_check.h"
 
-static int g_failures = 0;
 static int g_validation_messages = 0;
 static SDL_LogOutputFunction g_default_log = nullptr;
 static void* g_default_log_data = nullptr;
@@ -51,7 +51,7 @@ static void check_capture(const VideoCapture* capture, uint32_t size, const char
     if (capture->width != size || capture->height != size || capture->pixels == nullptr)
     {
         std::printf("FAIL %s: capture is %ux%u, expected %ux%u\n", what, capture->width, capture->height, size, size);
-        g_failures++;
+        g_test_failures++;
         return;
     }
     uint32_t scale = size / 2;
@@ -67,7 +67,7 @@ static void check_capture(const VideoCapture* capture, uint32_t size, const char
                 pixel[3] != 255)
             {
                 std::printf("FAIL %s: pixel %u,%u is %u %u %u %u\n", what, x, y, red, pixel[1], blue, pixel[3]);
-                g_failures++;
+                g_test_failures++;
                 return;
             }
         }
@@ -139,13 +139,13 @@ static void capture_and_check(AppShell* shell, VideoOutput* output, VideoTexture
     if (!video_output_request_capture(output))
     {
         std::printf("FAIL %s: capture refused\n", what);
-        g_failures++;
+        g_test_failures++;
         return;
     }
     if (video_output_request_capture(output))
     {
         std::printf("FAIL %s: a second capture accepted while one is on its way\n", what);
-        g_failures++;
+        g_test_failures++;
     }
     VideoCapture capture = {};
     uint32_t frames = 0;
@@ -155,7 +155,7 @@ static void capture_and_check(AppShell* shell, VideoOutput* output, VideoTexture
         if (!run_frame(shell, output, texture, pixels, viewport, params))
         {
             std::printf("FAIL %s: no frame\n", what);
-            g_failures++;
+            g_test_failures++;
             return;
         }
         frames++;
@@ -164,7 +164,7 @@ static void capture_and_check(AppShell* shell, VideoOutput* output, VideoTexture
     if (!taken)
     {
         std::printf("FAIL %s: no capture after %u frames\n", what, frames);
-        g_failures++;
+        g_test_failures++;
         return;
     }
     std::printf("   (%s: back after %u frame(s))\n", what, frames);
@@ -184,7 +184,7 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     if (!run_frame(shell, output, texture, pixels, &viewport, &grey))
     {
         std::printf("FAIL knobs: no frame\n");
-        g_failures++;
+        g_test_failures++;
         return;
     }
     gl->BindFramebuffer(GL_FRAMEBUFFER, output->gl_effect.framebuffer);
@@ -193,7 +193,7 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     // Red's luma: 0.299 * 255 = 76.
     bool ok = close_to(read[0], 76) && close_to(read[1], 76) && close_to(read[2], 76);
     std::printf("%s knobs: desaturate (%u %u %u)\n", ok ? "ok" : "FAIL", read[0], read[1], read[2]);
-    g_failures += ok ? 0 : 1;
+    g_test_failures += ok ? 0 : 1;
 
     ScreenEffectParams shutter = {};
     shutter.bars = 0.5f;
@@ -204,7 +204,7 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     gl->BindFramebuffer(GL_FRAMEBUFFER, 0);
     ok = read[0] == 0 && read[1] == 0 && read[2] == 0 && read[3] == 255;
     std::printf("%s knobs: shutter closed (%u %u %u)\n", ok ? "ok" : "FAIL", read[0], read[1], read[2]);
-    g_failures += ok ? 0 : 1;
+    g_test_failures += ok ? 0 : 1;
 
     // The VHS pass: its color bars over the whole picture, white first, then yellow.
     ScreenEffectParams rest = {};
@@ -219,7 +219,7 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     gl->BindFramebuffer(GL_FRAMEBUFFER, 0);
     ok = output->vhs.on && close_to(read[0], 191) && close_to(read[1], 191) && close_to(read[2], 0);   // (2 dots wide: 1/4 is in the second bar)
     std::printf("%s knobs: VHS color bars (%u %u %u)\n", ok ? "ok" : "FAIL", read[0], read[1], read[2]);
-    g_failures += ok ? 0 : 1;
+    g_test_failures += ok ? 0 : 1;
     bars = VhsParams{};
     video_output_set_vhs(output, &bars);
 
@@ -234,7 +234,7 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     gl->BindFramebuffer(GL_FRAMEBUFFER, 0);
     ok = close_to(read[0], 0) && close_to(read[1], 0) && close_to(read[2], 255);
     std::printf("%s knobs: flash color (%u %u %u)\n", ok ? "ok" : "FAIL", read[0], read[1], read[2]);
-    g_failures += ok ? 0 : 1;
+    g_test_failures += ok ? 0 : 1;
 }
 
 int main(int argc, char** argv)
@@ -270,7 +270,7 @@ int main(int argc, char** argv)
     if (!video_texture_create(&texture, &shell, 5, 3, FramePixelFormat::rgb565, true))
     {
         std::printf("FAIL: no texture\n");
-        g_failures++;
+        g_test_failures++;
     }
     else
     {
@@ -326,11 +326,11 @@ int main(int argc, char** argv)
     if (g_validation_messages != 0)
     {
         std::printf("FAIL: %d Vulkan validation message(s)\n", g_validation_messages);
-        g_failures++;
+        g_test_failures++;
     }
-    if (g_failures != 0)
+    if (g_test_failures != 0)
     {
-        std::printf("FAIL: %d checks failed\n", g_failures);
+        std::printf("FAIL: %u checks failed\n", g_test_failures);
         return 1;
     }
     std::printf("screen effect (%s): all checks passed\n", api);

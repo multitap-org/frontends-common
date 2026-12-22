@@ -4,22 +4,11 @@
 //
 // Usage: frontend_app_args_test. Exit code 0 = all checks passed.
 
-#include <cstdio>
 #include <string>
 #include <vector>
 
 #include "app_args.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static const AppArgOption OPTIONS[] = {
     {"--mobile", nullptr, 0, "a phone-shaped window"},
@@ -90,10 +79,5 @@ int main()
           "a missing value");
     check(parse({"-psn_0_12345"}).result == AppArgsResult::run, "macOS's -psn_ skipped");
 
-    if (g_failures == 0)
-    {
-        std::printf("app args: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("app args");
 }

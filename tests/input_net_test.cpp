@@ -31,17 +31,7 @@
 #include "input_bindings.h"
 #include "input_net.h"
 #include "net_input.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static uint32_t bit(InputButton button)
 {
@@ -600,9 +590,5 @@ int main()
     test_frame_counter();
     test_packets();
     test_remote_pads();
-    if (g_failures == 0)
-    {
-        std::printf("all input_net checks passed\n");
-    }
-    return g_failures == 0 ? 0 : 1;
+    return test_result("input net");
 }

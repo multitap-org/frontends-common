@@ -8,17 +8,7 @@
 #include <string>
 
 #include "input_sdl_mapping.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAILED: %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static SDL_Joystick* g_joystick = nullptr;
 
@@ -290,11 +280,5 @@ int main()
     test_extras_and_skipping();
     test_timeout();
     SDL_Quit();
-    if (g_failures == 0)
-    {
-        std::printf("input_sdl_mapping: all checks passed\n");
-        return 0;
-    }
-    std::printf("input_sdl_mapping: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("input_sdl_mapping");
 }

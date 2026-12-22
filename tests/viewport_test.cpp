@@ -9,8 +9,7 @@
 
 #include "shown_image.h"
 #include "viewport.h"
-
-static int g_failures = 0;
+#include "test_check.h"
 
 struct Expected
 {
@@ -32,16 +31,7 @@ static void check_rect(const ViewportInput* input, Expected expected, const char
         std::printf("FAIL %s: expected %dx%d at (%d,%d) x%u, got %ux%u at (%d,%d) x%u%s\n", what, expected.width,
                     expected.height, expected.x, expected.y, expected.integer_scale, result.width, result.height,
                     result.x, result.y, result.integer_scale, ok ? "" : " (returned false)");
-        g_failures++;
-    }
-}
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
+        g_test_failures++;
     }
 }
 
@@ -256,11 +246,5 @@ int main()
     test_bad_input();
     test_huge_aspect();
 
-    if (g_failures == 0)
-    {
-        std::printf("viewport: all checks passed\n");
-        return 0;
-    }
-    std::printf("viewport: %d check(s) failed\n", g_failures);
-    return 1;
+    return test_result("viewport");
 }

@@ -7,23 +7,12 @@
 //
 // Exit code 0 = all checks passed. Each failure is printed.
 
-#include <cstdio>
 #include <cstring>
 #include <vector>
 
 #include "rewind_buffer.h"
 #include "state_delta.h"
-
-static int g_failures = 0;
-
-static void check(bool condition, const char* what)
-{
-    if (!condition)
-    {
-        std::printf("FAIL %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static uint32_t g_random = 4242;
 
@@ -342,10 +331,5 @@ int main()
     check_snapshots(&truth);
     check_record_limit(&truth);
     check_bad_config();
-    if (g_failures == 0)
-    {
-        std::printf("rewind buffer: all checks passed\n");
-        return 0;
-    }
-    return 1;
+    return test_result("rewind buffer");
 }

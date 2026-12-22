@@ -2,20 +2,8 @@
 // HAPTICS_TICK_GAP_MS apart, SLIDE GRACE's pulse is one vibration whose
 // strength goes round a wave, waits for the ticks, and stops when let go.
 
-#include <cstdio>
-
 #include "haptics.h"
-
-static int g_failures = 0;
-
-static void check(bool ok, const char* what)
-{
-    if (!ok)
-    {
-        std::printf("FAILED: %s\n", what);
-        g_failures++;
-    }
-}
+#include "test_check.h"
 
 static bool near(float a, float b)
 {
@@ -120,10 +108,5 @@ int main()
     cross();
     pulse();
     cross_then_pulse();
-    if (g_failures != 0)
-    {
-        return 1;
-    }
-    std::printf("haptics: all checks passed\n");
-    return 0;
+    return test_result("haptics");
 }
