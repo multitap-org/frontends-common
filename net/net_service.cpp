@@ -168,7 +168,7 @@ void net_service_stop(NetService* service)
     }
     // After the thread is gone: nobody picks the lookup up any more.
     service->lock.lock();
-    net_service_beacon_abandon(service);
+    net_beacon_lookup_abandon(&service->beacon_lookup);
     service->lock.unlock();
     net_share_host_stop(&service->share);
     net_access_destroy(&service->access);

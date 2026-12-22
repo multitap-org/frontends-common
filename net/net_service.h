@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "net_access.h"
+#include "net_beacon_lookup.h"
 #include "net_share_host.h"
 #include "net_stream.h"
 
@@ -136,7 +137,6 @@ struct NetServiceStream
     uint32_t             console_sent_serial[NET_MAX_PEERS] = {}; // the source's console_serial it was told
 };
 
-struct NetServiceResolve;   // net_service_beacon.cpp
 
 struct NetService
 {
@@ -152,16 +152,13 @@ struct NetService
     std::vector<uint8_t> current;        // the payload of the event net_service_next last gave
     std::mutex     frame_lock;           // the frame and audio handed over (stream), apart from `lock`
     NetServiceStream stream;
-    // The beacon (across the internet): its name is resolved on a detached
-    // thread of its own (DNS may take seconds; nobody waits for it). `resolve`
-    // is the pending lookup's mailbox (net_service_beacon.cpp), guarded by `lock`;
-    // the service thread picks the result up.
-    NetServiceResolve* resolve = nullptr;
+    // The beacon (across the internet): its name's lookup, guarded by `lock`;
+    // the service thread picks the answer up (net_service_beacon.cpp).
+    NetBeaconLookup beacon_lookup;
     std::string    beacon_text;          // guarded by `lock`
     // piccolo-share: SHARE devices' listings and copies, handled on the
     // thread (never queued for the frontend); guarded by `lock`.
     NetShareHost   share;
-    uint32_t       beacon_generation = 0;   // guarded by `lock`: a newer set_beacon wins
     // LAN discovery's shared port (net_host_listen_discovery): set before
     // net_service_start, NET_DISCOVERY_PORT in an app, 0 for none (tests,
     // which mustn't answer the real LAN). `discovery_failed`: it was asked
@@ -244,7 +241,6 @@ void net_service_set_console(NetService* service, uint32_t source, const NetStre
 void net_service_stream_peer_clear(NetServiceStream* stream, uint32_t peer);
 void net_service_stream_send(NetService* service);
 
-// net_service_beacon.cpp: with the service's `lock` held, lets go of the
-// pending beacon lookup, or applies a finished one.
-void net_service_beacon_abandon(NetService* service);
+// net_service_beacon.cpp: with the service's `lock` held, applies a
+// finished beacon lookup.
 void net_service_beacon_pick_up(NetService* service);
