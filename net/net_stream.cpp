@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "host_utf8.h"
 #include "net_wire.h"
 
 // ---------------------------------------------------------------------------
@@ -199,7 +200,7 @@ bool net_stream_read_info(const uint8_t* data, size_t size, NetStreamInfo* info)
 
 static void put_name(NetWriter* writer, const std::string* name)
 {
-    size_t length = net_wire_utf8_cut(name->c_str(), name->size(), NET_STREAM_CONSOLE_NAME_MAX);
+    size_t length = host_utf8_cut(name->c_str(), name->size(), NET_STREAM_CONSOLE_NAME_MAX);
     net_wire_put_text(writer, name->c_str(), length);
 }
 

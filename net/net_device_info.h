@@ -10,7 +10,7 @@
 #include "net_pairing.h"
 
 // Fills `info` with `name` (cut to NET_DEVICE_NAME_MAX bytes at a UTF-8
-// character, net_wire_utf8_cut), `kind`,
+// character, host_utf8_cut), `kind`,
 // `offers` and `uses`, and, while `*proof_tried` is false, looks for this
 // build's proof: the program of `kind` (net_app_kind_name: "piccolo"),
 // `version` (PICCOLO_VERSION) and build_target(), the proof kept in

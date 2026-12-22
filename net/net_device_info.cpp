@@ -12,6 +12,7 @@
 
 #include "build_target.h"
 #include "host_name.h"
+#include "host_utf8.h"
 #include "net_build.h"
 #include "net_trust.h"
 #include "net_wire.h"
@@ -20,7 +21,7 @@ void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind
                           const char* version, const char* cache_dir, bool* proof_tried)
 {
     // Cut at a character, not in the middle of one (piccolo's snprintf could).
-    size_t length = net_wire_utf8_cut(name, std::strlen(name), NET_DEVICE_NAME_MAX);
+    size_t length = host_utf8_cut(name, std::strlen(name), NET_DEVICE_NAME_MAX);
     std::memcpy(info->name, name, length);
     info->name[length] = '\0';
     info->kind = kind;
@@ -87,23 +88,11 @@ void net_device_default_name(const char* host_name, char* out, size_t capacity)
     {
         return;
     }
-    size_t kept = net_wire_utf8_cut(host_name, host, capacity - 1);
+    size_t kept = host_utf8_cut(host_name, host, capacity - 1);
     // Typed names have a limit: the default keeps to it (a long phone model
     // shortened).
-    uint32_t characters = 0;
-    size_t fits = 0;
-    for (; fits < kept; fits++)
-    {
-        if ((static_cast<unsigned char>(host_name[fits]) & 0xC0u) != 0x80u)
-        {
-            if (characters == NET_DEVICE_NAME_TYPED_MAX)
-            {
-                break;
-            }
-            characters++;
-        }
-    }
-    kept = fits;
+    size_t fits = net_device_name_fit(host_name, NET_DEVICE_NAME_TYPED_MAX);
+    kept = fits < kept ? fits : kept;
     while (kept > 0 && host_name[kept - 1] == ' ')
     {
         kept--;   // "GALAXY S24 " cut before a word: no space at the end
