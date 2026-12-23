@@ -191,6 +191,17 @@ void input_leave(InputSystem* system, uint32_t controller)
     }
 }
 
+// What TURBO BUTTON turned on, on every controller. A button still held from
+// that press stays in turbo_toggled until let go: it doesn't turn it on again.
+void input_ports_forget_turbos(InputSystem* system)
+{
+    for (size_t c = 0; c < system->controllers.size(); c++)
+    {
+        system->controllers[c].turbo_session.clear();
+        system->controllers[c].turbo_states.clear();
+    }
+}
+
 void input_leave_all(InputSystem* system)
 {
     for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
@@ -208,11 +219,10 @@ void input_leave_all(InputSystem* system)
     system->mouse_seated = false;
     for (size_t c = 0; c < system->controllers.size(); c++)
     {
-        system->controllers[c].turbo_session.clear();   // a new game: no turbo from TURBO BUTTON
-        system->controllers[c].turbo_states.clear();
         system->controllers[c].turbo_toggled.clear();
-        system->controllers[c].macro_plays.clear();   // and no macro left playing
+        system->controllers[c].macro_plays.clear();   // a new game: no macro left playing
     }
+    input_ports_forget_turbos(system);
 }
 
 // ---------------------------------------------------------------------------

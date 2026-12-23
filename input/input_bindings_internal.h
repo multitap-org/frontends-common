@@ -24,6 +24,7 @@ float input_binding_value(const InputBindingSet* set, const InputDevice* device,
 // input_ports.cpp
 int32_t input_ports_join_free(InputSystem* system, uint32_t controller);
 void    input_ports_seat(InputSystem* system);
+void    input_ports_forget_turbos(InputSystem* system);
 void    input_ports_follow_devices(InputSystem* system, InputFrame* frame);
 
 // What input_update adds up over the controllers of one frame, per port.

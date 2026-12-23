@@ -281,7 +281,7 @@ struct InputController
     uint64_t   modifier_on_ms = 0;
     bool       modifier_used = false;                // a hotkey fired since the modifier went down
     std::vector<InputMacroPlay> macro_plays;         // its macros' inputs, per port (one frame = one update)
-    std::vector<InputSource>    turbo_session;       // turned on with TURBO BUTTON (until the game closes); .turbo = its frames
+    std::vector<InputSource>    turbo_session;       // turned on with TURBO BUTTON (until another game or core runs); .turbo = its frames
     std::vector<InputTurboState> turbo_states;
     std::vector<InputSource>    turbo_toggled;       // pressed with TURBO BUTTON held: out of the game until let go
 };
@@ -398,6 +398,8 @@ struct InputSystem
     // InputCoreProfile for them, when it is custom.
     std::string core_name;
     std::string game_name;    // "" = no game (the core's remaps only)
+    std::string turbo_core;   // the ones TURBO BUTTON's turbos were turned on in: others forget them
+    std::string turbo_game;
     uint32_t    port_devices[INPUT_PORT_COUNT] = {1, 1, 1, 1, 1, 1, 1, 1};   // 1 = the libretro joypad
     std::vector<uint32_t>        ports[INPUT_PORT_COUNT];   // each port's members (controller indexes), in the order they came
     bool                         keyboard_seated = false;   // the keyboard was put on port 1 for keyboard_shares_port1

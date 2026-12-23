@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "host_log.h"
+
 constexpr int32_t DEFAULT_DEADZONE_PERCENT = 15;
 
 static const char PREFIX_CONTROLLER[] = "controller/";
@@ -160,7 +162,7 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
         InputAction action = InputAction::count;
         if (!input_action_parse(entry->key.c_str(), &action) || input_action_is_pad(action) != retropad)
         {
-            std::fprintf(stderr, "input.cfg: [%s] %s: not a binding here, ignored\n", section->name.c_str(),
+            host_log(LogLevel::warning, "input.cfg: [%s] %s: not a binding here, ignored", section->name.c_str(),
                          entry->key.c_str());
             continue;
         }
@@ -168,7 +170,7 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
         change.action = action;
         if (!parse_sources(entry->value, change.sources))
         {
-            std::fprintf(stderr, "input.cfg: [%s] %s = %s: not understood, ignored\n", section->name.c_str(),
+            host_log(LogLevel::warning, "input.cfg: [%s] %s = %s: not understood, ignored", section->name.c_str(),
                          entry->key.c_str(), entry->value.c_str());
             continue;
         }
@@ -217,7 +219,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
     }
     if (!understood)
     {
-        std::fprintf(stderr, "input.cfg: [%s]: not core/device/controller(/game), ignored\n", section->name.c_str());
+        host_log(LogLevel::warning, "input.cfg: [%s]: not core/device/controller(/game), ignored", section->name.c_str());
         return;
     }
     InputCoreProfile* profile = input_core_profile_for(system, core.c_str(), game.c_str(), device, profile_id);
@@ -242,7 +244,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
             }
             else
             {
-                std::fprintf(stderr, "input.cfg: [%s] %s: not understood, ignored\n", section->name.c_str(), entry->key.c_str());
+                host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             }
             continue;
         }
@@ -251,7 +253,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
         if (!input_action_parse(entry->key.c_str(), &action) || !input_action_is_pad(action) ||
             !parse_sources(entry->value, change.sources))
         {
-            std::fprintf(stderr, "input.cfg: [%s] %s: not understood, ignored\n", section->name.c_str(), entry->key.c_str());
+            host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             continue;
         }
         change.action = action;
@@ -305,7 +307,7 @@ static void read_macros(InputSystem* system, const SettingsFileSection* section,
         }
         if (!understood || macro.steps.empty())
         {
-            std::fprintf(stderr, "input.cfg: [%s] %s: not understood, ignored\n", section->name.c_str(), entry->key.c_str());
+            host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             continue;
         }
         system->macros.push_back(macro);
@@ -328,7 +330,7 @@ static void read_combos(InputSystem* system, const SettingsFileSection* section,
         bool understood = parse_buttons(combo_buttons, &buttons);
         if (!understood || buttons == 0 || entry->key.empty())
         {
-            std::fprintf(stderr, "input.cfg: [%s] %s: not understood, ignored\n", section->name.c_str(), entry->key.c_str());
+            host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             continue;
         }
         InputCombo combo = {};

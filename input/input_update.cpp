@@ -396,6 +396,13 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
 {
     *frame = InputFrame{};
 
+    // Another game or core (or none): TURBO BUTTON's turbos were the last one's.
+    if (system->turbo_core != system->core_name || system->turbo_game != system->game_name)
+    {
+        input_ports_forget_turbos(system);
+        system->turbo_core = system->core_name;
+        system->turbo_game = system->game_name;
+    }
     input_ports_seat(system);
     input_ports_follow_devices(system, frame);
     input_devices_note_activity(&system->devices, now_ms);

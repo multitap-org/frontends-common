@@ -1698,6 +1698,20 @@ static void test_turbo()
     now += 16;
     frame(system, now, &out);
     check(system->controllers[0].turbo_session.empty(), "turbo button: again turns it off");
+    // On again, then another game: forgotten.
+    input_devices_set_code(&system->devices, pad, east, false);
+    now += 16;
+    frame(system, now, &out);
+    input_devices_set_code(&system->devices, pad, east, true);
+    now += 16;
+    frame(system, now, &out);
+    check(system->controllers[0].turbo_session.size() == 1, "turbo button: on again");
+    std::string game = system->game_name;
+    system->game_name = "another game";
+    now += 16;
+    frame(system, now, &out);
+    check(system->controllers[0].turbo_session.empty(), "turbo button: another game forgets it, its buttons still held");
+    system->game_name = game;
     input_leave_all(system);
     check(system->controllers[0].turbo_session.empty(), "turbo button: a new game forgets it");
 
