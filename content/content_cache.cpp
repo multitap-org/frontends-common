@@ -12,22 +12,19 @@
 
 #include "archive.h"
 #include "host_fs.h"
+#include "host_hash.h"
 
 static const char* LAST_USED_NAME = "last_used";
 constexpr size_t   KEY_LENGTH = 16;   // hex digits of a 64-bit hash
 
-// FNV-1a, 64 bits: a cache key, not security. Every field is followed by a
-// separator so ("ab", "c") and ("a", "bc") hash differently.
-constexpr uint64_t FNV_OFFSET = 14695981039346656037ull;
-constexpr uint64_t FNV_PRIME  = 1099511628211ull;
-
+// The folders' names on disk come from this (host_hash.h): it can't change. Every field
+// is followed by a separator so ("ab", "c") and ("a", "bc") hash differently.
 static uint64_t hash_bytes(uint64_t hash, const void* data, size_t size)
 {
     const uint8_t* bytes = static_cast<const uint8_t*>(data);
     for (size_t i = 0; i < size; i++)
     {
-        hash ^= bytes[i];
-        hash *= FNV_PRIME;
+        hash = host_hash_mix(hash, bytes[i]);
     }
     return hash;
 }
@@ -86,7 +83,7 @@ bool content_cache_extract(const char* cache_directory, const char* archive_path
         return false;
     }
 
-    uint64_t key = FNV_OFFSET;
+    uint64_t key = HOST_HASH_START;
     key = hash_text(key, archive_path);
     key = hash_number(key, archive_info.size);
     key = hash_number(key, static_cast<uint64_t>(archive_info.modify_time));

@@ -282,6 +282,13 @@ bool app_shell_acquire(AppShell* shell)
     return shell->acquire_result == RenderFrameResult::ok;
 }
 
+ClearColor clear_color_rgb(uint32_t rgb)
+{
+    ClearColor color = {static_cast<float>((rgb >> 16) & 0xFFu) / 255.0f, static_cast<float>((rgb >> 8) & 0xFFu) / 255.0f,
+                        static_cast<float>(rgb & 0xFFu) / 255.0f, 1.0f};
+    return color;
+}
+
 bool app_shell_present(AppShell* shell, ClearColor clear_color)
 {
     if (!shell->frame_started)

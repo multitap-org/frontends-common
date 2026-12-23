@@ -119,6 +119,8 @@ bool app_shell_acquire(AppShell* shell);
 // Draws the ImGui UI and presents (acquiring first if the caller didn't).
 // Returns false only on a fatal Vulkan error.
 bool app_shell_present(AppShell* shell, ClearColor clear_color);
+// 0xRRGGBB (what is above it is ignored) as the color to clear with, opaque.
+ClearColor clear_color_rgb(uint32_t rgb);
 
 // Turns vsync on (FIFO) or off (MAILBOX, else IMMEDIATE), recreating the
 // swapchain if it changes. Returns false only on a fatal error.
