@@ -50,7 +50,7 @@ bool video_texture_create(VideoTexture* texture, AppShell* shell, uint32_t width
             *texture = VideoTexture{};
             return false;
         }
-        texture->ui_texture = ui_texture_add_vulkan(texture->vulkan.view);
+        texture->ui_texture = ui_texture_add_vulkan(texture->vulkan.image.view);
     }
     texture->format = format;
     texture->bytes_per_pixel = frame_pixel_bytes(format);
@@ -61,7 +61,7 @@ bool video_texture_create(VideoTexture* texture, AppShell* shell, uint32_t width
 
 bool video_texture_created(const VideoTexture* texture)
 {
-    return texture->vulkan.image != VK_NULL_HANDLE || texture->gl.upload != 0;
+    return texture->vulkan.image.handle != VK_NULL_HANDLE || texture->gl.upload != 0;
 }
 
 void video_texture_destroy(VideoTexture* texture, AppShell* shell)

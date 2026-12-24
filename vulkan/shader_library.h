@@ -44,7 +44,7 @@ struct ShaderLibrary
 // Tries <folder>/<file name> for each folder, then the bare file name. False
 // (logged once, as info: running without it is normal) if none loads or the
 // version doesn't fit.
-bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>& folders);
+bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>* folders);
 void shader_library_unload(ShaderLibrary* library);
 
 // shader_library_load with the folders every frontend uses: next to the

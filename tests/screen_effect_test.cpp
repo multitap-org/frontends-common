@@ -3,21 +3,26 @@
 // out exact (nearest from the core's texture, and from the picture's sharp
 // bilinear copy), a new picture size remakes the target, frames with every
 // knob turned run, and on GLES the knobs' colors are right (read from the
-// target). Any Vulkan validation warning or error fails it.
+// target). On Vulkan, with librashader where the system finds it
+// (LD_LIBRARY_PATH), the VHS pass runs under a single shader stage. Any Vulkan
+// validation warning or error fails it.
 //
-//   screen_effect_test vulkan | vulkan11 | gl
+//   screen_effect_test vulkan | vulkan11 | gl [a .slangp that only scales]
 //
 // Needs a display: without one (or without that API) it says SKIP and exits 77.
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
 
 #include "app_shell.h"
+#include "shader_library.h"
 #include "video_output.h"
 #include "video_texture.h"
 #include "test_check.h"
@@ -237,6 +242,68 @@ static void check_gl_knobs(AppShell* shell, VideoOutput* output, VideoTexture* t
     g_test_failures += ok ? 0 : 1;
 }
 
+// Vulkan: the VHS pass before the only stage reads the chain's input. Its color
+// bars must be what the stage shows: on 2 dots, the yellow bar and the red one.
+static void check_vulkan_vhs_one_stage(AppShell* shell, VideoOutput* output, VideoTexture* texture, const void* pixels,
+                                       const char* preset)
+{
+    ShaderLibrary library = {};
+    std::vector<std::string> folders;
+    if (preset == nullptr || !shader_library_load(&library, &folders))
+    {
+        std::printf("   (VHS under one stage: not checked, no librashader or no preset)\n");
+        return;
+    }
+    bool ok = video_output_load_stage(output, &library, shell, 1, preset);
+    ViewportResult viewport = picture_viewport(6, ViewportFilter::nearest);
+    ScreenEffectParams all = {};
+    all.zoom = 1.0001f;   // not at rest, so the effect pass runs and can be captured
+    VhsParams bars = {};
+    bars.level = 1.0f;
+    bars.bars = 1.0f;
+    bars.strip_height[0] = 1.0f;
+    VideoCapture capture = {};
+    bool taken = false;
+    for (uint32_t i = 0; ok && i < 10 && !taken; i++)
+    {
+        ok = app_shell_begin_frame(shell);
+        video_output_set_effect(output, &all);
+        video_output_set_vhs(output, &bars);
+        ok = ok && video_output_prepare(output, shell, texture, &viewport) && output->shaded && output->vhs.on;
+        if (i == 0)
+        {
+            // After the prepare: a capture asked for before it is of the
+            // picture itself, without the VHS pass.
+            video_output_request_capture(output);
+        }
+        ok = ok && app_shell_acquire(shell) && video_texture_upload(texture, shell, pixels, 2, 2);
+        if (ok)
+        {
+            video_output_record(output, &library, shell, texture);
+            ok = app_shell_present(shell, ClearColor{ 0.0f, 0.0f, 0.0f, 1.0f });
+        }
+        taken = video_output_take_capture(output, &capture);
+    }
+    uint8_t left[4] = {};
+    uint8_t right[4] = {};
+    if (taken)
+    {
+        std::memcpy(left, capture.pixels, 4);   // B, G, R, A
+        std::memcpy(right, &capture.pixels[5 * 4], 4);
+    }
+    ok = ok && taken && close_to(left[2], 191) && close_to(left[1], 191) && close_to(left[0], 0) &&
+         close_to(right[2], 191) && close_to(right[1], 0) && close_to(right[0], 0);
+    std::printf("%s VHS under one stage (%u %u %u, %u %u %u)\n", ok ? "ok" : "FAIL", left[2], left[1], left[0], right[2],
+                right[1], right[0]);
+    g_test_failures += ok ? 0 : 1;
+    video_capture_free(&capture);
+    bars = VhsParams{};
+    video_output_set_vhs(output, &bars);
+    vulkan_context_wait_idle(&shell->vulkan);
+    video_output_load_stage(output, &library, shell, 1, "");
+    shader_library_unload(&library);
+}
+
 int main(int argc, char** argv)
 {
     const char* api = argc > 1 ? argv[1] : "vulkan";
@@ -316,6 +383,7 @@ int main(int argc, char** argv)
         }
         else
         {
+            check_vulkan_vhs_one_stage(&shell, &output, &texture, rgb565, argc > 2 ? argv[2] : nullptr);
             vulkan_context_wait_idle(&shell.vulkan);
         }
     }

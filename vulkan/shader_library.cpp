@@ -82,17 +82,17 @@ static bool open_and_check(ShaderLibrary* library, const char* path)
     return true;
 }
 
-bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>& folders)
+bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>* folders)
 {
     shader_library_unload(library);
     std::vector<std::string> candidates;
-    for (size_t i = 0; i < folders.size(); i++)
+    for (size_t i = 0; i < folders->size(); i++)
     {
-        if (folders[i].empty())
+        if ((*folders)[i].empty())
         {
             continue;
         }
-        std::string folder = folders[i];
+        std::string folder = (*folders)[i];
         if (folder.back() != '/' && folder.back() != '\\')
         {
             folder += "/";

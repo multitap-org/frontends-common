@@ -20,7 +20,7 @@
 // shader_library.h
 // ---------------------------------------------------------------------------
 
-bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>& folders)
+bool shader_library_load(ShaderLibrary* library, const std::vector<std::string>* folders)
 {
     static_cast<void>(folders);
     *library = ShaderLibrary{};
@@ -257,7 +257,7 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
     static_cast<void>(params);
 }
 
-void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+bool screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
                               uint32_t frame_index, const ScreenEffectSource* source, const VhsParams* params)
 {
     static_cast<void>(effect);
@@ -266,6 +266,7 @@ void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context
     static_cast<void>(frame_index);
     static_cast<void>(source);
     static_cast<void>(params);
+    return false;
 }
 
 bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture)

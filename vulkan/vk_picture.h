@@ -28,6 +28,7 @@
 
 #include "shown_image.h"
 #include "viewport.h"
+#include "vk_image.h"
 #include "vk_texture.h"
 
 struct VulkanContext;
@@ -35,9 +36,7 @@ struct VulkanContext;
 struct Picture
 {
     // The scaled copy for bilinear / sharp bilinear.
-    VkImage        image        = VK_NULL_HANDLE;
-    VkDeviceMemory image_memory = VK_NULL_HANDLE;
-    VkImageView    view         = VK_NULL_HANDLE;
+    VulkanImage    image        = {};
     VkImageLayout  layout       = VK_IMAGE_LAYOUT_UNDEFINED;
     uint32_t       width        = 0;
     uint32_t       height       = 0;

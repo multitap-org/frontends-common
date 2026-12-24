@@ -16,23 +16,12 @@
 
 void picture_destroy(Picture* picture, const VulkanContext* context)
 {
-    if (picture->image != VK_NULL_HANDLE || picture->texture_id != 0)
+    if (picture->image.handle != VK_NULL_HANDLE || picture->texture_id != 0)
     {
         vkDeviceWaitIdle(context->device);   // earlier frames may still be drawing it
     }
     ui_texture_remove(picture->texture_id);
-    if (picture->view != VK_NULL_HANDLE)
-    {
-        vkDestroyImageView(context->device, picture->view, nullptr);
-    }
-    if (picture->image != VK_NULL_HANDLE)
-    {
-        vkDestroyImage(context->device, picture->image, nullptr);
-    }
-    if (picture->image_memory != VK_NULL_HANDLE)
-    {
-        vkFreeMemory(context->device, picture->image_memory, nullptr);
-    }
+    vk_image_destroy(&picture->image, context);
     // Kept: what was learned about the GPU, and how to record barriers
     // (picture_prepare destroys the copy to make a new one and then records
     // with these: back at the defaults, the Vulkan 1.1 path would call the
@@ -50,63 +39,15 @@ void picture_destroy(Picture* picture, const VulkanContext* context)
 
 static bool create_copy(Picture* picture, const VulkanContext* context, uint32_t width, uint32_t height)
 {
-    VkImageCreateInfo image_info = {
-        .sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType     = VK_IMAGE_TYPE_2D,
-        .format        = STREAMING_TEXTURE_FORMAT,
-        .extent        = { width, height, 1 },
-        .mipLevels     = 1,
-        .arrayLayers   = 1,
-        .samples       = VK_SAMPLE_COUNT_1_BIT,
-        .tiling        = VK_IMAGE_TILING_OPTIMAL,
-        .usage         = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode   = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    if (!vk_succeeded(vkCreateImage(context->device, &image_info, nullptr, &picture->image), "vkCreateImage (picture)"))
+    // Alpha read as 1: the blit copies the source's alpha bits, and a core's
+    // native frame (0RGB1555, XRGB8888) leaves them unused, often 0. The
+    // picture is always opaque; the GUI draws it with blending on.
+    if (!vk_image_create(&picture->image, context, width, height, STREAMING_TEXTURE_FORMAT,
+                         VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, true, "Picture copy"))
     {
         return false;
     }
-
-    VkMemoryRequirements requirements = {};
-    vkGetImageMemoryRequirements(context->device, picture->image, &requirements);
-    uint32_t type_index = 0;
-    if (!vulkan_find_memory_type(context, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &type_index))
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "No device-local memory for the picture copy");
-        return false;
-    }
-    VkMemoryAllocateInfo allocate_info = {
-        .sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize  = requirements.size,
-        .memoryTypeIndex = type_index,
-    };
-    if (!vk_succeeded(vkAllocateMemory(context->device, &allocate_info, nullptr, &picture->image_memory),
-                      "vkAllocateMemory (picture)") ||
-        !vk_succeeded(vkBindImageMemory(context->device, picture->image, picture->image_memory, 0),
-                      "vkBindImageMemory (picture)"))
-    {
-        return false;
-    }
-
-    VkImageViewCreateInfo view_info = {
-        .sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image    = picture->image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format   = STREAMING_TEXTURE_FORMAT,
-        // Alpha read as 1: the blit copies the source's alpha bits, and a core's
-        // native frame (0RGB1555, XRGB8888) leaves them unused, often 0. The
-        // picture is always opaque; the GUI draws it with blending on.
-        .components = { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
-                        VK_COMPONENT_SWIZZLE_ONE },
-        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-    };
-    if (!vk_succeeded(vkCreateImageView(context->device, &view_info, nullptr, &picture->view),
-                      "vkCreateImageView (picture)"))
-    {
-        return false;
-    }
-    picture->texture_id = ui_texture_add_vulkan(picture->view);
+    picture->texture_id = ui_texture_add_vulkan(picture->image.view);
     picture->width = width;
     picture->height = height;
     picture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -174,7 +115,7 @@ bool picture_prepare(Picture* picture, const VulkanContext* context, const Strea
     uint32_t height = 0;
     viewport_copy_size(viewport, limit, &width, &height, &prescale_x, &prescale_y);
 
-    if (picture->image == VK_NULL_HANDLE || width != picture->width || height != picture->height)
+    if (picture->image.handle == VK_NULL_HANDLE || width != picture->width || height != picture->height)
     {
         picture_destroy(picture, context);
         picture->viewport = *viewport;
@@ -214,7 +155,7 @@ bool picture_shown_image(const Picture* picture, const StreamingTexture* source,
 
 void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingTexture* source)
 {
-    if (!picture->ready || !picture->use_copy || picture->image == VK_NULL_HANDLE || !source->has_content ||
+    if (!picture->ready || !picture->use_copy || picture->image.handle == VK_NULL_HANDLE || !source->has_content ||
         source->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
     {
         return;
@@ -236,7 +177,7 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
             .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image,
+            .image         = source->image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
         {
@@ -249,7 +190,7 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
             .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = picture->image,
+            .image         = picture->image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
     };
@@ -270,7 +211,7 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
             { static_cast<int32_t>(picture->width), static_cast<int32_t>(picture->height), 1 },
         },
     };
-    vkCmdBlitImage(command_buffer, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, picture->image,
+    vkCmdBlitImage(command_buffer, source->image.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, picture->image.handle,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
 
     // Both back to being sampled. The next upload of the source waits on the
@@ -286,7 +227,7 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
             .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image,
+            .image         = source->image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
         {
@@ -299,7 +240,7 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
             .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = picture->image,
+            .image         = picture->image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
     };

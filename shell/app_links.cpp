@@ -141,15 +141,15 @@ static std::string socket_path(const char* scheme)
 #endif
 }
 
-static bool make_address(const std::string& path, sockaddr_un* address)
+static bool make_address(const std::string* path, sockaddr_un* address)
 {
     std::memset(address, 0, sizeof(*address));
     address->sun_family = AF_UNIX;
-    if (path.empty() || path.size() >= sizeof(address->sun_path))
+    if (path->empty() || path->size() >= sizeof(address->sun_path))
     {
         return false;
     }
-    std::memcpy(address->sun_path, path.c_str(), path.size());
+    std::memcpy(address->sun_path, path->c_str(), path->size());
     return true;
 }
 
@@ -172,20 +172,20 @@ static void set_receive_timeout(LinkSocket fd, int milliseconds)
 // another local user could listen there first and be handed our links; a
 // socket someone else owns is never connected to (links stay in this copy).
 // Windows: the temporary folder is the user's own.
-static bool socket_is_ours(const std::string& path)
+static bool socket_is_ours(const std::string* path)
 {
 #if defined(_WIN32)
     (void)path;
     return true;
 #else
     struct stat info = {};
-    if (lstat(path.c_str(), &info) != 0)
+    if (lstat(path->c_str(), &info) != 0)
     {
         return false;   // (nothing there: nobody to hand over to)
     }
     if (!S_ISSOCK(info.st_mode) || info.st_uid != getuid())
     {
-        host_log(LogLevel::warning, "Links: %s isn't this user's socket: not used", path.c_str());
+        host_log(LogLevel::warning, "Links: %s isn't this user's socket: not used", path->c_str());
         return false;
     }
     return true;
@@ -194,7 +194,7 @@ static bool socket_is_ours(const std::string& path)
 
 // Whether a copy listens at `path` (connecting succeeds); `link` (or nothing)
 // is sent to it then.
-static bool hand_over(const std::string& path, const char* link)
+static bool hand_over(const std::string* path, const char* link)
 {
     sockaddr_un address;
     if (!make_address(path, &address) || !socket_is_ours(path))
@@ -226,12 +226,12 @@ static bool hand_over(const std::string& path, const char* link)
     return true;
 }
 
-static bool listen_at(AppLinks* links, const std::string& path)
+static bool listen_at(AppLinks* links, const std::string* path)
 {
     sockaddr_un address;
     if (!make_address(path, &address))
     {
-        host_log(LogLevel::warning, "Links: no place for the socket (%s)", path.c_str());
+        host_log(LogLevel::warning, "Links: no place for the socket (%s)", path->c_str());
         return false;
     }
     LinkSocket fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
@@ -248,10 +248,10 @@ static bool listen_at(AppLinks* links, const std::string& path)
             close_socket(fd);
             return false;
         }
-        remove_file(path.c_str());
+        remove_file(path->c_str());
         if (bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0)
         {
-            host_log(LogLevel::warning, "Links: can't listen at %s", path.c_str());
+            host_log(LogLevel::warning, "Links: can't listen at %s", path->c_str());
             close_socket(fd);
             return false;
         }
@@ -259,7 +259,7 @@ static bool listen_at(AppLinks* links, const std::string& path)
     if (listen(fd, 4) != 0)
     {
         close_socket(fd);
-        remove_file(path.c_str());
+        remove_file(path->c_str());
         return false;
     }
 #if defined(_WIN32)
@@ -270,7 +270,7 @@ static bool listen_at(AppLinks* links, const std::string& path)
     fcntl(fd, F_SETFD, FD_CLOEXEC);   // not into the programs we start
 #endif
     links->listener = static_cast<intptr_t>(fd);
-    links->socket_path = path;
+    links->socket_path = *path;
     return true;
 }
 
@@ -318,7 +318,7 @@ bool app_links_start(AppLinks* links, const char* scheme, const char* link)
     }
 #endif
     std::string path = socket_path(scheme);
-    if (link != nullptr && app_links_is_link(link, scheme) && hand_over(path, link))
+    if (link != nullptr && app_links_is_link(link, scheme) && hand_over(&path, link))
     {
         host_log(LogLevel::info, "Links: handed to the copy already running");
 #if defined(_WIN32)
@@ -327,7 +327,7 @@ bool app_links_start(AppLinks* links, const char* scheme, const char* link)
         return false;
     }
     app_links_push(links, link);
-    if (listen_at(links, path))
+    if (listen_at(links, &path))
     {
         host_log(LogLevel::info, "Links: %s:// links come here (%s)", scheme, path.c_str());
     }

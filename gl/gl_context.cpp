@@ -140,19 +140,29 @@ static const char* COPY_FRAGMENT_SHADER =
     "    gl_FragColor = vec4(mix(color.rgb, color.bgr, u_swap_red_blue), 1.0);\n"
     "}\n";
 
-static GLuint compile_shader(GlContext* context, GLenum type, const char* source)
+const char* const GL_QUAD_VERTEX_SHADER =
+    "attribute vec2 a_position;\n"
+    "varying vec2 v_coord;\n"
+    "void main()\n"
+    "{\n"
+    "    v_coord = a_position;\n"
+    "    gl_Position = vec4(a_position * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
+
+static GLuint compile_shader(GlContext* context, GLenum type, const char* header, const char* text, const char* what)
 {
     GlFunctions* gl = &context->gl;
     GLuint shader = gl->CreateShader(type);
-    gl->ShaderSource(shader, 1, &source, nullptr);
+    const char* sources[2] = { header, text };
+    gl->ShaderSource(shader, 2, sources, nullptr);
     gl->CompileShader(shader);
     GLint compiled = GL_FALSE;
     gl->GetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
     if (compiled != GL_TRUE)
     {
-        char log[1024] = {};
+        char log[2048] = {};
         gl->GetShaderInfoLog(shader, sizeof(log), nullptr, log);
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL: %s shader didn't compile: %s",
+        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL: %s: the %s shader didn't compile:\n%s", what,
                      type == GL_VERTEX_SHADER ? "vertex" : "fragment", log);
         gl->DeleteShader(shader);
         return 0;
@@ -160,38 +170,52 @@ static GLuint compile_shader(GlContext* context, GLenum type, const char* source
     return shader;
 }
 
+bool gl_compile_program(GlContext* context, const char* vertex, const char* fragment_header, const char* fragment,
+                        const char* what, GLuint* program)
+{
+    GlFunctions* gl = &context->gl;
+    *program = 0;
+    GLuint vertex_shader = compile_shader(context, GL_VERTEX_SHADER, "", vertex, what);
+    GLuint fragment_shader = compile_shader(context, GL_FRAGMENT_SHADER, fragment_header, fragment, what);
+    if (vertex_shader == 0 || fragment_shader == 0)
+    {
+        if (vertex_shader != 0)
+        {
+            gl->DeleteShader(vertex_shader);
+        }
+        if (fragment_shader != 0)
+        {
+            gl->DeleteShader(fragment_shader);
+        }
+        return false;
+    }
+    GLuint linking = gl->CreateProgram();
+    gl->AttachShader(linking, vertex_shader);
+    gl->AttachShader(linking, fragment_shader);
+    gl->BindAttribLocation(linking, 0, "a_position");
+    gl->LinkProgram(linking);
+    gl->DeleteShader(vertex_shader);   // the program keeps them while it lives
+    gl->DeleteShader(fragment_shader);
+    GLint linked = GL_FALSE;
+    gl->GetProgramiv(linking, GL_LINK_STATUS, &linked);
+    if (linked != GL_TRUE)
+    {
+        char log[2048] = {};
+        gl->GetProgramInfoLog(linking, sizeof(log), nullptr, log);
+        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL: %s: the program didn't link:\n%s", what, log);
+        gl->DeleteProgram(linking);
+        return false;
+    }
+    *program = linking;
+    return true;
+}
+
 static bool create_copy_program(GlContext* context)
 {
     GlFunctions* gl = &context->gl;
     GlCopyProgram* copy = &context->copy;
-    GLuint vertex = compile_shader(context, GL_VERTEX_SHADER, COPY_VERTEX_SHADER);
-    GLuint fragment = compile_shader(context, GL_FRAGMENT_SHADER, COPY_FRAGMENT_SHADER);
-    if (vertex == 0 || fragment == 0)
+    if (!gl_compile_program(context, COPY_VERTEX_SHADER, "", COPY_FRAGMENT_SHADER, "the copy program", &copy->program))
     {
-        if (vertex != 0)
-        {
-            gl->DeleteShader(vertex);
-        }
-        if (fragment != 0)
-        {
-            gl->DeleteShader(fragment);
-        }
-        return false;
-    }
-    copy->program = gl->CreateProgram();
-    gl->AttachShader(copy->program, vertex);
-    gl->AttachShader(copy->program, fragment);
-    gl->BindAttribLocation(copy->program, 0, "a_position");
-    gl->LinkProgram(copy->program);
-    gl->DeleteShader(vertex);     // the program keeps them while it lives
-    gl->DeleteShader(fragment);
-    GLint linked = GL_FALSE;
-    gl->GetProgramiv(copy->program, GL_LINK_STATUS, &linked);
-    if (linked != GL_TRUE)
-    {
-        char log[1024] = {};
-        gl->GetProgramInfoLog(copy->program, sizeof(log), nullptr, log);
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL: the copy program didn't link: %s", log);
         return false;
     }
     copy->source_rect = gl->GetUniformLocation(copy->program, "u_source_rect");
@@ -206,17 +230,30 @@ static bool create_copy_program(GlContext* context)
     return true;
 }
 
-void gl_copy_draw(GlContext* context, GLuint texture, const float source_rect[4], bool swap_red_blue, bool linear)
+void gl_draw_state_off(GlContext* context)
 {
     GlFunctions* gl = &context->gl;
-    GlCopyProgram* copy = &context->copy;
-    // ImGui sets and restores its own state around its draws; ours runs
-    // between them with these off.
     gl->Disable(GL_BLEND);
     gl->Disable(GL_SCISSOR_TEST);
     gl->Disable(GL_DEPTH_TEST);
     gl->Disable(GL_CULL_FACE);
+}
 
+void gl_draw_quad(GlContext* context)
+{
+    GlFunctions* gl = &context->gl;
+    gl->BindBuffer(GL_ARRAY_BUFFER, context->copy.quad);
+    gl->VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    gl->EnableVertexAttribArray(0);
+    gl->DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    gl->BindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void gl_copy_draw(GlContext* context, GLuint texture, const float source_rect[4], bool swap_red_blue, bool linear)
+{
+    GlFunctions* gl = &context->gl;
+    GlCopyProgram* copy = &context->copy;
+    gl_draw_state_off(context);
     gl->UseProgram(copy->program);
     gl->ActiveTexture(GL_TEXTURE0);
     gl->BindTexture(GL_TEXTURE_2D, texture);
@@ -227,11 +264,7 @@ void gl_copy_draw(GlContext* context, GLuint texture, const float source_rect[4]
     gl->Uniform4f(copy->source_rect, source_rect[0], source_rect[1], source_rect[2], source_rect[3]);
     gl->Uniform1f(copy->swap_red_blue, swap_red_blue ? 1.0f : 0.0f);
 
-    gl->BindBuffer(GL_ARRAY_BUFFER, copy->quad);
-    gl->VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
-    gl->EnableVertexAttribArray(0);
-    gl->DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    gl->BindBuffer(GL_ARRAY_BUFFER, 0);
+    gl_draw_quad(context);
     gl->UseProgram(0);
 }
 

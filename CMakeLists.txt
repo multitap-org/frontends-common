@@ -262,7 +262,7 @@ if(WIN32)
     target_link_libraries(frontend_common_core PRIVATE ws2_32 advapi32)
 endif()
 if(MULTITAP_GPU_VULKAN)
-    target_sources(frontend_common_core PRIVATE vulkan/vk_context.cpp vulkan/vk_barrier.cpp vulkan/vk_swapchain.cpp vulkan/vk_renderer.cpp vulkan/vk_texture.cpp
+    target_sources(frontend_common_core PRIVATE vulkan/vk_context.cpp vulkan/vk_barrier.cpp vulkan/vk_swapchain.cpp vulkan/vk_renderer.cpp vulkan/vk_image.cpp vulkan/vk_texture.cpp
                    vulkan/vk_picture.cpp vulkan/vk_screen_effect.cpp shell/app_shell_vulkan.cpp shell/debug_ui_vulkan.cpp)
     target_link_libraries(frontend_common_core PUBLIC Vulkan::Vulkan)
 else()
@@ -671,7 +671,8 @@ if(MULTITAP_BUILD_TESTS)
 
     frontends_common_test(screen_effect frontend_common)
     foreach(api IN ITEMS vulkan vulkan11 gl)
-        add_test(NAME frontend_screen_effect_${api} COMMAND frontend_screen_effect_test ${api})
+        add_test(NAME frontend_screen_effect_${api} COMMAND frontend_screen_effect_test ${api}
+                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture/scale-nearest.slangp")
         set_tests_properties(frontend_screen_effect_${api} PROPERTIES
                              SKIP_RETURN_CODE 77
                              PASS_REGULAR_EXPRESSION "screen effect \\(${api}\\): all checks passed"

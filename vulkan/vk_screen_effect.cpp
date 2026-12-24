@@ -14,7 +14,7 @@
 // The target's format: the same as the chain's output and the picture's copy.
 constexpr VkFormat SCREEN_EFFECT_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
 
-// shaders/screen_effect.frag's push constants.
+// shaders/screen_effect_vulkan.glsl's push constants.
 struct ScreenEffectPush
 {
     float source_rect[4];
@@ -22,7 +22,7 @@ struct ScreenEffectPush
     float flash_color[4];
 };
 
-// shaders/vhs.frag's: all of the 128 bytes every GPU takes.
+// shaders/vhs_vulkan.glsl's: all of the 128 bytes every GPU takes.
 struct VhsPush
 {
     float source_rect[4];
@@ -36,7 +36,7 @@ static_assert(sizeof(VhsPush) == 128, "VhsPush fits the push constants every Vul
 
 static void destroy_target(ScreenEffect* effect, const VulkanContext* context)
 {
-    if (effect->image != VK_NULL_HANDLE || effect->texture_id != 0)
+    if (effect->image.handle != VK_NULL_HANDLE || effect->texture_id != 0)
     {
         vkDeviceWaitIdle(context->device);   // earlier frames may still be drawing or copying it
     }
@@ -45,23 +45,9 @@ static void destroy_target(ScreenEffect* effect, const VulkanContext* context)
     {
         vkDestroyFramebuffer(context->device, effect->framebuffer, nullptr);
     }
-    if (effect->view != VK_NULL_HANDLE)
-    {
-        vkDestroyImageView(context->device, effect->view, nullptr);
-    }
-    if (effect->image != VK_NULL_HANDLE)
-    {
-        vkDestroyImage(context->device, effect->image, nullptr);
-    }
-    if (effect->image_memory != VK_NULL_HANDLE)
-    {
-        vkFreeMemory(context->device, effect->image_memory, nullptr);
-    }
+    vk_image_destroy(&effect->image, context);
     effect->texture_id = 0;
     effect->framebuffer = VK_NULL_HANDLE;
-    effect->view = VK_NULL_HANDLE;
-    effect->image = VK_NULL_HANDLE;
-    effect->image_memory = VK_NULL_HANDLE;
     effect->layout = VK_IMAGE_LAYOUT_UNDEFINED;
     effect->width = 0;
     effect->height = 0;
@@ -355,52 +341,9 @@ static bool create_pipeline(ScreenEffect* effect, const VulkanContext* context)
 
 static bool create_target(ScreenEffect* effect, const VulkanContext* context, uint32_t width, uint32_t height)
 {
-    VkImageCreateInfo image_info = {
-        .sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType     = VK_IMAGE_TYPE_2D,
-        .format        = SCREEN_EFFECT_FORMAT,
-        .extent        = { width, height, 1 },
-        .mipLevels     = 1,
-        .arrayLayers   = 1,
-        .samples       = VK_SAMPLE_COUNT_1_BIT,
-        .tiling        = VK_IMAGE_TILING_OPTIMAL,
-        .usage         = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-        .sharingMode   = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    if (!vk_succeeded(vkCreateImage(context->device, &image_info, nullptr, &effect->image), "vkCreateImage (screen effect)"))
-    {
-        return false;
-    }
-    VkMemoryRequirements requirements = {};
-    vkGetImageMemoryRequirements(context->device, effect->image, &requirements);
-    uint32_t type_index = 0;
-    if (!vulkan_find_memory_type(context, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &type_index))
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "No device-local memory for the screen effect");
-        return false;
-    }
-    VkMemoryAllocateInfo allocate_info = {
-        .sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize  = requirements.size,
-        .memoryTypeIndex = type_index,
-    };
-    if (!vk_succeeded(vkAllocateMemory(context->device, &allocate_info, nullptr, &effect->image_memory),
-                      "vkAllocateMemory (screen effect)") ||
-        !vk_succeeded(vkBindImageMemory(context->device, effect->image, effect->image_memory, 0),
-                      "vkBindImageMemory (screen effect)"))
-    {
-        return false;
-    }
-    VkImageViewCreateInfo view_info = {
-        .sType            = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image            = effect->image,
-        .viewType         = VK_IMAGE_VIEW_TYPE_2D,
-        .format           = SCREEN_EFFECT_FORMAT,
-        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-    };
-    if (!vk_succeeded(vkCreateImageView(context->device, &view_info, nullptr, &effect->view),
-                      "vkCreateImageView (screen effect)"))
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    // (The shaders write alpha as 1 already, and a view drawn into must not swizzle.)
+    if (!vk_image_create(&effect->image, context, width, height, SCREEN_EFFECT_FORMAT, usage, false, "Screen effect target"))
     {
         return false;
     }
@@ -410,7 +353,7 @@ static bool create_target(ScreenEffect* effect, const VulkanContext* context, ui
             .sType           = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
             .renderPass      = effect->render_pass,
             .attachmentCount = 1,
-            .pAttachments    = &effect->view,
+            .pAttachments    = &effect->image.view,
             .width           = width,
             .height          = height,
             .layers          = 1,
@@ -421,7 +364,7 @@ static bool create_target(ScreenEffect* effect, const VulkanContext* context, ui
             return false;
         }
     }
-    effect->texture_id = ui_texture_add_vulkan(effect->view);
+    effect->texture_id = ui_texture_add_vulkan(effect->image.view);
     effect->width = width;
     effect->height = height;
     effect->layout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -509,7 +452,7 @@ bool screen_effect_prepare(ScreenEffect* effect, const VulkanContext* context, c
         effect->failed = true;
         return false;
     }
-    if (effect->image == VK_NULL_HANDLE || effect->width != viewport->width || effect->height != viewport->height)
+    if (effect->image.handle == VK_NULL_HANDLE || effect->width != viewport->width || effect->height != viewport->height)
     {
         destroy_target(effect, context);
         if (!create_target(effect, context, viewport->width, viewport->height))
@@ -610,7 +553,7 @@ static void record_capture(ScreenEffect* effect, const VulkanContext* context, V
         .newLayout           = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image               = effect->image,
+        .image               = effect->image.handle,
         .subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, effect->path, effect->barrier2, &to_copy, 1);
@@ -623,7 +566,7 @@ static void record_capture(ScreenEffect* effect, const VulkanContext* context, V
         .imageOffset       = { 0, 0, 0 },
         .imageExtent       = { effect->width, effect->height, 1 },
     };
-    vkCmdCopyImageToBuffer(command_buffer, effect->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, effect->capture_buffer,
+    vkCmdCopyImageToBuffer(command_buffer, effect->image.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, effect->capture_buffer,
                            1, &region);
 
     // The target back to being sampled (the GUI's draw this frame), after the
@@ -638,7 +581,7 @@ static void record_capture(ScreenEffect* effect, const VulkanContext* context, V
         .newLayout           = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image               = effect->image,
+        .image               = effect->image.handle,
         .subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, effect->path, effect->barrier2, &to_sampled, 1);
@@ -694,7 +637,7 @@ static void record_pass(ScreenEffect* effect, const VulkanContext* context, VkCo
         .newLayout           = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image               = effect->image,
+        .image               = effect->image.handle,
         .subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, effect->path, effect->barrier2, &to_attachment, 1);
@@ -704,7 +647,7 @@ static void record_pass(ScreenEffect* effect, const VulkanContext* context, VkCo
     {
         VkRenderingAttachmentInfo attachment = {
             .sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-            .imageView   = effect->view,
+            .imageView   = effect->image.view,
             .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             .loadOp      = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             .storeOp     = VK_ATTACHMENT_STORE_OP_STORE,
@@ -768,7 +711,7 @@ static void record_pass(ScreenEffect* effect, const VulkanContext* context, VkCo
         .newLayout           = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image               = effect->image,
+        .image               = effect->image.handle,
         .subresourceRange    = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, effect->path, effect->barrier2, &to_sampled, 1);
@@ -799,17 +742,18 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
     record_pass(effect, context, command_buffer, frame_index, source, &push, sizeof(push));
 }
 
-void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+bool screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
                               uint32_t frame_index, const ScreenEffectSource* source, const VhsParams* params)
 {
     if (!can_record(effect, frame_index, source) || effect->shader != ScreenEffectShader::vhs)
     {
-        return;
+        return false;
     }
     VhsPush push = {};
     std::memcpy(push.source_rect, source->rect, sizeof(push.source_rect));
     vhs_params_shader_values(params, effect->width, effect->height, &push.values);
     record_pass(effect, context, command_buffer, frame_index, source, &push, sizeof(push));
+    return true;
 }
 
 bool screen_effect_capture_take(ScreenEffect* effect, VideoCapture* capture)

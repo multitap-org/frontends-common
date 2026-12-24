@@ -44,6 +44,7 @@
 #include "shown_image.h"
 #include "viewport.h"
 #include "vk_context.h"
+#include "vk_image.h"
 #include "vk_screen_effect.h"
 #include "vk_texture.h"
 
@@ -52,9 +53,7 @@ struct VulkanContext;
 // An image the chain owns (its input or its output).
 struct ShaderChainImage
 {
-    VkImage        image        = VK_NULL_HANDLE;
-    VkDeviceMemory image_memory = VK_NULL_HANDLE;
-    VkImageView    view         = VK_NULL_HANDLE;
+    VulkanImage    image        = {};
     VkImageLayout  layout       = VK_IMAGE_LAYOUT_UNDEFINED;
     uint32_t       width        = 0;
     uint32_t       height       = 0;

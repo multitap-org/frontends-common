@@ -55,52 +55,6 @@ bool streaming_texture_format_supported(const VulkanContext* context, VkFormat f
     return (properties.optimalTilingFeatures & needed) == needed;
 }
 
-static bool create_image(StreamingTexture* texture, const VulkanContext* context, bool opaque)
-{
-    VkImageCreateInfo image_info = {
-        .sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType     = VK_IMAGE_TYPE_2D,
-        .format        = texture->format,
-        .extent        = { texture->capacity_width, texture->capacity_height, 1 },
-        .mipLevels     = 1,
-        .arrayLayers   = 1,
-        .samples       = VK_SAMPLE_COUNT_1_BIT,
-        .tiling        = VK_IMAGE_TILING_OPTIMAL,
-        // TRANSFER_SRC: vk_picture.h blits from it for the bilinear filters.
-        .usage         = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode   = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    if (!vk_succeeded(vkCreateImage(context->device, &image_info, nullptr, &texture->image), "vkCreateImage (streaming)"))
-    {
-        return false;
-    }
-
-    VkMemoryRequirements requirements = {};
-    vkGetImageMemoryRequirements(context->device, texture->image, &requirements);
-    if (!allocate_memory(context, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &texture->image_memory,
-                         "vkAllocateMemory (streaming image)"))
-    {
-        return false;
-    }
-    if (!vk_succeeded(vkBindImageMemory(context->device, texture->image, texture->image_memory, 0), "vkBindImageMemory"))
-    {
-        return false;
-    }
-
-    VkImageViewCreateInfo view_info = {
-        .sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image    = texture->image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format   = texture->format,
-        .components = { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
-                        opaque ? VK_COMPONENT_SWIZZLE_ONE : VK_COMPONENT_SWIZZLE_IDENTITY },
-        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-    };
-    return vk_succeeded(vkCreateImageView(context->device, &view_info, nullptr, &texture->view),
-                        "vkCreateImageView (streaming)");
-}
-
 static bool create_staging_buffer(StreamingTexture* texture, const VulkanContext* context, uint32_t slot)
 {
     VkBufferCreateInfo buffer_info = {
@@ -155,7 +109,9 @@ bool streaming_texture_create_format(StreamingTexture* texture, const VulkanCont
         SDL_LogError(SDL_LOG_CATEGORY_GPU, "Streaming texture needs a non-zero size");
         return false;
     }
-    if (!create_image(texture, context, opaque))
+    // TRANSFER_SRC: vk_picture.h blits from it for the bilinear filters.
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (!vk_image_create(&texture->image, context, width, height, format, usage, opaque, "Streaming texture"))
     {
         streaming_texture_destroy(texture, context);
         return false;
@@ -193,18 +149,7 @@ void streaming_texture_destroy(StreamingTexture* texture, const VulkanContext* c
             vkFreeMemory(context->device, texture->staging_memory[slot], nullptr);
         }
     }
-    if (texture->view != VK_NULL_HANDLE)
-    {
-        vkDestroyImageView(context->device, texture->view, nullptr);
-    }
-    if (texture->image != VK_NULL_HANDLE)
-    {
-        vkDestroyImage(context->device, texture->image, nullptr);
-    }
-    if (texture->image_memory != VK_NULL_HANDLE)
-    {
-        vkFreeMemory(context->device, texture->image_memory, nullptr);
-    }
+    vk_image_destroy(&texture->image, context);
     *texture = StreamingTexture{};
 }
 
@@ -238,7 +183,7 @@ bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command
         .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image         = texture->image,
+        .image         = texture->image.handle,
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, texture->path, texture->barrier2, &to_transfer, 1);
@@ -252,7 +197,7 @@ bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command
         .imageOffset       = { 0, 0, 0 },
         .imageExtent       = { width, height, 1 },
     };
-    vkCmdCopyBufferToImage(command_buffer, texture->staging[frame_index], texture->image,
+    vkCmdCopyBufferToImage(command_buffer, texture->staging[frame_index], texture->image.handle,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     // 4. GPU: make the image readable by the fragment shader that draws it.
@@ -266,7 +211,7 @@ bool streaming_texture_upload(StreamingTexture* texture, VkCommandBuffer command
         .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image         = texture->image,
+        .image         = texture->image.handle,
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, texture->path, texture->barrier2, &to_shader, 1);

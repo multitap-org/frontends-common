@@ -34,6 +34,7 @@
 #include "video_capture.h"
 #include "viewport.h"
 #include "vk_context.h"
+#include "vk_image.h"
 
 
 // What the pass reads: an image in SHADER_READ_ONLY_OPTIMAL whose writes this
@@ -62,9 +63,7 @@ struct ScreenEffect
     bool                  failed          = false;   // the pipeline couldn't be made: never tried again
 
     // The target: the picture's size on screen.
-    VkImage        image        = VK_NULL_HANDLE;
-    VkDeviceMemory image_memory = VK_NULL_HANDLE;
-    VkImageView    view         = VK_NULL_HANDLE;
+    VulkanImage    image        = {};
     VkFramebuffer  framebuffer  = VK_NULL_HANDLE;   // the 1.1 path only
     VkImageLayout  layout       = VK_IMAGE_LAYOUT_UNDEFINED;
     uint32_t       width        = 0;
@@ -120,8 +119,9 @@ void screen_effect_record(ScreenEffect* effect, const VulkanContext* context, Vk
                           uint32_t frame_index, const ScreenEffectSource* source, const ScreenEffectParams* params);
 
 // The same with the VHS shader (shader == vhs; it takes no captures). The
-// target is then the picture at the game's own resolution.
-void screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
+// target is then the picture at the game's own resolution. False when nothing
+// was recorded: the target holds no picture.
+bool screen_effect_record_vhs(ScreenEffect* effect, const VulkanContext* context, VkCommandBuffer command_buffer,
                               uint32_t frame_index, const ScreenEffectSource* source, const VhsParams* params);
 
 // The finished capture, handed over (the caller frees it). False if none is ready.

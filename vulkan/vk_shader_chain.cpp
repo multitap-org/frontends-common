@@ -38,85 +38,29 @@ static void log_error(const ShaderLibrary* library, libra_error_t error, const c
 static void destroy_image(ShaderChainImage* image, const VulkanContext* context)
 {
     ui_texture_remove(image->texture_id);
-    if (image->view != VK_NULL_HANDLE)
-    {
-        vkDestroyImageView(context->device, image->view, nullptr);
-    }
-    if (image->image != VK_NULL_HANDLE)
-    {
-        vkDestroyImage(context->device, image->image, nullptr);
-    }
-    if (image->image_memory != VK_NULL_HANDLE)
-    {
-        vkFreeMemory(context->device, image->image_memory, nullptr);
-    }
+    vk_image_destroy(&image->image, context);
     *image = ShaderChainImage{};
 }
 
-// `for_gui`: also a view (alpha read as 1) and a GUI handle (ui_texture.h).
+// `for_gui`: also a GUI handle (ui_texture.h). Every image has a view: the
+// input's is what the VHS pass samples when there's one stage only.
 static bool create_image(ShaderChainImage* image, const VulkanContext* context, uint32_t width, uint32_t height,
                          VkImageUsageFlags usage, bool for_gui, const char* name)
 {
-    VkImageCreateInfo image_info = {
-        .sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType     = VK_IMAGE_TYPE_2D,
-        .format        = SHADER_CHAIN_FORMAT,
-        .extent        = { width, height, 1 },
-        .mipLevels     = 1,
-        .arrayLayers   = 1,
-        .samples       = VK_SAMPLE_COUNT_1_BIT,
-        .tiling        = VK_IMAGE_TILING_OPTIMAL,
-        .usage         = usage,
-        .sharingMode   = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    if (!vk_succeeded(vkCreateImage(context->device, &image_info, nullptr, &image->image), name))
-    {
-        return false;
-    }
-    VkMemoryRequirements requirements = {};
-    vkGetImageMemoryRequirements(context->device, image->image, &requirements);
-    uint32_t type_index = 0;
-    if (!vulkan_find_memory_type(context, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &type_index))
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "No device-local memory for the %s", name);
-        return false;
-    }
-    VkMemoryAllocateInfo allocate_info = {
-        .sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize  = requirements.size,
-        .memoryTypeIndex = type_index,
-    };
-    if (!vk_succeeded(vkAllocateMemory(context->device, &allocate_info, nullptr, &image->image_memory), name) ||
-        !vk_succeeded(vkBindImageMemory(context->device, image->image, image->image_memory, 0), name))
+    // Alpha read as 1: the GUI draws with blending on, and a shader's alpha
+    // (or a core's unused X bits carried through) must never make the
+    // picture see-through.
+    if (!vk_image_create(&image->image, context, width, height, SHADER_CHAIN_FORMAT, usage, true, name))
     {
         return false;
     }
     image->width = width;
     image->height = height;
     image->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    if (!for_gui)
+    if (for_gui)
     {
-        return true;
+        image->texture_id = ui_texture_add_vulkan(image->image.view);
     }
-
-    VkImageViewCreateInfo view_info = {
-        .sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image    = image->image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format   = SHADER_CHAIN_FORMAT,
-        // Alpha read as 1: the GUI draws with blending on, and a shader's alpha
-        // (or a core's unused X bits carried through) must never make the
-        // picture see-through.
-        .components = { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
-                        VK_COMPONENT_SWIZZLE_ONE },
-        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-    };
-    if (!vk_succeeded(vkCreateImageView(context->device, &view_info, nullptr, &image->view), name))
-    {
-        return false;
-    }
-    image->texture_id = ui_texture_add_vulkan(image->view);
     return true;
 }
 
@@ -153,8 +97,8 @@ void shader_chain_clear(ShaderChain* chain, const ShaderLibrary* library, const 
 
 void shader_chain_destroy(ShaderChain* chain, const ShaderLibrary* library, const VulkanContext* context)
 {
-    if (shader_chain_active(chain) || chain->input.image != VK_NULL_HANDLE || chain->middle.image != VK_NULL_HANDLE ||
-        chain->output.image != VK_NULL_HANDLE)
+    if (shader_chain_active(chain) || chain->input.image.handle != VK_NULL_HANDLE || chain->middle.image.handle != VK_NULL_HANDLE ||
+        chain->output.image.handle != VK_NULL_HANDLE)
     {
         vkDeviceWaitIdle(context->device);   // earlier frames may still be using them
     }
@@ -293,7 +237,7 @@ bool shader_chain_set_param(ShaderChain* chain, const ShaderLibrary* library, ui
 static bool ensure_image(ShaderChainImage* image, const VulkanContext* context, uint32_t width, uint32_t height,
                          VkImageUsageFlags usage, bool for_gui, const char* name)
 {
-    if (image->image != VK_NULL_HANDLE && image->width == width && image->height == height)
+    if (image->image.handle != VK_NULL_HANDLE && image->width == width && image->height == height)
     {
         return true;
     }
@@ -400,7 +344,7 @@ static VkImageMemoryBarrier2 to_render_target(ShaderChainImage* image)
         .newLayout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image         = image->image,
+        .image         = image->image.handle,
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     image->layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -421,7 +365,7 @@ static void render_target_to_sampled(const ShaderChain* chain, VkCommandBuffer c
         .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image         = image->image,
+        .image         = image->image.handle,
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
     };
     vk_cmd_image_barriers(command_buffer, chain->path, chain->barrier2, &barrier, 1);
@@ -433,13 +377,13 @@ static void run_stage(ShaderStage* stage, const ShaderLibrary* library, VkComman
                       const ShaderChainImage* from, const ShaderChainImage* to)
 {
     libra_image_vk_t input = {
-        .handle = from->image,
+        .handle = from->image.handle,
         .format = SHADER_CHAIN_FORMAT,
         .width  = from->width,
         .height = from->height,
     };
     libra_image_vk_t output = {
-        .handle = to->image,
+        .handle = to->image.handle,
         .format = SHADER_CHAIN_FORMAT,
         .width  = to->width,
         .height = to->height,
@@ -463,7 +407,7 @@ static void run_stage(ShaderStage* stage, const ShaderLibrary* library, VkComman
 }
 
 // The VHS pass on `from` (sampled, the picture's size). What the next stage reads:
-// its target, or `from` without it.
+// its target, or `from` without it (or when the pass recorded nothing).
 static ShaderChainImage run_vhs(const ShaderChainVhs* vhs, VkCommandBuffer command_buffer, const ShaderChainImage* from)
 {
     ShaderChainImage shown = *from;
@@ -472,10 +416,12 @@ static ShaderChainImage run_vhs(const ShaderChainVhs* vhs, VkCommandBuffer comma
         return shown;
     }
     ScreenEffectSource source = {};
-    source.view = from->view;
-    screen_effect_record_vhs(vhs->pass, vhs->context, command_buffer, vhs->frame_index, &source, vhs->params);
+    source.view = from->image.view;
+    if (!screen_effect_record_vhs(vhs->pass, vhs->context, command_buffer, vhs->frame_index, &source, vhs->params))
+    {
+        return shown;
+    }
     shown.image = vhs->pass->image;
-    shown.view = vhs->pass->view;
     shown.layout = vhs->pass->layout;
     shown.width = vhs->pass->width;
     shown.height = vhs->pass->height;
@@ -514,7 +460,7 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
             .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image,
+            .image         = source->image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
         {
@@ -528,7 +474,7 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
             .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = chain->input.image,
+            .image         = chain->input.image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
     };
@@ -549,8 +495,8 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
             { static_cast<int32_t>(chain->input.width), static_cast<int32_t>(chain->input.height), 1 },
         },
     };
-    vkCmdBlitImage(command_buffer, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, chain->input.image,
-                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
+    vkCmdBlitImage(command_buffer, source->image.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   chain->input.image.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
 
     // 2. Source back to sampled (the next upload waits on the fragment stage,
     // which this chains after the blit). Input readable by the first stage
@@ -568,7 +514,7 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
             .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image,
+            .image         = source->image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
         {
@@ -581,7 +527,7 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
             .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = chain->input.image,
+            .image         = chain->input.image.handle,
             .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
         },
         to_render_target(first_target),

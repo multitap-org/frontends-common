@@ -25,6 +25,7 @@
 
 #include "vk_renderer.h"   // FRAMES_IN_FLIGHT
 #include "vk_context.h"   // VulkanPath
+#include "vk_image.h"
 
 struct VulkanContext;
 
@@ -35,9 +36,7 @@ struct StreamingTexture
     VkFormat       format          = STREAMING_TEXTURE_FORMAT;
     uint32_t       bytes_per_pixel = 4;
 
-    VkImage        image        = VK_NULL_HANDLE;
-    VkDeviceMemory image_memory = VK_NULL_HANDLE;
-    VkImageView    view         = VK_NULL_HANDLE;
+    VulkanImage    image        = {};
     VkImageLayout  layout       = VK_IMAGE_LAYOUT_UNDEFINED;   // tracked so barriers know the old layout
 
     VkBuffer       staging[FRAMES_IN_FLIGHT]        = {};

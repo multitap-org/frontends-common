@@ -47,7 +47,6 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "gl_picture.h"
@@ -116,6 +115,13 @@ enum class VideoCompare
                 // its settings, the shader still on); `plain` when there's no preset or on GL
 };
 
+// A stage's parameter as it was set (video_output_set_param).
+struct StageValue
+{
+    std::string name;
+    float       value = 0.0f;
+};
+
 struct VideoOutput
 {
     bool shaded = false;   // this frame goes through the stages (set by video_output_prepare)
@@ -145,7 +151,7 @@ struct VideoOutput
     VideoCompare compare_loaded = VideoCompare::none;   // what compare_chain holds: defaults or preset
     // Each stage's parameters as set since its preset was loaded (mirrored to
     // compare_chain's stage 0 and to the views' chains).
-    std::vector<std::pair<std::string, float>> stage_values[SHADER_CHAIN_STAGES];
+    std::vector<StageValue> stage_values[SHADER_CHAIN_STAGES];
 
     VideoOutputView views[VIDEO_OUTPUT_MAX_VIEWS] = {};
 };
@@ -158,12 +164,12 @@ struct VideoOutput
 bool video_output_load_stage(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t stage,
                              const char* preset_path);
 
-// The preset in stage `stage` ("" = none).
-const std::string& video_output_stage_preset(const VideoOutput* output, uint32_t stage);
+// The preset in stage `stage` ("" = none; never nullptr).
+const std::string* video_output_stage_preset(const VideoOutput* output, uint32_t stage);
 
 // The last preset that failed to load into stage `stage` ("" = none; emptied
 // with the stage), so a frontend doesn't retry it every frame.
-const std::string& video_output_stage_failed_preset(const VideoOutput* output, uint32_t stage);
+const std::string* video_output_stage_failed_preset(const VideoOutput* output, uint32_t stage);
 
 // True when stage `stage` has a preset loaded.
 bool video_output_stage_loaded(const VideoOutput* output, uint32_t stage);

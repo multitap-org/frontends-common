@@ -35,14 +35,14 @@ bool video_output_load_stage(VideoOutput* output, const ShaderLibrary* library, 
     return shader_chain_load(&output->chain, library, &shell->vulkan, stage, preset_path);
 }
 
-const std::string& video_output_stage_preset(const VideoOutput* output, uint32_t stage)
+const std::string* video_output_stage_preset(const VideoOutput* output, uint32_t stage)
 {
-    return output->on_gl ? output->gl_chain.stages[stage].preset_path : output->chain.stages[stage].preset_path;
+    return output->on_gl ? &output->gl_chain.stages[stage].preset_path : &output->chain.stages[stage].preset_path;
 }
 
-const std::string& video_output_stage_failed_preset(const VideoOutput* output, uint32_t stage)
+const std::string* video_output_stage_failed_preset(const VideoOutput* output, uint32_t stage)
 {
-    return output->on_gl ? output->gl_chain.stages[stage].failed_path : output->chain.stages[stage].failed_path;
+    return output->on_gl ? &output->gl_chain.stages[stage].failed_path : &output->chain.stages[stage].failed_path;
 }
 
 bool video_output_stage_loaded(const VideoOutput* output, uint32_t stage)
@@ -60,16 +60,19 @@ const std::vector<ShaderParam>* video_output_stage_params(const VideoOutput* out
 // and the views' (loaded later, or reloaded, they get them all again).
 static void keep_stage_value(VideoOutput* output, uint32_t stage, const char* name, float value)
 {
-    std::vector<std::pair<std::string, float>>* values = &output->stage_values[stage];
+    std::vector<StageValue>* values = &output->stage_values[stage];
     for (size_t i = 0; i < values->size(); i++)
     {
-        if ((*values)[i].first == name)
+        if ((*values)[i].name == name)
         {
-            (*values)[i].second = value;
+            (*values)[i].value = value;
             return;
         }
     }
-    values->push_back(std::make_pair(std::string(name), value));
+    StageValue added;
+    added.name = name;
+    added.value = value;
+    values->push_back(added);
 }
 
 bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t stage,
@@ -79,11 +82,11 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
     if (output->on_gl)
     {
         static_cast<void>(library);
-        const std::string& preset = output->gl_chain.stages[stage].preset_path;
+        const std::string* preset = &output->gl_chain.stages[stage].preset_path;
         for (uint32_t i = 0; i < VIDEO_OUTPUT_MAX_VIEWS; i++)
         {
             GlShaderChain* view_chain = &output->views[i].gl_chain;
-            if (view_chain->stages[stage].pass_count > 0 && view_chain->stages[stage].preset_path == preset)
+            if (view_chain->stages[stage].pass_count > 0 && view_chain->stages[stage].preset_path == *preset)
             {
                 gl_shader_chain_set_param(view_chain, &shell->gl, stage, name, value);
             }
@@ -98,11 +101,11 @@ bool video_output_set_param(VideoOutput* output, const ShaderLibrary* library, A
     }
     // Only views holding the same preset: another one's names may not exist
     // (librashader logs those); it's reloaded with these values at its next prepare.
-    const std::string& preset = output->chain.stages[stage].preset_path;
+    const std::string* preset = &output->chain.stages[stage].preset_path;
     for (uint32_t i = 0; i < VIDEO_OUTPUT_MAX_VIEWS; i++)
     {
         ShaderChain* view_chain = &output->views[i].chain;
-        if (view_chain->stages[stage].chain != nullptr && view_chain->stages[stage].preset_path == preset)
+        if (view_chain->stages[stage].chain != nullptr && view_chain->stages[stage].preset_path == *preset)
         {
             shader_chain_set_param(view_chain, library, stage, name, value);
         }
@@ -125,7 +128,9 @@ static bool compare_chain_current(const VideoOutput* output, VideoCompare mode)
     for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
         bool dropped = mode == VideoCompare::preset && s == 0;
-        if (output->compare_chain.stages[s].preset_path != (dropped ? std::string() : output->chain.stages[s].preset_path))
+        const std::string* loaded = &output->compare_chain.stages[s].preset_path;
+        // (Every frame while comparing: no string is copied.)
+        if (dropped ? !loaded->empty() : *loaded != output->chain.stages[s].preset_path)
         {
             return false;
         }
@@ -139,21 +144,21 @@ static bool load_compare_chain(VideoOutput* output, const ShaderLibrary* library
     output->compare_loaded = VideoCompare::none;
     for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
-        const std::string& path = mode == VideoCompare::preset && s == 0 ? std::string() : output->chain.stages[s].preset_path;
-        if (path.empty())
+        const std::string* path = &output->chain.stages[s].preset_path;
+        if (path->empty() || (mode == VideoCompare::preset && s == 0))
         {
             shader_chain_clear(&output->compare_chain, library, &shell->vulkan, s);
         }
-        else if (!shader_chain_load(&output->compare_chain, library, &shell->vulkan, s, path.c_str()))
+        else if (!shader_chain_load(&output->compare_chain, library, &shell->vulkan, s, path->c_str()))
         {
             shader_chain_destroy(&output->compare_chain, library, &shell->vulkan);
             return false;
         }
     }
-    const std::vector<std::pair<std::string, float>>* values = &output->stage_values[kept];
+    const std::vector<StageValue>* values = &output->stage_values[kept];
     for (size_t i = 0; i < values->size(); i++)
     {
-        shader_chain_set_param(&output->compare_chain, library, kept, (*values)[i].first.c_str(), (*values)[i].second);
+        shader_chain_set_param(&output->compare_chain, library, kept, (*values)[i].name.c_str(), (*values)[i].value);
     }
     output->compare_loaded = mode;
     return true;
@@ -310,8 +315,8 @@ static void prepare_vhs(VideoVhs* vhs, AppShell* shell, const VideoTexture* sour
     drawn->content_width = target.width;
     drawn->content_height = target.height;
     drawn->has_content = true;
-    drawn->vulkan.image = vhs->pass.image;
-    drawn->vulkan.view = vhs->pass.view;
+    drawn->vulkan.image.handle = vhs->pass.image.handle;
+    drawn->vulkan.image.view = vhs->pass.image.view;
     drawn->vulkan.layout = vhs->pass.layout;
     drawn->vulkan.capacity_width = target.width;
     drawn->vulkan.capacity_height = target.height;
@@ -339,7 +344,7 @@ static void record_plain_vhs(VideoVhs* vhs, AppShell* shell, const VideoTexture*
         return;
     }
     ScreenEffectSource vk_source = {};
-    vk_source.view = source->vulkan.view;
+    vk_source.view = source->vulkan.image.view;
     shown_image_source_rect(&viewport, source->vulkan.capacity_width, source->vulkan.capacity_height, vk_source.rect);
     screen_effect_record_vhs(&vhs->pass, &shell->vulkan, renderer_command_buffer(&shell->renderer),
                              renderer_frame_index(&shell->renderer), &vk_source, &vhs->params);
@@ -511,8 +516,54 @@ static const VideoTexture* view_drawn(const VideoOutputView* view)
     return view->vhs.on ? &view->vhs.drawn : view->source;
 }
 
-// A view's effect, after its chain or picture: from what that drew, sampled
-// the same way (as the picture's own effect below).
+// What an effect pass draws from: what the picture (or view) would have drawn
+// without it, sampled the same way. `shaded`: the chain's output, already the
+// picture's size. Else the picture's copy, or the shown part of `drawn` (the
+// core's bigger texture, or its VHS pass's target).
+static void effect_source_gl(bool shaded, const GlShaderChain* chain, const GlPicture* picture, const VideoTexture* drawn,
+                             const ViewportResult* viewport, GlScreenEffectSource* source)
+{
+    *source = GlScreenEffectSource{};
+    if (shaded)
+    {
+        source->texture = gl_shader_chain_output_texture(chain);
+    }
+    else if (picture->use_copy && picture->texture != 0)
+    {
+        source->texture = picture->texture;
+        source->linear = true;
+    }
+    else
+    {
+        source->texture = drawn->gl.shown;
+        source->linear = viewport->filter != ViewportFilter::nearest;
+        shown_image_source_rect(viewport, drawn->gl.capacity_width, drawn->gl.capacity_height, source->rect);
+    }
+}
+
+// The same on Vulkan. Each one's last barrier left it readable by fragment shaders.
+static void effect_source_vulkan(bool shaded, const ShaderChain* chain, const Picture* picture, const VideoTexture* drawn,
+                                 const ViewportResult* viewport, ScreenEffectSource* source)
+{
+    *source = ScreenEffectSource{};
+    if (shaded && chain->output.image.view != VK_NULL_HANDLE)
+    {
+        source->view = chain->output.image.view;
+    }
+    else if (!shaded && picture->use_copy && picture->image.view != VK_NULL_HANDLE)
+    {
+        source->view = picture->image.view;
+        source->linear = true;
+    }
+    else
+    {
+        source->view = drawn->vulkan.image.view;
+        source->linear = viewport->filter != ViewportFilter::nearest;
+        shown_image_source_rect(viewport, drawn->vulkan.capacity_width, drawn->vulkan.capacity_height, source->rect);
+    }
+}
+
+// A view's effect, after its chain or picture.
 static void record_gl_view_effect(VideoOutputView* view, AppShell* shell)
 {
     gl_screen_effect_collect(&view->gl_effect, &shell->gl);
@@ -521,24 +572,7 @@ static void record_gl_view_effect(VideoOutputView* view, AppShell* shell)
         return;
     }
     GlScreenEffectSource gl_source = {};
-    if (!view->plain)
-    {
-        gl_source.texture = gl_shader_chain_output_texture(&view->gl_chain);
-    }
-    else if (view->gl_picture.use_copy && view->gl_picture.texture != 0)
-    {
-        gl_source.texture = view->gl_picture.texture;
-        gl_source.linear = true;
-    }
-    else
-    {
-        const ViewportResult* viewport = &view->gl_effect.viewport;
-        const VideoTexture* drawn = view_drawn(view);
-        gl_source.texture = drawn->gl.shown;
-        gl_source.linear = viewport->filter != ViewportFilter::nearest;
-        shown_image_source_rect(viewport, drawn->gl.capacity_width, drawn->gl.capacity_height,
-                                gl_source.rect);
-    }
+    effect_source_gl(!view->plain, &view->gl_chain, &view->gl_picture, view_drawn(view), &view->gl_effect.viewport, &gl_source);
     gl_screen_effect_record(&view->gl_effect, &shell->gl, &gl_source, &view->effect_shown);
 }
 
@@ -550,24 +584,8 @@ static void record_view_effect(VideoOutputView* view, AppShell* shell, VkCommand
         return;
     }
     ScreenEffectSource effect_source = {};
-    if (!view->plain && view->chain.output.view != VK_NULL_HANDLE)
-    {
-        effect_source.view = view->chain.output.view;
-    }
-    else if (view->plain && view->picture.use_copy && view->picture.view != VK_NULL_HANDLE)
-    {
-        effect_source.view = view->picture.view;
-        effect_source.linear = true;
-    }
-    else
-    {
-        const ViewportResult* viewport = &view->effect_pass.viewport;
-        const VideoTexture* drawn = view_drawn(view);
-        effect_source.view = drawn->vulkan.view;
-        effect_source.linear = viewport->filter != ViewportFilter::nearest;
-        shown_image_source_rect(viewport, drawn->vulkan.capacity_width, drawn->vulkan.capacity_height,
-                                effect_source.rect);
-    }
+    effect_source_vulkan(!view->plain, &view->chain, &view->picture, view_drawn(view), &view->effect_pass.viewport,
+                         &effect_source);
     screen_effect_record(&view->effect_pass, &shell->vulkan, command_buffer, renderer_frame_index(&shell->renderer),
                          &effect_source, &view->effect_shown);
 }
@@ -614,24 +632,9 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
         {
             return;
         }
-        // What the picture would have drawn, sampled the same way.
         GlScreenEffectSource gl_source = {};
-        if (output->shaded)
-        {
-            gl_source.texture = gl_shader_chain_output_texture(&output->gl_chain);   // the picture's size
-        }
-        else if (output->gl_picture.use_copy && output->gl_picture.texture != 0)
-        {
-            gl_source.texture = output->gl_picture.texture;
-            gl_source.linear = true;
-        }
-        else
-        {
-            const ViewportResult* viewport = &output->gl_effect.viewport;
-            gl_source.texture = source->gl.shown;
-            gl_source.linear = viewport->filter != ViewportFilter::nearest;
-            shown_image_source_rect(viewport, source->gl.capacity_width, source->gl.capacity_height, gl_source.rect);
-        }
+        effect_source_gl(output->shaded, &output->gl_chain, &output->gl_picture, source, &output->gl_effect.viewport,
+                         &gl_source);
         gl_screen_effect_record(&output->gl_effect, &shell->gl, &gl_source, &output->effect);
         return;
     }
@@ -667,27 +670,9 @@ void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppS
     {
         return;
     }
-    // What the picture would have drawn, sampled the same way. Each one's
-    // last barrier left it readable by fragment shaders.
     ScreenEffectSource effect_source = {};
-    if (output->shaded && output->chain.output.view != VK_NULL_HANDLE)
-    {
-        effect_source.view = output->chain.output.view;   // already the picture's size
-    }
-    else if (!output->shaded && output->picture.use_copy && output->picture.view != VK_NULL_HANDLE)
-    {
-        effect_source.view = output->picture.view;
-        effect_source.linear = true;
-    }
-    else
-    {
-        // The shown part of the core's (bigger) texture.
-        const ViewportResult* viewport = &output->effect_pass.viewport;
-        effect_source.view = source->vulkan.view;
-        effect_source.linear = viewport->filter != ViewportFilter::nearest;
-        shown_image_source_rect(viewport, source->vulkan.capacity_width, source->vulkan.capacity_height,
-                                effect_source.rect);
-    }
+    effect_source_vulkan(output->shaded, &output->chain, &output->picture, source, &output->effect_pass.viewport,
+                         &effect_source);
     screen_effect_record(&output->effect_pass, &shell->vulkan, command_buffer, renderer_frame_index(&shell->renderer),
                          &effect_source, &output->effect);
 }
@@ -724,51 +709,51 @@ static bool view_stages_current(VideoOutput* output, const ShaderLibrary* librar
 {
     for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
-        const std::vector<std::pair<std::string, float>>* values = &output->stage_values[s];
+        const std::vector<StageValue>* values = &output->stage_values[s];
         if (shell->api == GpuApi::gl)
         {
-            const std::string& wanted = output->gl_chain.stages[s].preset_path;
+            const std::string* wanted = &output->gl_chain.stages[s].preset_path;
             GlShaderStage* stage = &view->gl_chain.stages[s];
-            if (stage->preset_path == wanted)
+            if (stage->preset_path == *wanted)
             {
                 continue;
             }
-            if (!wanted.empty() && stage->failed_path == wanted)
+            if (!wanted->empty() && stage->failed_path == *wanted)
             {
                 return false;
             }
-            if (!gl_shader_chain_load(&view->gl_chain, &shell->gl, s, wanted.c_str()))
+            if (!gl_shader_chain_load(&view->gl_chain, &shell->gl, s, wanted->c_str()))
             {
                 return false;
             }
             for (size_t i = 0; i < values->size(); i++)
             {
-                gl_shader_chain_set_param(&view->gl_chain, &shell->gl, s, (*values)[i].first.c_str(), (*values)[i].second);
+                gl_shader_chain_set_param(&view->gl_chain, &shell->gl, s, (*values)[i].name.c_str(), (*values)[i].value);
             }
             continue;
         }
-        const std::string& wanted = output->chain.stages[s].preset_path;
+        const std::string* wanted = &output->chain.stages[s].preset_path;
         ShaderStage* stage = &view->chain.stages[s];
-        if (stage->preset_path == wanted)
+        if (stage->preset_path == *wanted)
         {
             continue;
         }
-        if (wanted.empty())
+        if (wanted->empty())
         {
             shader_chain_clear(&view->chain, library, &shell->vulkan, s);
             continue;
         }
-        if (library == nullptr || stage->failed_path == wanted)
+        if (library == nullptr || stage->failed_path == *wanted)
         {
             return false;
         }
-        if (!shader_chain_load(&view->chain, library, &shell->vulkan, s, wanted.c_str()))
+        if (!shader_chain_load(&view->chain, library, &shell->vulkan, s, wanted->c_str()))
         {
             return false;
         }
         for (size_t i = 0; i < values->size(); i++)
         {
-            shader_chain_set_param(&view->chain, library, s, (*values)[i].first.c_str(), (*values)[i].second);
+            shader_chain_set_param(&view->chain, library, s, (*values)[i].name.c_str(), (*values)[i].value);
         }
     }
     return true;

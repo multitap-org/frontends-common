@@ -10,10 +10,10 @@ static bool is(const char* text, const char* option)
     return std::strcmp(text, option) == 0;
 }
 
-static void fail(const AppArgsSpec* spec, AppArgs* args, const std::string& what)
+static void fail(const AppArgsSpec* spec, AppArgs* args, const std::string* what)
 {
     args->result = AppArgsResult::error;
-    args->text = std::string(spec->program) + ": " + what + "\nTry '" + spec->program + " --help'.\n";
+    args->text = std::string(spec->program) + ": " + *what + "\nTry '" + spec->program + " --help'.\n";
 }
 
 void app_args_parse(int argc, char** argv, const AppArgsSpec* spec, AppArgs* args)
@@ -59,13 +59,15 @@ void app_args_parse(int argc, char** argv, const AppArgsSpec* spec, AppArgs* arg
         }
         if (option == nullptr)
         {
-            fail(spec, args, arg[0] == '-' ? std::string("unknown option '") + arg + "'"
-                                           : std::string("unexpected argument '") + arg + "'");
+            std::string what = arg[0] == '-' ? std::string("unknown option '") + arg + "'"
+                                             : std::string("unexpected argument '") + arg + "'";
+            fail(spec, args, &what);
             return;
         }
         if (i + static_cast<int>(option->count) >= argc)
         {
-            fail(spec, args, std::string(option->name) + " needs " + (option->values != nullptr ? option->values : "a value"));
+            std::string what = std::string(option->name) + " needs " + (option->values != nullptr ? option->values : "a value");
+            fail(spec, args, &what);
             return;
         }
         AppArgFound found;
@@ -77,6 +79,14 @@ void app_args_parse(int argc, char** argv, const AppArgsSpec* spec, AppArgs* arg
         args->found.push_back(found);
         i += static_cast<int>(option->count);
     }
+}
+
+// One row of the help: the option, then what it does, in columns.
+static void help_line(std::string* text, const char* left, const char* help)
+{
+    char row[512] = {};
+    std::snprintf(row, sizeof(row), "  %-28s %s\n", left, help);
+    *text += row;
 }
 
 std::string app_args_help(const AppArgsSpec* spec)
@@ -92,13 +102,8 @@ std::string app_args_help(const AppArgsSpec* spec)
         text += std::string(spec->summary) + "\n";
     }
     text += "\nOptions:\n";
-    auto line = [&text](const char* left, const char* help) {
-        char row[512] = {};
-        std::snprintf(row, sizeof(row), "  %-28s %s\n", left, help);
-        text += row;
-    };
-    line("-h, --help", "show this help and exit");
-    line("--version", "show the version and exit");
+    help_line(&text, "-h, --help", "show this help and exit");
+    help_line(&text, "--version", "show the version and exit");
     for (uint32_t k = 0; k < spec->option_count; k++)
     {
         const AppArgOption* option = &spec->options[k];
@@ -107,7 +112,7 @@ std::string app_args_help(const AppArgsSpec* spec)
         {
             left += std::string(" ") + option->values;
         }
-        line(left.c_str(), option->help != nullptr ? option->help : "");
+        help_line(&text, left.c_str(), option->help != nullptr ? option->help : "");
     }
     if (spec->scheme != nullptr)
     {

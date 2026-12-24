@@ -17,19 +17,9 @@
 // Programs
 // ---------------------------------------------------------------------------
 
-// Every pass draws the same quad over its whole output; v_coord is 0..1 over
-// the input (inputs are always exactly the picture, never a corner of a
-// bigger texture).
-static const char* PASS_VERTEX_SHADER =
-    "attribute vec2 a_position;\n"
-    "varying vec2 v_coord;\n"
-    "void main()\n"
-    "{\n"
-    "    v_coord = a_position;\n"
-    "    gl_Position = vec4(a_position * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n";
-
-// What every pass gets before its own text (gl_shader_chain.h). highp where
+// What every pass gets before its own text (gl_shader_chain.h). Its vertex
+// shader is the shared quad's: v_coord is 0..1 over the input (inputs are
+// always exactly the picture, never a corner of a bigger texture). highp where
 // the GPU has it in fragment shaders: the presets work out where they are
 // within a source pixel (fract(v_coord * u_source_size)), and mediump is
 // really 16-bit on some GPUs (Mali with panfrost, phones): at 224 lines
@@ -50,57 +40,11 @@ static const char* PASS_FRAGMENT_HEADER =
     "varying vec2 v_coord;\n"
     "#line 1\n";
 
-static GLuint compile(GlContext* context, GLenum type, const char* header, const char* text, const char* path)
-{
-    GlFunctions* gl = &context->gl;
-    GLuint shader = gl->CreateShader(type);
-    const char* sources[2] = { header, text };
-    gl->ShaderSource(shader, 2, sources, nullptr);
-    gl->CompileShader(shader);
-    GLint compiled = GL_FALSE;
-    gl->GetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
-    if (compiled != GL_TRUE)
-    {
-        char log[2048] = {};
-        gl->GetShaderInfoLog(shader, sizeof(log), nullptr, log);
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL shader %s didn't compile:\n%s", path, log);
-        gl->DeleteShader(shader);
-        return 0;
-    }
-    return shader;
-}
-
 static bool create_pass_program(GlShaderPass* pass, GlContext* context, const char* text, const char* path)
 {
     GlFunctions* gl = &context->gl;
-    GLuint vertex = compile(context, GL_VERTEX_SHADER, "", PASS_VERTEX_SHADER, "(vertex)");
-    GLuint fragment = compile(context, GL_FRAGMENT_SHADER, PASS_FRAGMENT_HEADER, text, path);
-    if (vertex == 0 || fragment == 0)
+    if (!gl_compile_program(context, GL_QUAD_VERTEX_SHADER, PASS_FRAGMENT_HEADER, text, path, &pass->program))
     {
-        if (vertex != 0)
-        {
-            gl->DeleteShader(vertex);
-        }
-        if (fragment != 0)
-        {
-            gl->DeleteShader(fragment);
-        }
-        return false;
-    }
-    pass->program = gl->CreateProgram();
-    gl->AttachShader(pass->program, vertex);
-    gl->AttachShader(pass->program, fragment);
-    gl->BindAttribLocation(pass->program, 0, "a_position");
-    gl->LinkProgram(pass->program);
-    gl->DeleteShader(vertex);   // the program keeps them while it lives
-    gl->DeleteShader(fragment);
-    GLint linked = GL_FALSE;
-    gl->GetProgramiv(pass->program, GL_LINK_STATUS, &linked);
-    if (linked != GL_TRUE)
-    {
-        char log[2048] = {};
-        gl->GetProgramInfoLog(pass->program, sizeof(log), nullptr, log);
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL shader %s didn't link:\n%s", path, log);
         return false;
     }
     pass->source = gl->GetUniformLocation(pass->program, "u_source");
@@ -165,11 +109,11 @@ static std::string relative_to(const char* preset_path, const char* path)
     return folder + path;
 }
 
-static bool read_text(const std::string& path, std::string* text)
+static bool read_text(const std::string* path, std::string* text)
 {
     uint8_t* data = nullptr;
     size_t size = 0;
-    if (!host_fs_read_file(path.c_str(), &data, &size))
+    if (!host_fs_read_file(path->c_str(), &data, &size))
     {
         return false;   // logged by host_fs
     }
@@ -178,9 +122,9 @@ static bool read_text(const std::string& path, std::string* text)
     return true;
 }
 
-static bool load_lut(GlShaderStage* stage, GlContext* context, const std::string& path)
+static bool load_lut(GlShaderStage* stage, GlContext* context, const std::string* path)
 {
-    SDL_Surface* png = SDL_LoadPNG(path.c_str());
+    SDL_Surface* png = SDL_LoadPNG(path->c_str());
     // RGBA32: bytes R, G, B, A in memory, GL_RGBA / GL_UNSIGNED_BYTE's order.
     SDL_Surface* rgba = png != nullptr ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : nullptr;
     bool ok = rgba != nullptr && rgba->pitch == rgba->w * 4;
@@ -203,7 +147,7 @@ static bool load_lut(GlShaderStage* stage, GlContext* context, const std::string
     }
     else
     {
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL shader texture %s: %s", path.c_str(),
+        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL shader texture %s: %s", path->c_str(),
                      png == nullptr ? SDL_GetError() : "couldn't convert it");
     }
     SDL_DestroySurface(rgba);
@@ -234,7 +178,7 @@ static bool load_stage(GlShaderStage* stage, GlContext* context, const char* pre
         const char* file = settings_file_get(&preset, "", key);
         std::string text;
         std::string path = file != nullptr ? relative_to(preset_path, file) : std::string();
-        if (file == nullptr || !read_text(path, &text))
+        if (file == nullptr || !read_text(&path, &text))
         {
             SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL shader preset %s: no shader for %s", preset_path, key);
             return false;
@@ -253,11 +197,12 @@ static bool load_stage(GlShaderStage* stage, GlContext* context, const char* pre
         pass->viewport_scale = scale != nullptr && std::strcmp(scale, "viewport") == 0;
     }
     const char* lut = settings_file_get(&preset, "", "lut");
-    if (lut != nullptr && lut[0] != '\0' && !load_lut(stage, context, relative_to(preset_path, lut)))
+    if (lut == nullptr || lut[0] == '\0')
     {
-        return false;
+        return true;
     }
-    return true;
+    std::string lut_path = relative_to(preset_path, lut);
+    return load_lut(stage, context, &lut_path);
 }
 
 bool gl_shader_chain_load(GlShaderChain* chain, GlContext* context, uint32_t stage, const char* preset_path)
@@ -469,11 +414,7 @@ static void run_pass(GlShaderPass* pass, GlShaderStage* stage, GlContext* contex
         gl->Uniform1f(pass->frame_count, static_cast<float>(stage->frame_count % 4096));
     }
 
-    gl->BindBuffer(GL_ARRAY_BUFFER, context->copy.quad);
-    gl->VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
-    gl->EnableVertexAttribArray(0);
-    gl->DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    gl->BindBuffer(GL_ARRAY_BUFFER, 0);
+    gl_draw_quad(context);
 }
 
 void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlStreamingTexture* source,

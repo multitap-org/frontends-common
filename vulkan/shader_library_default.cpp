@@ -18,5 +18,5 @@ bool shader_library_load_default(ShaderLibrary* library, const char* paths_root)
     {
         folders.push_back(paths_root);
     }
-    return shader_library_load(library, folders);
+    return shader_library_load(library, &folders);
 }

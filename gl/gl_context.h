@@ -133,6 +133,26 @@ void gl_context_destroy(GlContext* context);
 // The GLSL version line for ImGui's GL backend on this context.
 const char* gl_context_imgui_glsl_version(const GlContext* context);
 
+// The vertex shader of every pass that reads its whole input: GLSL ES 1.00,
+// v_coord is 0..1 over the quad. Row 0 of the source (the picture's top) lands
+// at the target's y = 0, so the target keeps the uploaded orientation and the
+// GUI draws it the right way up.
+extern const char* const GL_QUAD_VERTEX_SHADER;
+
+// Compiles and links a program that draws the quad (attribute 0 =
+// "a_position"). `fragment_header` goes before the fragment shader's own text
+// ("" = nothing). False (logged with `what`: whose program it is) on failure,
+// with nothing left behind.
+bool gl_compile_program(GlContext* context, const char* vertex, const char* fragment_header, const char* fragment,
+                        const char* what, GLuint* program);
+
+// Blending and the tests off. The GUI's GL backend (ImGui's) sets and restores
+// its own state around its draws; our passes run between them with these off.
+void gl_draw_state_off(GlContext* context);
+
+// Draws the quad over the bound framebuffer's viewport with the program in use.
+void gl_draw_quad(GlContext* context);
+
 // Draws `source_rect` (texture coordinates: x, y, width, height) of `texture`
 // over the whole viewport of the bound framebuffer. `linear` picks the
 // sampling (it sets the texture's filter: ImGui changes it too, so it's set
