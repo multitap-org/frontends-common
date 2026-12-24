@@ -8,8 +8,6 @@
 
 #include <SDL3/SDL.h>
 
-
-#include "host_fs.h"
 #include "settings_file.h"
 #include "ui_texture.h"
 
@@ -62,7 +60,7 @@ static bool create_pass_program(GlShaderPass* pass, GlContext* context, const ch
 
 static void free_outputs(GlShaderChain* chain, GlContext* context)
 {
-    for (uint32_t s = 0; s < GL_SHADER_STAGES; s++)
+    for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
         for (uint32_t i = 0; i < chain->stages[s].pass_count; i++)
         {
@@ -72,7 +70,6 @@ static void free_outputs(GlShaderChain* chain, GlContext* context)
             pass->height = 0;
         }
     }
-    chain->written = false;
 }
 
 static void clear_stage(GlShaderChain* chain, GlContext* context, uint32_t stage)
@@ -94,32 +91,6 @@ static void clear_stage(GlShaderChain* chain, GlContext* context, uint32_t stage
     *target = GlShaderStage{};
     // The other stage's outputs may change size (the last pass is the picture's size).
     free_outputs(chain, context);
-}
-
-// `path` relative to the preset's folder (absolute paths stay as they are).
-static std::string relative_to(const char* preset_path, const char* path)
-{
-    if (path[0] == '/' || (path[0] != '\0' && path[1] == ':'))
-    {
-        return path;
-    }
-    std::string folder = preset_path;
-    size_t slash = folder.find_last_of("/\\");
-    folder = slash == std::string::npos ? std::string() : folder.substr(0, slash + 1);
-    return folder + path;
-}
-
-static bool read_text(const std::string* path, std::string* text)
-{
-    uint8_t* data = nullptr;
-    size_t size = 0;
-    if (!host_fs_read_file(path->c_str(), &data, &size))
-    {
-        return false;   // logged by host_fs
-    }
-    text->assign(static_cast<const char*>(static_cast<const void*>(data)), size);
-    delete[] data;
-    return true;
 }
 
 static bool load_lut(GlShaderStage* stage, GlContext* context, const std::string* path)
@@ -177,8 +148,12 @@ static bool load_stage(GlShaderStage* stage, GlContext* context, const char* pre
         std::snprintf(key, sizeof(key), "pass%u", i);
         const char* file = settings_file_get(&preset, "", key);
         std::string text;
-        std::string path = file != nullptr ? relative_to(preset_path, file) : std::string();
-        if (file == nullptr || !read_text(&path, &text))
+        std::string path;
+        if (file != nullptr)
+        {
+            shader_path_beside(preset_path, file, &path);
+        }
+        if (file == nullptr || !shader_read_text(path.c_str(), &text))
         {
             SDL_LogError(SDL_LOG_CATEGORY_GPU, "GL shader preset %s: no shader for %s", preset_path, key);
             return false;
@@ -201,7 +176,8 @@ static bool load_stage(GlShaderStage* stage, GlContext* context, const char* pre
     {
         return true;
     }
-    std::string lut_path = relative_to(preset_path, lut);
+    std::string lut_path;
+    shader_path_beside(preset_path, lut, &lut_path);
     return load_lut(stage, context, &lut_path);
 }
 
@@ -251,11 +227,11 @@ bool gl_shader_chain_set_param(GlShaderChain* chain, GlContext* context, uint32_
 // Per frame
 // ---------------------------------------------------------------------------
 
-static GlShaderPass* last_pass(GlShaderChain* chain)
+static const GlShaderPass* last_pass(const GlShaderChain* chain)
 {
-    for (uint32_t s = GL_SHADER_STAGES; s > 0; s--)
+    for (uint32_t s = SHADER_CHAIN_STAGES; s > 0; s--)
     {
-        GlShaderStage* stage = &chain->stages[s - 1];
+        const GlShaderStage* stage = &chain->stages[s - 1];
         if (stage->pass_count > 0)
         {
             return &stage->passes[stage->pass_count - 1];
@@ -287,7 +263,7 @@ bool gl_shader_chain_prepare(GlShaderChain* chain, GlContext* context, const GlS
                              bool has_content, const ViewportResult* viewport)
 {
     chain->ready = false;
-    GlShaderPass* final_pass = last_pass(chain);
+    const GlShaderPass* final_pass = last_pass(chain);
     if (final_pass == nullptr || !has_content || source->shown == 0 || viewport->width == 0 ||
         viewport->height == 0 || viewport->source_width == 0 || viewport->source_height == 0)
     {
@@ -298,11 +274,6 @@ bool gl_shader_chain_prepare(GlShaderChain* chain, GlContext* context, const GlS
     {
         return false;
     }
-    bool remade = false;
-    if (chain->input_width != viewport->source_width || chain->input_height != viewport->source_height)
-    {
-        remade = true;
-    }
     if (!ensure_target(context, viewport->source_width, viewport->source_height, &chain->input_texture,
                        &chain->input_framebuffer, &chain->input_width, &chain->input_height))
     {
@@ -312,7 +283,7 @@ bool gl_shader_chain_prepare(GlShaderChain* chain, GlContext* context, const GlS
     // the last one always the picture's size (drawn 1:1).
     uint32_t width = viewport->source_width;
     uint32_t height = viewport->source_height;
-    for (uint32_t s = 0; s < GL_SHADER_STAGES; s++)
+    for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
         GlShaderStage* stage = &chain->stages[s];
         for (uint32_t i = 0; i < stage->pass_count; i++)
@@ -323,20 +294,12 @@ bool gl_shader_chain_prepare(GlShaderChain* chain, GlContext* context, const GlS
                 width = viewport->width;
                 height = viewport->height;
             }
-            if (pass->width != width || pass->height != height)
-            {
-                remade = true;
-            }
             if (!ensure_target(context, width, height, &pass->texture, &pass->framebuffer, &pass->width,
                                &pass->height))
             {
                 return false;
             }
         }
-    }
-    if (remade)
-    {
-        chain->written = false;
     }
     chain->viewport = *viewport;
     chain->ready = true;
@@ -345,15 +308,8 @@ bool gl_shader_chain_prepare(GlShaderChain* chain, GlContext* context, const GlS
 
 GLuint gl_shader_chain_output_texture(const GlShaderChain* chain)
 {
-    for (uint32_t s = GL_SHADER_STAGES; s > 0; s--)
-    {
-        const GlShaderStage* stage = &chain->stages[s - 1];
-        if (stage->pass_count > 0)
-        {
-            return stage->passes[stage->pass_count - 1].texture;
-        }
-    }
-    return 0;
+    const GlShaderPass* pass = last_pass(chain);
+    return pass != nullptr ? pass->texture : 0;
 }
 
 bool gl_shader_chain_shown_image(const GlShaderChain* chain, float origin_x, float origin_y, ShownImage* image)
@@ -438,7 +394,7 @@ void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlSt
     uint32_t input_width = chain->input_width;
     uint32_t input_height = chain->input_height;
     uint32_t vhs_before = chain->stages[1].pass_count > 0 ? 1 : 0;   // the stage it goes under
-    for (uint32_t s = 0; s < GL_SHADER_STAGES; s++)
+    for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
         GlShaderStage* stage = &chain->stages[s];
         if (s == vhs_before && vhs != nullptr && vhs->pass->ready)
@@ -465,28 +421,12 @@ void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlSt
     }
     gl->UseProgram(0);
     gl->BindFramebuffer(GL_FRAMEBUFFER, 0);
-    chain->written = true;
     gl_check_errors(context, "GL shader chain");
-}
-
-bool gl_shader_chain_stage0_result(const GlShaderChain* chain, uint64_t* ui_texture, uint32_t* width,
-                                   uint32_t* height)
-{
-    const GlShaderStage* stage0 = &chain->stages[0];
-    if (!chain->ready || !chain->written || stage0->pass_count == 0 || chain->stages[1].pass_count == 0)
-    {
-        return false;
-    }
-    const GlShaderPass* pass = &stage0->passes[stage0->pass_count - 1];
-    *ui_texture = ui_texture_from_gl(pass->texture);
-    *width = pass->width;
-    *height = pass->height;
-    return true;
 }
 
 void gl_shader_chain_destroy(GlShaderChain* chain, GlContext* context)
 {
-    for (uint32_t s = 0; s < GL_SHADER_STAGES; s++)
+    for (uint32_t s = 0; s < SHADER_CHAIN_STAGES; s++)
     {
         clear_stage(chain, context, s);
     }

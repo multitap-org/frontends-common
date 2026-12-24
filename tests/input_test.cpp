@@ -98,6 +98,9 @@ static void test_sources()
     InputSource full = source;
     full.percent = 100;
     check(input_source_equal(source, full), "sources: the percent isn't part of the control");
+    check(!input_source_equal(InputSource{}, InputSource{}) && !input_source_equal(InputSource{}, full) &&
+              !input_source_equal(full, InputSource{}),
+          "sources: none is no control, it equals nothing");
     check(input_source_format(full, text, sizeof(text)) && std::strcmp(text, "button:dpad_right") == 0,
           "sources: 100 % isn't written");
     check(!input_source_parse("button:dpad_right@0", &source) && !input_source_parse("button:dpad_right@101", &source) &&
@@ -128,6 +131,13 @@ static void test_sources()
           "rows: the same control moves, not repeated");
     input_sources_remove(rows, 0);
     check(input_sources_count(rows) == 1 && input_source_equal(rows[0], north), "rows: removed, the rest moves up");
+    InputSource one_way[INPUT_SOURCES_PER_ACTION] = {up, stick};
+    InputSource other_way[INPUT_SOURCES_PER_ACTION] = {stick, up};
+    InputSource nothing[INPUT_SOURCES_PER_ACTION] = {};
+    check(input_sources_same(one_way, other_way) && input_sources_same(nothing, nothing), "rows: the same sources in any order");
+    check(!input_sources_same(one_way, rows) && !input_sources_same(rows, one_way) && !input_sources_same(nothing, rows) &&
+              !input_sources_same(rows, nothing),
+          "rows: one more or another isn't the same");
 
     InputAction action = InputAction::count;
     check(input_action_parse("hotkey.menu", &action) && action == InputAction::hotkey_menu, "actions: by name");
@@ -1813,6 +1823,11 @@ static void test_cursor()
     check(input_numbered_label(&parts, 0) == "Keyboard 1" && input_numbered_label(&parts, 1) == "Keyboard 2" &&
               input_numbered_label(&parts, 2) == "Pad",
           "names: a keyboard part numbers the first one too");
+    // Two phones called the same, the first with a second pad ("Phone 2").
+    std::vector<std::string> phones = {"Phone", "Phone 2", "Phone"};
+    check(input_numbered_label(&phones, 0) == "Phone 1" && input_numbered_label(&phones, 1) == "Phone 2" &&
+              input_numbered_label(&phones, 2) == "Phone 3",
+          "names: a number a name already has is skipped");
     input_leave(system, 2);
     input_port_add(system, 2, 2);
     input_devices_add_motion(&system->devices, second, 32.0f, 0.0f);

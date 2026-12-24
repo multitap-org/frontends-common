@@ -230,9 +230,9 @@ int main(int argc, char** argv)
     {
         make_frame(&sent, n);
         uint32_t inputs[NET_MAX_PEERS];
-        for (uint32_t& input : inputs)
+        for (size_t i = 0; i < NET_MAX_PEERS; i++)
         {
-            input = n % 2 == 0 ? 1000 + n : 0;   // every other frame: none told with the rest
+            inputs[i] = n % 2 == 0 ? 1000 + n : 0;   // every other frame: none told with the rest
         }
         net_service_submit_frame(host, 0, sent.data(), WIDTH, HEIGHT, FramePixelFormat::rgb565, n, &info, inputs);
         net_service_submit_audio(host, 0, audio.data(), SAMPLES, n);

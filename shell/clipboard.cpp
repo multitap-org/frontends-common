@@ -1,3 +1,5 @@
+// Text to the system clipboard through SDL (clipboard.h).
+
 #include "clipboard.h"
 
 #include <SDL3/SDL.h>
@@ -13,9 +15,9 @@ bool clipboard_available()
         return false;
     }
     const char* none[] = {"kmsdrm", "offscreen", "dummy", "evdev", "vivante", "openvr"};
-    for (const char* name : none)
+    for (size_t i = 0; i < sizeof(none) / sizeof(none[0]); i++)
     {
-        if (SDL_strcasecmp(driver, name) == 0)
+        if (SDL_strcasecmp(driver, none[i]) == 0)
         {
             return false;
         }
@@ -27,12 +29,14 @@ bool clipboard_set_text(const char* text)
 {
     if (!SDL_SetClipboardText(text))
     {
-        SDL_Log("Clipboard: %s", SDL_GetError());
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Clipboard: %s", SDL_GetError());
         return false;
     }
     if (!clipboard_available())
     {
-        SDL_Log("Clipboard: none with the %s video driver (kept inside piccolo only)", SDL_GetCurrentVideoDriver());
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "Clipboard: none with the %s video driver (kept inside the program only)",
+                    SDL_GetCurrentVideoDriver());
         return false;
     }
     return true;

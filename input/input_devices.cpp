@@ -4,6 +4,7 @@
 
 #include "input_devices.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -223,11 +224,11 @@ void input_devices_note_activity(InputDevices* devices, uint64_t now_ms)
 }
 
 // "NAME 12": true, `base` = the length of "NAME".
-static bool ends_in_number(const std::string& name, size_t* base)
+static bool ends_in_number(const std::string* name, size_t* base)
 {
-    size_t space = name.find_last_of(' ');
-    if (space == std::string::npos || space + 1 >= name.size() ||
-        name.find_first_not_of("0123456789", space + 1) != std::string::npos)
+    size_t space = name->find_last_of(' ');
+    if (space == std::string::npos || space + 1 >= name->size() ||
+        name->find_first_not_of("0123456789", space + 1) != std::string::npos)
     {
         return false;
     }
@@ -241,25 +242,38 @@ std::string input_numbered_label(const std::vector<std::string>* names, size_t i
     {
         return "";
     }
-    const std::string& name = (*names)[index];
+    const std::string* name = &(*names)[index];
     size_t base = 0;
     if (ends_in_number(name, &base))
     {
-        return name;
+        return *name;
     }
     uint32_t alike = 0;
-    uint32_t number = 0;
+    uint32_t place = 0;   // which one of this very name it is, from 1
     for (size_t i = 0; i < names->size(); i++)
     {
-        const std::string& other = (*names)[i];
+        const std::string* other = &(*names)[i];
         size_t other_base = 0;
-        bool same = other == name;
-        bool numbered_alike = !same && ends_in_number(other, &other_base) && other_base == name.size() &&
-                              other.compare(0, other_base, name) == 0;
+        bool same = *other == *name;
+        bool numbered_alike = !same && ends_in_number(other, &other_base) && other_base == name->size() &&
+                              other->compare(0, other_base, *name) == 0;
         alike += same || numbered_alike ? 1u : 0u;
-        number += same && i <= index ? 1u : 0u;
+        place += same && i <= index ? 1u : 0u;
     }
-    return alike >= 2 ? name + " " + std::to_string(number) : name;
+    if (alike < 2)
+    {
+        return *name;
+    }
+    // Its number: the place-th one that no name has already.
+    std::string label;
+    uint32_t number = 0;
+    while (place > 0)
+    {
+        number++;
+        label = *name + " " + std::to_string(number);
+        place -= std::find(names->begin(), names->end(), label) == names->end() ? 1u : 0u;
+    }
+    return label;
 }
 
 std::string input_devices_label(const InputDevices* devices, uint32_t id)

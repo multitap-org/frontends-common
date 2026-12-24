@@ -161,7 +161,7 @@ int main(int argc, char** argv)
     check(!wait_listing(link, service, &entries, &list_status, 100), "no listing without FILE TRANSFER");
 
     net_service_lock(service);
-    check(service->access.trust.devices.size() == 1 && service->access.trust.devices[0].granted == NET_CAP_SHARE,
+    check(service->access.paired.trust.devices.size() == 1 && service->access.paired.trust.devices[0].granted == NET_CAP_SHARE,
           "the host keeps what the client grants it");
     net_access_set_grants(&service->access, 0, NET_CAP_GAMEPAD | NET_CAP_SHARE);
     net_service_unlock(service);

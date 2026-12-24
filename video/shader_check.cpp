@@ -1,3 +1,6 @@
+// Whether a preset just applied is too slow for the game: the loops timed
+// before and after it (shader_check.h).
+
 #include "shader_check.h"
 
 void shader_check_start(ShaderCheck* check)

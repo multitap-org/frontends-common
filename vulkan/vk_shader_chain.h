@@ -41,14 +41,13 @@
 #include "dynamic_library.h"
 #include "shader_library.h"
 #include "shader_param.h"
+#include "shader_chain_common.h"
 #include "shown_image.h"
 #include "viewport.h"
 #include "vk_context.h"
 #include "vk_image.h"
 #include "vk_screen_effect.h"
 #include "vk_texture.h"
-
-struct VulkanContext;
 
 // An image the chain owns (its input or its output).
 struct ShaderChainImage
@@ -59,8 +58,6 @@ struct ShaderChainImage
     uint32_t       height       = 0;
     uint64_t       texture_id   = 0;   // the UI's handle (the output only; ui_texture_add_vulkan)
 };
-
-constexpr uint32_t SHADER_CHAIN_STAGES = 2;
 
 struct ShaderStage
 {
@@ -76,7 +73,7 @@ struct ShaderChain
     ShaderStage stages[SHADER_CHAIN_STAGES] = {};
 
     ShaderChainImage input  = {};
-    ShaderChainImage middle = {};   // stage 0's result; has a UI texture handle (drawable by the frontend)
+    ShaderChainImage middle = {};   // stage 0's result, only with both stages
     ShaderChainImage output = {};
 
     // What this frame draws (set by shader_chain_prepare).

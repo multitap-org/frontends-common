@@ -86,6 +86,8 @@ struct NetServiceSource
     NetStreamInfo        info;
     NetStreamConsole     console;            // what stream_console says (net_service_set_console)
     uint32_t             console_serial = 0; // counts the changes of `console`
+    size_t               reserve_pixels = 0; // room both sides' vectors keep (net_service_reserve_source)
+    size_t               reserve_audio = 0;
     // The thread's own.
     std::vector<uint8_t> work_pixels;
     std::vector<int16_t> work_audio;
@@ -136,7 +138,6 @@ struct NetServiceStream
     bool                 console_wanted[NET_MAX_PEERS] = {};      // stream_console owed (start, a new source)
     uint32_t             console_sent_serial[NET_MAX_PEERS] = {}; // the source's console_serial it was told
 };
-
 
 struct NetService
 {
@@ -211,9 +212,12 @@ void net_service_set_stream_source(NetService* service, uint32_t peer, uint32_t 
 void net_service_request_keyframe(NetService* service, uint32_t peer);
 // Locked: is any peer streaming? (The frontend hands frames over only then.)
 bool net_service_streaming(const NetService* service);
-// Locked: is any peer streaming this source? (Its frames are handed over
-// only then: a console nobody watches is never copied.)
-bool net_service_streaming_source(const NetService* service, uint32_t source);
+
+// Not locked (takes `frame_lock` briefly): room for a source's pictures (the
+// core's largest, in bytes) and for the audio of a few frames, so handing them
+// over in the frame loop doesn't allocate. Only makes room, nothing is filled.
+// Cheap when there's enough already: call it before each frame handed over.
+void net_service_reserve_source(NetService* service, uint32_t source, size_t picture_bytes, size_t audio_pairs);
 
 // Not locked (takes `frame_lock` briefly): the frame `source` shows now,
 // tightly packed in `format`, with its loop number and the stream's info. A

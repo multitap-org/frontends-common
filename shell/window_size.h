@@ -1,6 +1,6 @@
 #pragma once
 
-// Window sizes for the two window modes (plan-settings, Video: Display).
+// Window sizes for the two window modes.
 // Pure math: the caller gets the usable area of the window's display
 // (SDL_GetDisplayUsableBounds, minus the window's own borders) and applies
 // the result. Sizes are in pixels.

@@ -1,3 +1,6 @@
+// A preset's parameters put in the order its passes declare them
+// (shader_param.h).
+
 #include "shader_param.h"
 
 #include <algorithm>
@@ -5,27 +8,9 @@
 #include <cstring>
 
 #include "host_fs.h"
+#include "shader_chain_common.h"
 
 constexpr uint32_t MAX_DEPTH = 8;   // #reference and #include inside each other
-
-static std::string read_text(const std::string* path)
-{
-    uint8_t* data = nullptr;
-    size_t size = 0;
-    std::string text;
-    if (host_fs_exists(path->c_str()) && host_fs_read_file(path->c_str(), &data, &size))
-    {
-        text.assign(reinterpret_cast<const char*>(data), size);
-        delete[] data;
-    }
-    return text;
-}
-
-static std::string beside(const std::string* path, const std::string* name)
-{
-    size_t slash = path->find_last_of("/\\");
-    return slash == std::string::npos ? *name : path->substr(0, slash + 1) + *name;
-}
 
 // The word at `at`, quotes taken off; blanks before it skipped.
 static std::string word_at(const std::string* line, size_t at)
@@ -82,7 +67,11 @@ static void scan(const std::string* path, uint32_t depth, std::vector<std::strin
     {
         return;
     }
-    std::string text = read_text(path);
+    std::string text;
+    if (host_fs_exists(path->c_str()))   // (a missing file isn't worth a log line here)
+    {
+        shader_read_text(path->c_str(), &text);
+    }
     size_t start = 0;
     while (start < text.size())
     {
@@ -105,7 +94,8 @@ static void scan(const std::string* path, uint32_t depth, std::vector<std::strin
         }
         if (!file.empty() || pass_file(&line, &file))
         {
-            std::string next = beside(path, &file);
+            std::string next;
+            shader_path_beside(path->c_str(), file.c_str(), &next);
             scan(&next, depth + 1, names);
         }
     }

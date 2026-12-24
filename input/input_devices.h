@@ -146,7 +146,8 @@ struct InputDevice
     // Only for playing: never the interface, even on port 1, and of the
     // hotkeys only the game's (SAVE STATE, LOAD STATE, FAST FORWARD). Set for
     // remote devices (input_net): someone on the network plays, the menus
-    // stay with the people at this machine.
+    // stay with the people at this machine, except for a peer allowed to
+    // drive them (InputNetJoin::interface).
     bool    game_only = false;
     // Where START puts it when it's on no port (Andrés, 2026-12-16, for
     // remote devices): the first free port from `join_from` (0-based); with
@@ -233,7 +234,8 @@ std::string input_devices_label(const InputDevices* devices, uint32_t id);
 // The numbering both labels use: names[index] alone while no other name is
 // like it, else numbered from 1 among those of that very name. A name that
 // ends in a number is kept as it is and counts as one like the name before
-// its number ("KEYBOARD" and "KEYBOARD 2": "KEYBOARD 1").
+// its number ("KEYBOARD" and "KEYBOARD 2": "KEYBOARD 1"); the numbers taken
+// so are skipped ("PHONE", "PHONE 2", "PHONE": 1, 2 and 3).
 std::string input_numbered_label(const std::vector<std::string>* names, size_t index);
 
 // A device whose axes sat at an extreme from the start and never moved.
@@ -270,7 +272,8 @@ struct InputSource
     uint8_t         turbo = 0;
 };
 
-// The same control (the percent and the turbo don't count).
+// The same control (the percent and the turbo don't count). None is no
+// control: it equals nothing, not even another none.
 bool input_source_equal(InputSource a, InputSource b);
 
 // How far an axis is pushed toward the source's direction, 0..1 (keys and

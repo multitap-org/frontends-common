@@ -204,9 +204,9 @@ bool net_http_backend_init(const char* user_agent, char* description, size_t des
         g_jni.set_request_method, g_jni.set_do_output, g_jni.set_fixed_length, g_jni.get_output_stream,
         g_jni.output_write, g_jni.output_close,
     };
-    for (jmethodID method : methods)
+    for (size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); i++)
     {
-        if (method == nullptr)
+        if (methods[i] == nullptr)
         {
             std::snprintf(error, error_size, "java.net.HttpURLConnection is missing a method");
             net_http_backend_shutdown();
@@ -226,11 +226,11 @@ void net_http_backend_shutdown()
     {
         const jclass classes[] = { g_jni.url_class, g_jni.connection_class, g_jni.stream_class,
                                    g_jni.throwable_class, g_jni.output_class };
-        for (jclass type : classes)
+        for (size_t i = 0; i < sizeof(classes) / sizeof(classes[0]); i++)
         {
-            if (type != nullptr)
+            if (classes[i] != nullptr)
             {
-                env->DeleteGlobalRef(type);
+                env->DeleteGlobalRef(classes[i]);
             }
         }
     }

@@ -130,6 +130,26 @@ void app_paths_storage_volumes(std::vector<std::string>* volumes)
 #endif
 }
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+// The platform's own writable folder for the program, without its final separator.
+static bool pref_path_root(const char* program_name, std::string* root)
+{
+    char* preferences = SDL_GetPrefPath("multitap", program_name);
+    if (preferences == nullptr)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find a folder for %s: %s", program_name, SDL_GetError());
+        return false;
+    }
+    *root = preferences;
+    SDL_free(preferences);
+    while (root->size() > 1 && is_separator(root->back()))
+    {
+        root->pop_back();
+    }
+    return true;
+}
+#endif
+
 bool app_paths_root(const char* program_name, std::string* root)
 {
     root->clear();
@@ -156,17 +176,9 @@ bool app_paths_root(const char* program_name, std::string* root)
     }
     else
     {
-        char* preferences = SDL_GetPrefPath("multitap", program_name);
-        if (preferences == nullptr)
+        if (!pref_path_root(program_name, root))
         {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find a folder for %s: %s", program_name, SDL_GetError());
             return false;
-        }
-        *root = preferences;
-        SDL_free(preferences);
-        while (root->size() > 1 && is_separator(root->back()))
-        {
-            root->pop_back();
         }
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "No folder from the activity: using the app's private folder (deleted on uninstall)");
@@ -184,17 +196,9 @@ bool app_paths_root(const char* program_name, std::string* root)
     if (!app_paths_xdg_root(SDL_getenv("XDG_DATA_HOME"), SDL_getenv("HOME"), program_name, root))
     {
         // No HOME (some sandboxes, Android): the platform's own writable folder.
-        char* preferences = SDL_GetPrefPath("multitap", program_name);
-        if (preferences == nullptr)
+        if (!pref_path_root(program_name, root))
         {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Can't find a folder for %s: %s", program_name, SDL_GetError());
             return false;
-        }
-        *root = preferences;
-        SDL_free(preferences);
-        while (root->size() > 1 && is_separator(root->back()))
-        {
-            root->pop_back();
         }
     }
 #endif

@@ -5,6 +5,16 @@
 #include "input_bindings.h"
 #include "input_bindings_internal.h"
 
+// A controller's device (nullptr: no such controller, or its device is unknown).
+static const InputDevice* controller_device(const InputSystem* system, uint32_t controller)
+{
+    if (controller >= system->controllers.size())
+    {
+        return nullptr;
+    }
+    return input_devices_find_const(&system->devices, system->controllers[controller].device_id);
+}
+
 // ---------------------------------------------------------------------------
 // Members
 // ---------------------------------------------------------------------------
@@ -79,13 +89,9 @@ void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b)
 // Joining and leaving
 // ---------------------------------------------------------------------------
 
-static bool is_keyboard(const InputSystem* system, int32_t controller)
+static bool is_keyboard(const InputSystem* system, uint32_t controller)
 {
-    if (controller < 0 || static_cast<size_t>(controller) >= system->controllers.size())
-    {
-        return false;
-    }
-    const InputDevice* device = input_devices_find_const(&system->devices, system->controllers[static_cast<size_t>(controller)].device_id);
+    const InputDevice* device = controller_device(system, controller);
     return device != nullptr && device->kind == InputDeviceKind::keyboard;
 }
 
@@ -94,7 +100,7 @@ static int32_t keyboard_player(const InputSystem* system)
 {
     for (size_t c = 0; c < system->controllers.size(); c++)
     {
-        if (is_keyboard(system, static_cast<int32_t>(c)))
+        if (is_keyboard(system, static_cast<uint32_t>(c)))
         {
             return static_cast<int32_t>(c);
         }
@@ -107,7 +113,7 @@ static int32_t first_mouse(const InputSystem* system)
 {
     for (size_t c = 0; c < system->controllers.size(); c++)
     {
-        const InputDevice* device = input_devices_find_const(&system->devices, system->controllers[c].device_id);
+        const InputDevice* device = controller_device(system, static_cast<uint32_t>(c));
         if (device != nullptr && device->kind == InputDeviceKind::mouse)
         {
             return static_cast<int32_t>(c);
@@ -119,11 +125,7 @@ static int32_t first_mouse(const InputSystem* system)
 // A controller whose device shares port 1 (the touch pad).
 static bool shares_port1(const InputSystem* system, uint32_t controller)
 {
-    if (controller >= system->controllers.size())
-    {
-        return false;
-    }
-    const InputDevice* device = input_devices_find_const(&system->devices, system->controllers[controller].device_id);
+    const InputDevice* device = controller_device(system, controller);
     return device != nullptr && device->shares_port1;
 }
 
@@ -145,8 +147,6 @@ static bool port_free(const InputSystem* system, uint32_t port)
     }
     return true;
 }
-
-static const InputDevice* controller_device(const InputSystem* system, uint32_t controller);   // (below)
 
 // START: the first free port, if it is on none (from the device's
 // join_from; join_beside: that port itself). INPUT_NO_PORT if none was free.
@@ -189,6 +189,16 @@ void input_leave(InputSystem* system, uint32_t controller)
     {
         input_port_remove(system, p, controller);
     }
+}
+
+void input_controller_disable(InputSystem* system, uint32_t controller)
+{
+    if (controller >= system->controllers.size())
+    {
+        return;
+    }
+    input_leave(system, controller);
+    system->controllers[controller].disabled = true;
 }
 
 // What TURBO BUTTON turned on, on every controller. A button still held from
@@ -309,15 +319,6 @@ void input_ports_follow_devices(InputSystem* system, InputFrame* frame)
 // ---------------------------------------------------------------------------
 // GUI: who drives the UI
 // ---------------------------------------------------------------------------
-
-static const InputDevice* controller_device(const InputSystem* system, uint32_t controller)
-{
-    if (controller >= system->controllers.size())
-    {
-        return nullptr;
-    }
-    return input_devices_find_const(&system->devices, system->controllers[controller].device_id);
-}
 
 bool input_gui_eligible(const InputSystem* system, uint32_t controller)
 {

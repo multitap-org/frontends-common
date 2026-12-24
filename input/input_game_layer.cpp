@@ -166,16 +166,12 @@ static uint16_t macro_step(const InputSystem* system, InputController* controlle
 // Turbo
 // ---------------------------------------------------------------------------
 
-static bool same_control(InputSource a, InputSource b)
+// `source`'s index among the `count` of `list`, or -1.
+static int32_t find_source(const InputSource* list, size_t count, InputSource source)
 {
-    return a.type == b.type && a.code == b.code && a.type != InputSourceType::none;
-}
-
-static int32_t find_source(const std::vector<InputSource>* list, InputSource source)
-{
-    for (size_t i = 0; i < list->size(); i++)
+    for (size_t i = 0; i < count; i++)
     {
-        if (same_control((*list)[i], source))
+        if (input_source_equal(list[i], source))
         {
             return static_cast<int32_t>(i);
         }
@@ -207,7 +203,7 @@ static uint8_t turbo_of(const InputController* controller, InputSource source)
     {
         return source.turbo;
     }
-    int32_t at = find_source(&controller->turbo_session, source);
+    int32_t at = find_source(controller->turbo_session.data(), controller->turbo_session.size(), source);
     return at >= 0 ? controller->turbo_session[static_cast<size_t>(at)].turbo : 0;
 }
 
@@ -215,7 +211,7 @@ static InputTurboState* turbo_state(InputController* controller, uint32_t port, 
 {
     for (size_t i = 0; i < controller->turbo_states.size(); i++)
     {
-        if (controller->turbo_states[i].port == port && same_control(controller->turbo_states[i].source, source))
+        if (controller->turbo_states[i].port == port && input_source_equal(controller->turbo_states[i].source, source))
         {
             return &controller->turbo_states[i];
         }
@@ -247,7 +243,7 @@ static bool turbo_retime(InputSystem* system, InputController* controller, uint3
             for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
             {
                 InputSource* row = &profile->overrides[o].sources[s];
-                if (same_control(*row, source) && row->turbo > 0)
+                if (input_source_equal(*row, source) && row->turbo > 0)
                 {
                     row->turbo = turbo_step(row->turbo, faster);
                     changed = true;
@@ -255,7 +251,7 @@ static bool turbo_retime(InputSystem* system, InputController* controller, uint3
             }
         }
     }
-    int32_t at = find_source(&controller->turbo_session, source);
+    int32_t at = find_source(controller->turbo_session.data(), controller->turbo_session.size(), source);
     if (!changed && at >= 0)
     {
         InputSource* entry = &controller->turbo_session[static_cast<size_t>(at)];
@@ -270,7 +266,8 @@ static void turbo_update(InputSystem* system, InputController* controller, uint3
                          const InputDevice* device, const InputBindingSet* effective, bool turbo_held, uint64_t now_ms,
                          InputFrame* frame)
 {
-    std::vector<InputSource> seen;
+    InputSource seen[INPUT_PAD_BUTTON_COUNT * INPUT_SOURCES_PER_ACTION] = {};
+    size_t seen_count = 0;
     for (uint32_t b = 0; b < INPUT_PAD_BUTTON_COUNT; b++)
     {
         for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
@@ -278,13 +275,14 @@ static void turbo_update(InputSystem* system, InputController* controller, uint3
             InputSource source = effective->sources[b][s];
             bool digital = source.type == InputSourceType::key || source.type == InputSourceType::button ||
                            source.type == InputSourceType::mouse;
-            if (!digital || find_source(&seen, source) >= 0)
+            if (!digital || find_source(seen, seen_count, source) >= 0)
             {
                 continue;
             }
-            seen.push_back(source);
+            seen[seen_count] = source;
+            seen_count++;
             bool down = input_source_value(device, source) >= PRESSED_THRESHOLD;
-            int32_t toggled = find_source(&controller->turbo_toggled, source);
+            int32_t toggled = find_source(controller->turbo_toggled.data(), controller->turbo_toggled.size(), source);
             if (toggled >= 0 && !down)
             {
                 controller->turbo_toggled.erase(controller->turbo_toggled.begin() + toggled);
@@ -292,7 +290,7 @@ static void turbo_update(InputSystem* system, InputController* controller, uint3
             else if (turbo_held && down && toggled < 0)
             {
                 // TURBO BUTTON + this: its turbo on / off for the session.
-                int32_t at = find_source(&controller->turbo_session, source);
+                int32_t at = find_source(controller->turbo_session.data(), controller->turbo_session.size(), source);
                 if (at >= 0)
                 {
                     controller->turbo_session.erase(controller->turbo_session.begin() + at);
@@ -451,7 +449,7 @@ static uint16_t held_buttons(InputController* controller, uint32_t play_port, co
         {
             InputSource source = effective->sources[b][s];
             if (input_source_value(device, source) < PRESSED_THRESHOLD ||
-                find_source(&controller->turbo_toggled, source) >= 0)
+                find_source(controller->turbo_toggled.data(), controller->turbo_toggled.size(), source) >= 0)
             {
                 continue;
             }
@@ -501,8 +499,8 @@ static void combos_and_macros(const InputSystem* system, InputController* contro
     for (size_t k = 0; profile != nullptr && k < profile->combos.size(); k++)
     {
         const InputComboBinding* binding = &profile->combos[k];
-        const InputCombo* combo = input_combo(system, system->core_name.c_str(), binding->combo);
-        const InputMacro* macro = input_macro(system, system->core_name.c_str(), binding->combo);
+        const InputCombo* combo = input_combo(system, system->core_name.c_str(), binding->combo.c_str());
+        const InputMacro* macro = input_macro(system, system->core_name.c_str(), binding->combo.c_str());
         InputSource sources[INPUT_SOURCES_PER_ACTION] = {};
         for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
         {

@@ -149,9 +149,9 @@ set(FRONTENDS_COMMON_FOLDERS
 add_library(frontend_settings STATIC
     settings/settings.cpp
     settings/localization.cpp
-    settings/screen_effect_params.cpp
-    settings/vhs_effect.cpp
-    settings/vhs_params.cpp
+    video/screen_effect_params.cpp
+    video/vhs_effect.cpp
+    video/vhs_params.cpp
     settings/picture_settings.cpp
 )
 target_include_directories(frontend_settings PUBLIC ${FRONTENDS_COMMON_FOLDERS})
@@ -197,6 +197,7 @@ add_library(frontend_common_core STATIC
     video/video_output.cpp
     video/video_capture.cpp
     video/shown_image.cpp
+    video/shader_chain_common.cpp
     video/shader_param.cpp
     video/screenshot_writer.cpp
     gl/gl_context.cpp

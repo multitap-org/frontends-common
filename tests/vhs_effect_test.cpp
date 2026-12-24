@@ -1,4 +1,4 @@
-// Checks the VHS look's timing and random life (settings/vhs_effect.h) with no
+// Checks the VHS look's timing and random life (video/vhs_effect.h) with no
 // window: when each one comes and goes, and that nothing leaves its range.
 //
 // Exit code 0 = all checks passed. Each failure is printed.

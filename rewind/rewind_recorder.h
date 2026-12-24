@@ -20,6 +20,9 @@
 // (rewind_recorder_pause: the DVR is open) the caller owns it: cursors,
 // truncate. Jobs queued while paused wait for rewind_recorder_resume.
 //
+// Memory: the slots, the queue and its jobs' bytes are reserved once at create
+// with new (std::nothrow)[] and freed in _destroy (why: rewind_buffer.h).
+//
 // Threading: std::thread with a plain function, one std::mutex and two
 // condition variables (work queued / worker idle).
 
@@ -121,8 +124,5 @@ void rewind_recorder_drain(RewindRecorder* recorder);
 // recorder->buffer meanwhile. Already paused: returns at once.
 void rewind_recorder_pause(RewindRecorder* recorder);
 void rewind_recorder_resume(RewindRecorder* recorder);
-// Drains, then forgets the history (a new game, a savestate loaded). While
-// paused it only forgets (and drops what's queued).
-void rewind_recorder_clear(RewindRecorder* recorder);
 
 void rewind_recorder_stats(RewindRecorder* recorder, RewindRecorderStats* stats);

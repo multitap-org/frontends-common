@@ -2,31 +2,7 @@
 
 #include "net_input.h"
 
-static void write_u32(uint8_t* out, uint32_t value)
-{
-    for (uint32_t i = 0; i < 4; i++)
-    {
-        out[i] = static_cast<uint8_t>((value >> (8 * i)) & 0xFF);
-    }
-}
-
-static uint32_t read_u32(const uint8_t* data)
-{
-    return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
-           (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
-}
-
-static void write_i16(uint8_t* out, int16_t value)
-{
-    uint16_t bits = static_cast<uint16_t>(value);
-    out[0] = static_cast<uint8_t>(bits & 0xFF);
-    out[1] = static_cast<uint8_t>(bits >> 8);
-}
-
-static int16_t read_i16(const uint8_t* data)
-{
-    return static_cast<int16_t>(static_cast<uint16_t>(data[0] | (data[1] << 8)));
-}
+#include "net_wire.h"
 
 size_t net_input_push(NetPadSender* sender, uint8_t pad, const NetPadState* state, uint8_t* out, size_t capacity)
 {
@@ -55,11 +31,11 @@ size_t net_input_push(NetPadSender* sender, uint8_t pad, const NetPadState* stat
     for (uint32_t i = 0; i < sender->count; i++)
     {
         const NetPadState* entry = &sender->history[i];
-        write_u32(at, entry->frame);
-        write_u32(at + 4, entry->buttons);
+        net_wire_store_u32(at, entry->frame);
+        net_wire_store_u32(at + 4, entry->buttons);
         for (uint32_t a = 0; a < NET_INPUT_AXES; a++)
         {
-            write_i16(at + 8 + 2 * a, entry->axes[a]);
+            net_wire_store_u16(at + 8 + 2 * a, static_cast<uint16_t>(entry->axes[a]));
         }
         at += NET_INPUT_STATE_SIZE;
     }
@@ -80,25 +56,14 @@ bool net_input_read(const uint8_t* data, size_t size, uint8_t* pad, NetPadState*
     {
         const uint8_t* at = data + 3 + (*count - 1 - i) * NET_INPUT_STATE_SIZE;
         NetPadState* state = &states[i];
-        state->frame = read_u32(at);
-        state->buttons = read_u32(at + 4);
+        state->frame = net_wire_load_u32(at);
+        state->buttons = net_wire_load_u32(at + 4);
         for (uint32_t a = 0; a < NET_INPUT_AXES; a++)
         {
-            state->axes[a] = read_i16(at + 8 + 2 * a);
+            state->axes[a] = static_cast<int16_t>(net_wire_load_u16(at + 8 + 2 * a));
         }
     }
     return true;
-}
-
-static void write_u16(uint8_t* out, uint16_t value)
-{
-    out[0] = static_cast<uint8_t>(value & 0xFF);
-    out[1] = static_cast<uint8_t>(value >> 8);
-}
-
-static uint16_t read_u16(const uint8_t* data)
-{
-    return static_cast<uint16_t>(data[0] | (data[1] << 8));
 }
 
 size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const NetRetroPadState* state, uint8_t* out,
@@ -127,12 +92,12 @@ size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const Net
     for (uint32_t i = 0; i < sender->count; i++)
     {
         const NetRetroPadState* entry = &sender->history[i];
-        write_u32(at, entry->frame);
-        write_u16(at + 4, entry->buttons);
-        write_i16(at + 6, entry->analog[0][0]);
-        write_i16(at + 8, entry->analog[0][1]);
-        write_i16(at + 10, entry->analog[1][0]);
-        write_i16(at + 12, entry->analog[1][1]);
+        net_wire_store_u32(at, entry->frame);
+        net_wire_store_u16(at + 4, entry->buttons);
+        net_wire_store_u16(at + 6, static_cast<uint16_t>(entry->analog[0][0]));
+        net_wire_store_u16(at + 8, static_cast<uint16_t>(entry->analog[0][1]));
+        net_wire_store_u16(at + 10, static_cast<uint16_t>(entry->analog[1][0]));
+        net_wire_store_u16(at + 12, static_cast<uint16_t>(entry->analog[1][1]));
         at += NET_RETROPAD_STATE_SIZE;
     }
     return size;
@@ -152,12 +117,12 @@ bool net_input_read_retropad(const uint8_t* data, size_t size, uint8_t* pad, Net
     {
         const uint8_t* at = data + 3 + (*count - 1 - i) * NET_RETROPAD_STATE_SIZE;
         NetRetroPadState* state = &states[i];
-        state->frame = read_u32(at);
-        state->buttons = read_u16(at + 4);
-        state->analog[0][0] = read_i16(at + 6);
-        state->analog[0][1] = read_i16(at + 8);
-        state->analog[1][0] = read_i16(at + 10);
-        state->analog[1][1] = read_i16(at + 12);
+        state->frame = net_wire_load_u32(at);
+        state->buttons = net_wire_load_u16(at + 4);
+        state->analog[0][0] = static_cast<int16_t>(net_wire_load_u16(at + 6));
+        state->analog[0][1] = static_cast<int16_t>(net_wire_load_u16(at + 8));
+        state->analog[1][0] = static_cast<int16_t>(net_wire_load_u16(at + 10));
+        state->analog[1][1] = static_cast<int16_t>(net_wire_load_u16(at + 12));
     }
     return true;
 }

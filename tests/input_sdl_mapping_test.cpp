@@ -174,7 +174,8 @@ static void test_extras_and_skipping()
     bool done = input_sdl_mapper_update(mapper, g_now);
     check(done, "extras: an other button that doesn't come ends them");
     std::string line;
-    check(input_sdl_mapper_finish(mapper, &line), "extras: finished");
+    check(input_sdl_mapper_line(mapper, &line), "extras: a mapping made");
+    input_sdl_mapper_cancel(mapper);
     check(line.find("a:b0,") != std::string::npos && line.find("b:b1,") != std::string::npos, "extras: the mapping kept");
     check(line.find("paddle1:b5,") != std::string::npos && line.find("misc1:b6,") != std::string::npos, "extras: added");
     check(line.find("touchpad:b11,") != std::string::npos, "extras: a field the mapper doesn't know, kept");
@@ -189,10 +190,6 @@ static void test_extras_and_skipping()
     check(input_sdl_mapper_role(mapper) == 0, "skip: no positions, straight to the roles");
     press(mapper, 1);   // on the loaded mapping: the right button
     check(is_button(input_sdl_mapper_role_source(mapper, 0), InputButton::east), "skip: a role found on the loaded mapping");
-    check(input_sdl_mapper_begin(mapper, id, 1, optional, none, g_now), "skip: again");
-    input_sdl_mapper_skip_roles(mapper);
-    check(input_sdl_mapper_update(mapper, g_now), "skip: all roles skipped, complete");
-    check(input_sdl_mapper_role_source(mapper, 0).type == InputSourceType::none, "skip: a skipped role is none");
 
     input_sdl_mapper_cancel(mapper);
     delete mapper;

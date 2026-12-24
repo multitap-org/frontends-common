@@ -20,6 +20,15 @@
 // full, or when the frames kept exceed max_frames. truncate() drops what's
 // after a cursor ("play from here").
 //
+// Memory: the arena and the other buffers are `new (std::nothrow) T[]`, made
+// once in _create and freed in _destroy, here and in rewind_recorder.h. Not
+// std::vector, for three reasons: a vector fills its bytes with zeros, which
+// would make the system hand over the whole arena (hundreds of MB) at create
+// instead of page by page as the history grows; when memory runs out nothrow
+// gives nullptr, so create fails and the game plays on without rewind, where a
+// vector would end the program; and a state changes hands as a pointer swap
+// (rewind_buffer_push_state).
+//
 // One thread at a time: the recording worker while recording, the DVR while
 // it's open (the caller drains the worker first).
 

@@ -7,6 +7,7 @@
 #include "archive.h"
 #include "host_fs.h"
 #include "host_log.h"
+#include "net_content_path.h"
 
 // ---------------------------------------------------------------------------
 // Game folders
@@ -166,13 +167,7 @@ NetContentStatus net_content_resolve(const NetContentFolders* folders, const cha
 // Listing
 // ---------------------------------------------------------------------------
 
-static char lower_ascii(char c)
-{
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-// Folders first, then by name ignoring ASCII case (then exactly, so the
-// order is the same every time).
+// Folders first, then by name (net_content_name_before).
 static bool entry_before(const NetContentEntry& a, const NetContentEntry& b)
 {
     bool a_folder = a.kind == NetContentKind::folder;
@@ -181,21 +176,7 @@ static bool entry_before(const NetContentEntry& a, const NetContentEntry& b)
     {
         return a_folder;
     }
-    size_t length = a.name.size() < b.name.size() ? a.name.size() : b.name.size();
-    for (size_t i = 0; i < length; i++)
-    {
-        char x = lower_ascii(a.name[i]);
-        char y = lower_ascii(b.name[i]);
-        if (x != y)
-        {
-            return static_cast<uint8_t>(x) < static_cast<uint8_t>(y);
-        }
-    }
-    if (a.name.size() != b.name.size())
-    {
-        return a.name.size() < b.name.size();
-    }
-    return a.name < b.name;
+    return net_content_name_before(&a.name, &b.name);
 }
 
 static void add_folder_once(std::vector<NetContentEntry>* entries, const std::string* name)
@@ -358,14 +339,18 @@ size_t net_content_answer_list(NetContentFolders* folders, const uint8_t* reques
         return 0;
     }
     NetContentStatus status = NetContentStatus::ok;
-    if (start == 0 || path != folders->listed_path)
+    if (start == 0 || folders->listed.empty() || path != folders->listed_path)
     {
-        folders->listed_path.clear();
         status = net_content_list(folders, path.c_str(), &folders->listed);
-        if (status == NetContentStatus::ok)
+        folders->listed_path = status == NetContentStatus::ok ? path : std::string();
+        if (status != NetContentStatus::ok)
         {
-            folders->listed_path = path;
+            folders->listed.clear();
         }
+    }
+    if (status == NetContentStatus::ok && start > folders->listed.size())
+    {
+        start = static_cast<uint32_t>(folders->listed.size());
     }
     return net_content_write_list_result(out, capacity, id, status, &folders->listed, start);
 }

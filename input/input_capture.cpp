@@ -80,7 +80,7 @@ bool input_capture_poll(InputSystem* system, uint64_t now_ms, InputSource* sourc
     bool wheel = found.type == InputSourceType::mouse && found.code >= static_cast<uint16_t>(InputMouseButton::wheel_up);
     if (device->kind != InputDeviceKind::keyboard && !wheel)
     {
-        if (capture->candidate.type == InputSourceType::none || !input_source_equal(capture->candidate, found))
+        if (!input_source_equal(capture->candidate, found))   // (another one, or the first)
         {
             capture->candidate = found;
             capture->candidate_since_ms = now_ms;

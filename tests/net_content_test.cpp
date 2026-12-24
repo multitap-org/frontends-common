@@ -365,6 +365,19 @@ static void test_folders(const char* data_folder, const char* scratch)
     check(answer > 0 && net_content_read_list_result(out, answer, &id, &status, &start, &total, &entries) &&
               status == NetContentStatus::refused && entries.empty(),
           "a way out answered refused");
+    check(folders.listed.empty() && folders.listed_path.empty(), "a failed listing leaves none kept");
+    // The page after it is listed again, not taken from the listing before.
+    size = net_content_write_list_request(request, sizeof(request), 6, 1, "games/snes");
+    answer = net_content_answer_list(&folders, request, size, out, sizeof(out));
+    check(answer > 0 && net_content_read_list_result(out, answer, &id, &status, &start, &total, &entries) &&
+              status == NetContentStatus::ok && start == 1 && total == 2 && entries.size() == 1 &&
+              entries[0].name == "B.sfc",
+          "a next page after a failed listing is listed again");
+    size = net_content_write_list_request(request, sizeof(request), 7, 9, "games/snes");
+    answer = net_content_answer_list(&folders, request, size, out, sizeof(out));
+    check(answer > 0 && net_content_read_list_result(out, answer, &id, &status, &start, &total, &entries) &&
+              status == NetContentStatus::ok && start == 2 && total == 2 && entries.empty(),
+          "a page past the end: empty, at the end");
     check(net_content_answer_list(&folders, out, answer, out, sizeof(out)) == 0, "not a request: no answer");
 }
 

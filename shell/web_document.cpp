@@ -1,3 +1,6 @@
+// The JSON document the web page reads, written without allocating
+// (web_document.h).
+
 #include "web_document.h"
 
 #include <cinttypes>

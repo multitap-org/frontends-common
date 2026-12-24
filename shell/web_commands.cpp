@@ -1,3 +1,5 @@
+// The queue of what the web page asks its program for (web_commands.h).
+
 #include "web_commands.h"
 
 #include <cstring>

@@ -204,9 +204,21 @@ int main(int argc, char** argv)
             net_service_set_console(service, 1, &console);
             net_service_lock(service);
             net_service_set_stream_source(service, host_peer, 1);
-            check(net_service_streaming_source(service, 1), "the peer streams source 1");
-            check(!net_service_streaming_source(service, 0), "nobody streams source 0 any more");
+            check(service->stream.source[host_peer] == 1 && service->stream.flags[host_peer] != 0,
+                  "the peer streams source 1");
             net_service_unlock(service);
+            // More than anything handed over below, so what's left after the
+            // swaps with the thread's vectors is the reservation.
+            constexpr size_t RESERVED_PICTURE = 64 * 1024;
+            constexpr size_t RESERVED_PAIRS = 8192;
+            net_service_reserve_source(service, 1, RESERVED_PICTURE, RESERVED_PAIRS);
+            service->frame_lock.lock();
+            const uint8_t* reserved_pixels = service->stream.sources[1].pixels.data();
+            check(service->stream.sources[1].pixels.capacity() >= RESERVED_PICTURE &&
+                      service->stream.sources[1].pixels.empty() &&
+                      service->stream.sources[1].audio.capacity() >= RESERVED_PAIRS * 2,
+                  "a source's room is reserved, not filled");
+            service->frame_lock.unlock();
             std::vector<uint8_t> first(16 * 8 * 2, 0x55);
             std::vector<uint8_t> second(16 * 8 * 2, 0x22);
             NetStreamReceiver receiver;
@@ -218,7 +230,7 @@ int main(int argc, char** argv)
             // whole suite at once) a round takes far more than its 10 ms
             // and ENet's throttle drops more, so 300 rounds weren't always
             // enough for three pictures.
-            auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
             for (uint32_t n = 3; std::chrono::steady_clock::now() < deadline && (!got_console || pictures < 3); n++)
             {
                 // Something changes (a delta each frame), never the two bytes checked.
@@ -286,6 +298,15 @@ int main(int argc, char** argv)
             }
             check(pictures >= 3, "source 1's pictures reach the peer, a keyframe first");
             check(only_second, "only source 1's picture reaches the peer moved there");
+            service->frame_lock.lock();
+            const NetServiceSource* reserved = &service->stream.sources[1];
+            check(reserved->pixels.capacity() >= RESERVED_PICTURE && reserved->work_pixels.capacity() >= RESERVED_PICTURE,
+                  "both sides of the picture's swap keep the reservation");
+            check(reserved->audio.capacity() >= RESERVED_PAIRS * 2 && reserved->work_audio.capacity() >= RESERVED_PAIRS * 2,
+                  "both sides of the audio's swap keep the reservation");
+            check(reserved->pixels.data() == reserved_pixels || reserved->work_pixels.data() == reserved_pixels,
+                  "the frames handed over never grew the picture's room");
+            service->frame_lock.unlock();
             net_service_lock(service);
             net_service_set_stream_source(service, host_peer, 0);   // back on the game's console
             net_service_unlock(service);

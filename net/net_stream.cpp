@@ -110,10 +110,7 @@ size_t net_stream_write_stats(uint8_t* out, size_t capacity, const NetStreamHost
     out[1] = static_cast<uint8_t>(STATS_FIELDS);
     for (uint32_t i = 0; i < STATS_FIELDS; i++)
     {
-        for (uint32_t b = 0; b < 4; b++)
-        {
-            out[2 + i * 4 + b] = static_cast<uint8_t>(fields[i] >> (8 * b));
-        }
+        net_wire_store_u32(out + 2 + i * 4, fields[i]);
     }
     return size;
 }
@@ -127,11 +124,7 @@ bool net_stream_read_stats(const uint8_t* data, size_t size, NetStreamHostStats*
     uint32_t fields[STATS_FIELDS];
     for (uint32_t i = 0; i < STATS_FIELDS; i++)
     {
-        fields[i] = 0;
-        for (uint32_t b = 0; b < 4; b++)
-        {
-            fields[i] |= static_cast<uint32_t>(data[2 + i * 4 + b]) << (8 * b);
-        }
+        fields[i] = net_wire_load_u32(data + 2 + i * 4);
     }
     *stats = NetStreamHostStats{};
     stats->game_fps_100 = fields[0];
@@ -320,31 +313,6 @@ bool net_stream_read_tuning(const uint8_t* data, size_t size, uint8_t type, NetS
 // Sending
 // ---------------------------------------------------------------------------
 
-static void put32(uint8_t* out, uint32_t value)
-{
-    for (uint32_t i = 0; i < 4; i++)
-    {
-        out[i] = static_cast<uint8_t>(value >> (8 * i));
-    }
-}
-
-static void put16(uint8_t* out, uint32_t value)
-{
-    out[0] = static_cast<uint8_t>(value);
-    out[1] = static_cast<uint8_t>(value >> 8);
-}
-
-static uint32_t get32(const uint8_t* data)
-{
-    return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
-           (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
-}
-
-static uint32_t get16(const uint8_t* data)
-{
-    return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8);
-}
-
 uint32_t net_stream_chunk_count(size_t size)
 {
     return size == 0 ? 1u : static_cast<uint32_t>((size + NET_STREAM_CHUNK - 1) / NET_STREAM_CHUNK);
@@ -365,10 +333,10 @@ size_t net_stream_write_video(uint8_t* out, size_t capacity, uint32_t frame, boo
         return 0;
     }
     out[0] = NET_STREAM_VIDEO;
-    put32(out + 1, frame);
+    net_wire_store_u32(out + 1, frame);
     out[5] = keyframe ? 1 : 0;
-    put16(out + 6, chunk);
-    put16(out + 8, chunks);
+    net_wire_store_u16(out + 6, static_cast<uint16_t>(chunk));
+    net_wire_store_u16(out + 8, static_cast<uint16_t>(chunks));
     std::memcpy(out + NET_STREAM_VIDEO_HEADER, coded + offset, length);
     return NET_STREAM_VIDEO_HEADER + length;
 }
@@ -382,14 +350,14 @@ size_t net_stream_write_audio(uint8_t* out, size_t capacity, uint32_t frame, dou
         return 0;
     }
     out[0] = NET_STREAM_AUDIO;
-    put32(out + 1, frame);
-    put32(out + 5, static_cast<uint32_t>(sample_rate * 1000.0 + 0.5));
-    put16(out + 9, first);
-    put16(out + 11, count);
+    net_wire_store_u32(out + 1, frame);
+    net_wire_store_u32(out + 5, static_cast<uint32_t>(sample_rate * 1000.0 + 0.5));
+    net_wire_store_u16(out + 9, static_cast<uint16_t>(first));
+    net_wire_store_u16(out + 11, static_cast<uint16_t>(count));
     uint8_t* at = out + NET_STREAM_AUDIO_HEADER;
     for (uint32_t i = 0; i < count * 2; i++)
     {
-        put16(at + 2 * i, static_cast<uint16_t>(samples[static_cast<size_t>(first) * 2 + i]));
+        net_wire_store_u16(at + 2 * i, static_cast<uint16_t>(samples[static_cast<size_t>(first) * 2 + i]));
     }
     return size;
 }
@@ -401,8 +369,8 @@ size_t net_stream_write_input(uint8_t* out, size_t capacity, uint32_t frame, uin
         return 0;
     }
     out[0] = NET_STREAM_INPUT;
-    put32(out + 1, frame);
-    put32(out + 5, input);
+    net_wire_store_u32(out + 1, frame);
+    net_wire_store_u32(out + 5, input);
     return NET_STREAM_INPUT_SIZE;
 }
 
@@ -416,8 +384,8 @@ bool net_stream_read_input(const uint8_t* data, size_t size, uint32_t* frame, ui
     {
         return false;
     }
-    *frame = get32(data + 1);
-    *input = get32(data + 5);
+    *frame = net_wire_load_u32(data + 1);
+    *input = net_wire_load_u32(data + 5);
     return true;
 }
 
@@ -427,19 +395,19 @@ bool net_stream_read_audio(const uint8_t* data, size_t size, NetStreamAudio* aud
     {
         return false;
     }
-    uint32_t count = get16(data + 11);
+    uint32_t count = net_wire_load_u16(data + 11);
     if (count == 0 || count > NET_STREAM_AUDIO_PIECE || size != NET_STREAM_AUDIO_HEADER + static_cast<size_t>(count) * 4)
     {
         return false;
     }
-    audio->frame = get32(data + 1);
-    audio->sample_rate = static_cast<double>(get32(data + 5)) / 1000.0;
-    audio->first = get16(data + 9);
+    audio->frame = net_wire_load_u32(data + 1);
+    audio->sample_rate = static_cast<double>(net_wire_load_u32(data + 5)) / 1000.0;
+    audio->first = net_wire_load_u16(data + 9);
     audio->count = count;
     storage->resize(static_cast<size_t>(count) * 2);
     for (uint32_t i = 0; i < count * 2; i++)
     {
-        (*storage)[i] = static_cast<int16_t>(get16(data + NET_STREAM_AUDIO_HEADER + 2 * i));
+        (*storage)[i] = static_cast<int16_t>(net_wire_load_u16(data + NET_STREAM_AUDIO_HEADER + 2 * i));
     }
     audio->samples = storage->data();
     return true;
@@ -465,10 +433,10 @@ NetStreamResult net_stream_receive_video(NetStreamReceiver* receiver, const uint
     {
         return NetStreamResult::nothing;
     }
-    uint32_t frame = get32(data + 1);
+    uint32_t frame = net_wire_load_u32(data + 1);
     bool keyframe = data[5] == 1;
-    uint32_t chunk = get16(data + 6);
-    uint32_t chunks = get16(data + 8);
+    uint32_t chunk = net_wire_load_u16(data + 6);
+    uint32_t chunks = net_wire_load_u16(data + 8);
     size_t length = size - NET_STREAM_VIDEO_HEADER;
     if (chunks == 0 || chunks > NET_STREAM_MAX_CHUNKS || chunk >= chunks || length > NET_STREAM_CHUNK ||
         (chunk + 1 < chunks && length != NET_STREAM_CHUNK))

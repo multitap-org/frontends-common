@@ -288,8 +288,8 @@ static void test_guest_links(const char* beacon_path, const std::string& dir)
     check(world.joined == 1 && net_access_guest(world.host, peer_a) != nullptr &&
               std::strcmp(net_access_guest(world.host, peer_a)->guest_name, "PIXEL 8") == 0,
           "the host sees it, by its name");
-    check(world.host->trust.devices.empty() && !host_fs_exists(trust.c_str()), "nothing saved on the host");
-    check(a->client.trust.devices.empty(), "nothing saved on the guest");
+    check(world.host->paired.trust.devices.empty() && !host_fs_exists(trust.c_str()), "nothing saved on the host");
+    check(a->client.paired.trust.devices.empty(), "nothing saved on the guest");
 
     Guest* b = new_guest(&world, "FIREFOX", url, stun);
     check(join(b, &link, &beacon_address, false), "guest B joins over WebRTC (no UDP, like a browser)");

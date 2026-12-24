@@ -5,16 +5,10 @@
 
 #include <SDL3/SDL_log.h>
 
-
 #include "ui_texture.h"
 #include "vk_renderer.h"
 #include "vk_barrier.h"
 #include "vk_context.h"
-
-// Our images are always this format: B8G8R8A8_UNORM must support sampling,
-// linear filtering, blit destination and color attachment on every Vulkan
-// device (the spec's mandatory format table).
-constexpr VkFormat SHADER_CHAIN_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
 
 static void log_error(const ShaderLibrary* library, libra_error_t error, const char* what)
 {
@@ -50,7 +44,7 @@ static bool create_image(ShaderChainImage* image, const VulkanContext* context, 
     // Alpha read as 1: the GUI draws with blending on, and a shader's alpha
     // (or a core's unused X bits carried through) must never make the
     // picture see-through.
-    if (!vk_image_create(&image->image, context, width, height, SHADER_CHAIN_FORMAT, usage, true, name))
+    if (!vk_image_create(&image->image, context, width, height, STREAMING_TEXTURE_FORMAT, usage, true, name))
     {
         return false;
     }
@@ -294,10 +288,8 @@ bool shader_chain_prepare(ShaderChain* chain, const VulkanContext* context, cons
     {
         VkImageUsageFlags middle_usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                          VK_IMAGE_USAGE_SAMPLED_BIT;
-        // A GUI texture too: a frontend may show it (piccolo: IMAGE
-        // SETTINGS' preview, with pass 0's effect).
         if (!ensure_image(&chain->middle, context, viewport->source_width, viewport->source_height, middle_usage,
-                          true, "Shader chain middle"))
+                          false, "Shader chain middle"))
         {
             return false;
         }
@@ -378,13 +370,13 @@ static void run_stage(ShaderStage* stage, const ShaderLibrary* library, VkComman
 {
     libra_image_vk_t input = {
         .handle = from->image.handle,
-        .format = SHADER_CHAIN_FORMAT,
+        .format = STREAMING_TEXTURE_FORMAT,
         .width  = from->width,
         .height = from->height,
     };
     libra_image_vk_t output = {
         .handle = to->image.handle,
-        .format = SHADER_CHAIN_FORMAT,
+        .format = STREAMING_TEXTURE_FORMAT,
         .width  = to->width,
         .height = to->height,
     };
@@ -436,107 +428,34 @@ void shader_chain_record(ShaderChain* chain, const ShaderLibrary* library, VkCom
     {
         return;
     }
-    const ViewportResult* viewport = &chain->viewport;
     ShaderStage* first = chain->stages[0].chain != nullptr ? &chain->stages[0] : &chain->stages[1];
     ShaderStage* second = chain->stages[0].chain != nullptr && chain->stages[1].chain != nullptr ? &chain->stages[1]
                                                                                                  : nullptr;
 
-    // 1. Copy the shown part of the source into the input.
-    // Source: its last writer was this or an earlier frame's upload copy; its
-    // last readers, earlier frames' fragment shaders.
+    // 1. The shown part of the source into the input (the same size), and in
+    // the same group of barriers the first stage's target made writable.
     // Input: earlier frames' passes may still be sampling it (fragment) or
-    // copying it (librashader's history / mipmaps: transfer). Reads only, so
-    // an execution dependency is enough; it's fully overwritten, so its old
-    // contents are discarded (UNDEFINED).
-    bool input_first_use = chain->input.layout == VK_IMAGE_LAYOUT_UNDEFINED;
-    VkImageMemoryBarrier2 before_copy[2] = {
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
-            .oldLayout     = source->layout,
-            .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = input_first_use ? VK_PIPELINE_STAGE_2_NONE
-                                             : (VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT),
-            .srcAccessMask = VK_ACCESS_2_NONE,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .oldLayout     = VK_IMAGE_LAYOUT_UNDEFINED,
-            .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = chain->input.image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-    };
-    vk_cmd_image_barriers(command_buffer, chain->path, chain->barrier2, before_copy, 2);
-
-    // A blit, not a copy: same size (so nearest is exact), but it converts a
-    // core's native format (R5G6B5...) into ours.
-    VkImageBlit region = {
-        .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .srcOffsets = {
-            { static_cast<int32_t>(viewport->source_x), static_cast<int32_t>(viewport->source_y), 0 },
-            { static_cast<int32_t>(viewport->source_x + viewport->source_width),
-              static_cast<int32_t>(viewport->source_y + viewport->source_height), 1 },
-        },
-        .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .dstOffsets = {
-            { 0, 0, 0 },
-            { static_cast<int32_t>(chain->input.width), static_cast<int32_t>(chain->input.height), 1 },
-        },
-    };
-    vkCmdBlitImage(command_buffer, source->image.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                   chain->input.image.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
-
-    // 2. Source back to sampled (the next upload waits on the fragment stage,
-    // which this chains after the blit). Input readable by the first stage
-    // (its passes sample it; it may copy it). The first stage's target
-    // writable.
+    // copying it (librashader's history / mipmaps: transfer), and so will the
+    // first stage. Reads only, so an execution dependency is enough before the
+    // blit; it's fully overwritten, so its old contents are discarded
+    // (UNDEFINED).
     ShaderChainImage* first_target = second != nullptr ? &chain->middle : &chain->output;
-    VkImageMemoryBarrier2 before_first[3] = {
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .srcAccessMask = VK_ACCESS_2_NONE,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            .oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT,
-            .oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = chain->input.image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-        to_render_target(first_target),
+    VkImageMemoryBarrier2 target_writable = to_render_target(first_target);
+    ShownPartTarget input = {
+        .image       = chain->input.image.handle,
+        .width       = chain->input.width,
+        .height      = chain->input.height,
+        .first_use   = chain->input.layout == VK_IMAGE_LAYOUT_UNDEFINED,
+        .old_layout  = VK_IMAGE_LAYOUT_UNDEFINED,
+        .readers     = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+        .wait_access = VK_ACCESS_2_NONE,
+        .read_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT,
     };
-    vk_cmd_image_barriers(command_buffer, chain->path, chain->barrier2, before_first, 3);
-    source->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vk_blit_shown_part(command_buffer, chain->path, chain->barrier2, source, &chain->viewport, &input,
+                       &target_writable);
     chain->input.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-    // 3. The stages. librashader orders its own intermediate images; it
+    // 2. The stages. librashader orders its own intermediate images; it
     // leaves its target in COLOR_ATTACHMENT_OPTIMAL with no barrier after.
     ShaderChainImage first_source = run_vhs(second == nullptr ? vhs : nullptr, command_buffer, &chain->input);
     run_stage(first, library, command_buffer, &first_source, first_target);

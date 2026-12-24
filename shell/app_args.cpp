@@ -1,3 +1,5 @@
+// Command-line options, --help and --version for every frontend (app_args.h).
+
 #include "app_args.h"
 
 #include <cstdio>

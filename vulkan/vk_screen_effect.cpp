@@ -10,9 +10,7 @@
 #include "ui_texture.h"
 #include "screen_effect_spirv.h"
 #include "vk_barrier.h"
-
-// The target's format: the same as the chain's output and the picture's copy.
-constexpr VkFormat SCREEN_EFFECT_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
+#include "vk_texture.h"
 
 // shaders/screen_effect_vulkan.glsl's push constants.
 struct ScreenEffectPush
@@ -151,7 +149,7 @@ static bool create_sampler(const VulkanContext* context, VkFilter filter, VkSamp
 static bool create_render_pass(ScreenEffect* effect, const VulkanContext* context)
 {
     VkAttachmentDescription attachment = {
-        .format         = SCREEN_EFFECT_FORMAT,
+        .format         = STREAMING_TEXTURE_FORMAT,
         .samples        = VK_SAMPLE_COUNT_1_BIT,
         .loadOp         = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
         .storeOp        = VK_ATTACHMENT_STORE_OP_STORE,
@@ -269,7 +267,7 @@ static bool create_pipeline(ScreenEffect* effect, const VulkanContext* context)
         };
         // 1.3: dynamic rendering, so the pipeline names the target's format
         // instead of a render pass.
-        VkFormat format = SCREEN_EFFECT_FORMAT;
+        VkFormat format = STREAMING_TEXTURE_FORMAT;
         VkPipelineRenderingCreateInfo rendering = {
             .sType                   = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
             .colorAttachmentCount    = 1,
@@ -343,7 +341,7 @@ static bool create_target(ScreenEffect* effect, const VulkanContext* context, ui
 {
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     // (The shaders write alpha as 1 already, and a view drawn into must not swizzle.)
-    if (!vk_image_create(&effect->image, context, width, height, SCREEN_EFFECT_FORMAT, usage, false, "Screen effect target"))
+    if (!vk_image_create(&effect->image, context, width, height, STREAMING_TEXTURE_FORMAT, usage, false, "Screen effect target"))
     {
         return false;
     }

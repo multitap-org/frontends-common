@@ -206,9 +206,6 @@ static void test_record_and_truncate()
     check(rewind_buffer_record(&recorder.buffer, recorder.buffer.count - 1)->frame == from + 599,
           "truncate: newest frame");
     rewind_recorder_resume(&recorder);
-
-    rewind_recorder_clear(&recorder);
-    check(recorder.buffer.count == 0, "record: clear");
     rewind_recorder_destroy(&recorder);
 }
 
@@ -280,11 +277,6 @@ static void test_restart()
     check(kept == 20, "restart: only states 21..30 and their inputs");
     check(recorder.buffer.count > 0 && rewind_buffer_record(&recorder.buffer, 0)->frame == 21,
           "restart: the oldest is state 21");
-
-    // Clear while paused drops what's queued (slots back to the pool).
-    record_frame(&recorder, 31);
-    rewind_recorder_clear(&recorder);
-    check(recorder.queued == 0 && recorder.free_count == 2 && recorder.buffer.count == 0, "restart: clear while paused");
     rewind_recorder_resume(&recorder);
     rewind_recorder_destroy(&recorder);
 }

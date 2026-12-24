@@ -50,6 +50,25 @@ static VkAccessFlags access_to_1_1(VkAccessFlags2 access)
     return result;
 }
 
+// The classic call. An empty stage mask isn't allowed in it: "after nothing" is
+// TOP_OF_PIPE, "before nothing" is BOTTOM_OF_PIPE.
+static void classic_barrier(VkCommandBuffer command_buffer, VkPipelineStageFlags2 src_stages,
+                            VkPipelineStageFlags2 dst_stages, uint32_t memory_count, const VkMemoryBarrier* memory,
+                            uint32_t image_count, const VkImageMemoryBarrier* images)
+{
+    VkPipelineStageFlags src = stages_to_1_1(src_stages);
+    VkPipelineStageFlags dst = stages_to_1_1(dst_stages);
+    if (src == 0)
+    {
+        src = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    }
+    if (dst == 0)
+    {
+        dst = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+    }
+    vkCmdPipelineBarrier(command_buffer, src, dst, 0, memory_count, memory, 0, nullptr, image_count, images);
+}
+
 void vk_cmd_image_barriers(VkCommandBuffer command_buffer, VulkanPath path, PFN_vkCmdPipelineBarrier2 barrier2,
                            const VkImageMemoryBarrier2* barriers, uint32_t barrier_count)
 {
@@ -92,19 +111,7 @@ void vk_cmd_image_barriers(VkCommandBuffer command_buffer, VulkanPath path, PFN_
         };
     }
 
-    // An empty stage mask isn't allowed here: "after nothing" is TOP_OF_PIPE,
-    // "before nothing" is BOTTOM_OF_PIPE.
-    VkPipelineStageFlags src = stages_to_1_1(src_stages);
-    VkPipelineStageFlags dst = stages_to_1_1(dst_stages);
-    if (src == 0)
-    {
-        src = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-    }
-    if (dst == 0)
-    {
-        dst = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-    }
-    vkCmdPipelineBarrier(command_buffer, src, dst, 0, 0, nullptr, 0, nullptr, barrier_count, classic);
+    classic_barrier(command_buffer, src_stages, dst_stages, 0, nullptr, barrier_count, classic);
 }
 
 void vk_cmd_memory_barrier(VkCommandBuffer command_buffer, VulkanPath path, PFN_vkCmdPipelineBarrier2 barrier2,
@@ -125,15 +132,5 @@ void vk_cmd_memory_barrier(VkCommandBuffer command_buffer, VulkanPath path, PFN_
         .srcAccessMask = access_to_1_1(barrier->srcAccessMask),
         .dstAccessMask = access_to_1_1(barrier->dstAccessMask),
     };
-    VkPipelineStageFlags src = stages_to_1_1(barrier->srcStageMask);
-    VkPipelineStageFlags dst = stages_to_1_1(barrier->dstStageMask);
-    if (src == 0)
-    {
-        src = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-    }
-    if (dst == 0)
-    {
-        dst = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-    }
-    vkCmdPipelineBarrier(command_buffer, src, dst, 0, 1, &classic, 0, nullptr, 0, nullptr);
+    classic_barrier(command_buffer, barrier->srcStageMask, barrier->dstStageMask, 1, &classic, 0, nullptr);
 }

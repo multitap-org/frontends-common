@@ -10,9 +10,10 @@ signature checks). No host code.
 The renderer knows no GUI toolkit: it runs the core's frame through the
 shaders and screen effects into a texture and hands the GUI a `ShownImage`
 (that texture over a rectangle, `ui_texture.h`'s handle); retroui's
-`game_view` puts it on screen. `frontend_settings` (the settings model and
-the UI text) builds without ImGui's include path, so a frontend's logic can
-link it alone; `frontend_common` links it for everything else.
+`game_view` puts it on screen. `frontend_settings` (the settings model, the
+UI text, and from `video/` the screen effects' and the VHS look's values)
+builds without ImGui's include path, so a frontend's logic can link it alone;
+`frontend_common` links it for everything else.
 
 A library: it doesn't build on its own. A frontend adds it as a submodule,
 after hosts-common, defines `imgui`, `SDL3::SDL3` and `Vulkan::Vulkan`, and

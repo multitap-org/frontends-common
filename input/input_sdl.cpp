@@ -159,7 +159,7 @@ static void add_gamepad(InputSdl* sdl, InputSystem* system, SDL_JoystickID id)
     const InputDevice* device = input_devices_find_const(&system->devices, entry.device);
     SDL_Log("Gamepad: %s (%s)%s", name, guid,
             device == nullptr || !input_devices_ignored(device) ? ""
-            : device->ignore == InputIgnore::yes ? ", ignored (CONFIG > INPUT)"
+            : device->ignore == InputIgnore::yes ? ", ignored (SETTINGS > INPUT > DEVICES)"
             : !device->has_face_buttons           ? ", ignored: no face buttons (not a real gamepad)"
                                                   : ", ignored: its axes are pinned (not a real gamepad)");
 }
@@ -292,10 +292,10 @@ void input_sdl_init(InputSdl* sdl, InputSystem* system, const char* database_pat
     }
     for (size_t p = 0; p < system->profiles.size(); p++)
     {
-        const std::string& mapping = system->profiles[p].sdl_mapping;
-        if (!mapping.empty() && SDL_AddGamepadMapping(mapping.c_str()) < 0)
+        const std::string* mapping = &system->profiles[p].sdl_mapping;
+        if (!mapping->empty() && SDL_AddGamepadMapping(mapping->c_str()) < 0)
         {
-            SDL_Log("Gamepad mapping refused (%s): %s", SDL_GetError(), mapping.c_str());
+            SDL_Log("Gamepad mapping refused (%s): %s", SDL_GetError(), mapping->c_str());
         }
     }
     sdl->keyboard_device = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");

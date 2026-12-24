@@ -1,3 +1,6 @@
+// AUTO frame delay: the search for the longest delay this machine sustains
+// (frame_delay.h).
+
 #include "frame_delay.h"
 
 constexpr uint32_t DELAY_BITS = 32;   // AutoFrameDelay::failed: longer delays aren't searched

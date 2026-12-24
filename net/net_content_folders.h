@@ -45,6 +45,8 @@ NetContentStatus net_content_list(const NetContentFolders* folders, const char* 
 
 // The host's whole answer to a list_request: lists the folder (start 0, or
 // another path than last time) or reuses the last listing (the next pages),
-// and writes the list_result. Returns its size; 0 if the request isn't one.
+// and writes the list_result. A listing that fails leaves none kept, and a
+// start past the end gives an empty page at the end. Returns its size; 0 if
+// the request isn't one.
 size_t net_content_answer_list(NetContentFolders* folders, const uint8_t* request, size_t size, uint8_t* out,
                                size_t capacity);

@@ -1,10 +1,11 @@
 #pragma once
 
-// What the input router's files share (input_bindings.cpp, input_ports.cpp,
-// input_update.cpp, input_game_layer.cpp). Frontends never include it: the
+// What the input router's files share (input_bindings.cpp, input_controllers.cpp,
+// input_ports.cpp, input_remaps.cpp, input_update.cpp, input_game_layer.cpp). Frontends never include it: the
 // router's API is input_bindings.h. Each function's comment is at its
 // definition.
 
+#include <cstddef>
 #include <cstdint>
 
 #include "input_bindings.h"
@@ -20,6 +21,11 @@ constexpr uint32_t input_action_index(InputAction action)
 // input_bindings.cpp: the highest value of the sources (of one action).
 float input_sources_value(const InputSource* sources, const InputDevice* device);
 float input_binding_value(const InputBindingSet* set, const InputDevice* device, InputAction action);
+
+// input_controllers.cpp (room for "keyboard." and any part's number)
+constexpr size_t INPUT_PART_ID_SIZE = 24;
+const char* input_controller_profile_id_text(const InputSystem* system, uint32_t controller, char* part_id,
+                                             size_t part_id_size);
 
 // input_ports.cpp
 int32_t input_ports_join_free(InputSystem* system, uint32_t controller);

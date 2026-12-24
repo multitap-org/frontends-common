@@ -9,7 +9,7 @@
 // controller; the keyboard can be split into several (each with its own
 // keys and its own START), for any number of players.
 //
-// Rules (decided for milestone 3, docs/plan-milestones.md):
+// Rules:
 //   - Ports are N:N: each port has a list of members (controllers), and a
 //     controller can be on several ports. A port's RetroPad is all its
 //     members together: a button is down if any member holds it, each stick
@@ -220,7 +220,6 @@ struct InputSettings
     // keyboard fires no hotkey (with or without the modifier). Set it only
     // while the game has the keyboard.
     bool keyboard_game_focus = false;
-    uint64_t press_ms = 5000;   // binding: how long a control waits for a press before going on (the frontend's; the router never reads it)
     uint64_t hold_ms = 500;     // binding: how long a gamepad's control must be held to be taken
 };
 
@@ -500,6 +499,8 @@ uint32_t input_sources_count(const InputSource* sources);
 // same control on another row moves here.
 void input_sources_set(InputSource* sources, uint32_t row, InputSource source);
 void input_sources_remove(InputSource* sources, uint32_t row);
+// Whether two actions' sources are the same ones, in any order.
+bool input_sources_same(const InputSource* a, const InputSource* b);
 bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source);
 
 // "These keys as a RetroPad", for a frontend without the router (piccoletto):
@@ -557,8 +558,8 @@ void input_default_bindings_for(const InputDevice* device, InputBindingSet* set)
 // ---------------------------------------------------------------------------
 
 // The profile with this id, or nullptr; _for makes one.
-const InputProfile* input_profile(const InputSystem* system, const std::string& id);
-InputProfile*       input_profile_for(InputSystem* system, const std::string& id);
+const InputProfile* input_profile(const InputSystem* system, const char* id);
+InputProfile*       input_profile_for(InputSystem* system, const char* id);
 
 // The controllers a device gets when it first appears: from its profiles
 // (every keyboard part, or the gamepad's GUID), else one with the defaults.
@@ -570,8 +571,8 @@ void input_add_controllers_for_device(InputSystem* system, uint32_t device_id);
 // "MOUSE 2"; Andrés, 2026-12-15: one rule for every device, everywhere).
 // Different names get no number. A name that already ends in a number (a
 // keyboard part, "KEYBOARD 2") is shown as it is, and counts as one more of
-// its name ("KEYBOARD 1", "KEYBOARD 2"). input_device_label: the same rule
-// for the devices themselves.
+// its name ("KEYBOARD 1", "KEYBOARD 2"); the others skip its number.
+// input_devices_label: the same rule for the devices themselves.
 std::string input_controller_label(const InputSystem* system, uint32_t controller);
 
 // The profile id of a controller ("keyboard", "keyboard.2", or the GUID).
@@ -608,6 +609,10 @@ bool input_join(InputSystem* system, uint32_t controller);
 // Takes a controller off every port.
 void input_leave(InputSystem* system, uint32_t controller);
 
+// The controller on no port, by hand (PORT MANAGER's DISABLED): its START
+// joins nothing until it's put on a port again (any input_port_add).
+void input_controller_disable(InputSystem* system, uint32_t controller);
+
 // Every port empty, nothing remembered for devices that come back (a new
 // game); the keyboard is put back on port 1 if it shares it.
 void input_leave_all(InputSystem* system);
@@ -620,7 +625,7 @@ void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b);
 // ---------------------------------------------------------------------------
 
 // A controller that can be in GUI: a local gamepad's (not the keyboard, a
-// mouse, a device that shares port 1 or a remote pad), connected or not.
+// mouse, a device that shares port 1 or a game-only one), connected or not.
 bool input_gui_eligible(const InputSystem* system, uint32_t controller);
 
 // In GUI now: eligible, connected and flagged.
@@ -644,9 +649,9 @@ bool input_gui_set(InputSystem* system, uint32_t controller, bool in);
 // The controller's profile for a core (and game: "" = the core's) and
 // device, or nullptr. _for makes one.
 const InputCoreProfile* input_core_profile(const InputSystem* system, const char* core, const char* game, uint32_t device,
-                                           const std::string& profile_id);
+                                           const char* profile_id);
 InputCoreProfile*       input_core_profile_for(InputSystem* system, const char* core, const char* game, uint32_t device,
-                                               const std::string& profile_id);
+                                               const char* profile_id);
 
 // The profile a controller plays with on a port now: the running game's,
 // else the core's; nullptr if neither exists.
@@ -657,14 +662,14 @@ void input_core_profile_remove(InputSystem* system, const InputCoreProfile* prof
 
 // Combos of a core. _add makes one (its id the next free) and returns it;
 // _remove also unbinds it from every remap.
-const InputCombo* input_combo(const InputSystem* system, const char* core, const std::string& id);
-InputCombo*       input_combo_add(InputSystem* system, const char* core, const std::string& name, uint16_t buttons);
-void              input_combo_remove(InputSystem* system, const char* core, const std::string& id);
+const InputCombo* input_combo(const InputSystem* system, const char* core, const char* id);
+InputCombo*       input_combo_add(InputSystem* system, const char* core, const char* name, uint16_t buttons);
+void              input_combo_remove(InputSystem* system, const char* core, const char* id);
 
 // Macros of a core, the same way.
-const InputMacro* input_macro(const InputSystem* system, const char* core, const std::string& id);
-InputMacro*       input_macro_add(InputSystem* system, const char* core, const std::string& name);
-void              input_macro_remove(InputSystem* system, const char* core, const std::string& id);
+const InputMacro* input_macro(const InputSystem* system, const char* core, const char* id);
+InputMacro*       input_macro_add(InputSystem* system, const char* core, const char* name);
+void              input_macro_remove(InputSystem* system, const char* core, const char* id);
 
 // How many frames a macro lasts.
 uint32_t input_macro_frames(const InputMacro* macro);
@@ -708,10 +713,6 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame);
 // held meanwhile, must not act in what comes next). A turned-on modifier
 // (ONE HOTKEY / STAYS ON) turns off too.
 void input_hold_until_released(InputSystem* system);
-
-// The controller on no port, by hand (PORT MANAGER's DISABLED): its START
-// joins nothing until it's put on a port again (any input_port_add).
-void input_controller_disable(InputSystem* system, uint32_t controller);
 
 // Is this action held on this controller right now (its own bindings)?
 bool input_controller_action_held(const InputSystem* system, uint32_t controller, InputAction action);

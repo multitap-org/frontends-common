@@ -35,9 +35,9 @@ static void sort_layouts(InputLayouts* layouts)
     {
         for (size_t j = i; j > 0; j--)
         {
-            const InputLayout& a = layouts->layouts[j - 1];
-            const InputLayout& b = layouts->layouts[j];
-            if (a.order < b.order || (a.order == b.order && a.name <= b.name))
+            const InputLayout* a = &layouts->layouts[j - 1];
+            const InputLayout* b = &layouts->layouts[j];
+            if (a->order < b->order || (a->order == b->order && a->name <= b->name))
             {
                 break;
             }

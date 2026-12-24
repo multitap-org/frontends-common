@@ -1,3 +1,6 @@
+// When the core's next frame runs: Vsync or Exact, and the refreshes lost
+// (frame_timing.h).
+
 #include "frame_timing.h"
 
 #include <SDL3/SDL.h>
@@ -95,7 +98,7 @@ void frame_timing_measure_at(FrameTiming* timing, bool running_frames, uint64_t 
     // a refresh once the swapchain's queue is full, so many short loops in a
     // row mean the driver presents without waiting (an override such as
     // NVIDIA's "Fast" vertical sync). The core would run many times too fast:
-    // Exact from now on (frame_timing_update), for as long as this lasts.
+    // Exact from now on (frame_timing_update), for the rest of the session.
     timing->short_loops = interval < FRAME_TIMING_UNPACED_LOOP * period ? timing->short_loops + 1 : 0;
     if (timing->short_loops >= FRAME_TIMING_UNPACED_LOOPS && !timing->vsync_unpaced)
     {

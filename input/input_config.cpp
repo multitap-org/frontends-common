@@ -19,48 +19,48 @@ static const char PREFIX_GAME[] = "game:";      // game:<core>/<device>/<control
 static const char PREFIX_COMBOS[] = "combos:";  // combos:<core>, <id> = pad.x+pad.y | NAME
 static const char PREFIX_MACROS[] = "macros:";  // macros:<core>, <id> = pad.down:3 pad.down+pad.right:3 -:4 | once | NAME
 
-static bool starts_with(const std::string& text, const char* prefix, std::string* rest)
+static bool starts_with(const std::string* text, const char* prefix, std::string* rest)
 {
     size_t length = std::strlen(prefix);
-    if (text.compare(0, length, prefix) != 0)
+    if (text->compare(0, length, prefix) != 0)
     {
         return false;
     }
-    *rest = text.substr(length);
+    *rest = text->substr(length);
     return !rest->empty();
 }
 
 // "snes9x/257/<profile id>" -> core, device, profile id.
-static bool split_core_section(const std::string& rest, std::string* core, uint32_t* device, std::string* profile_id)
+static bool split_core_section(const std::string* rest, std::string* core, uint32_t* device, std::string* profile_id)
 {
-    size_t first = rest.find('/');
-    size_t second = first == std::string::npos ? std::string::npos : rest.find('/', first + 1);
-    if (second == std::string::npos || first == 0 || second == first + 1 || second + 1 >= rest.size())
+    size_t first = rest->find('/');
+    size_t second = first == std::string::npos ? std::string::npos : rest->find('/', first + 1);
+    if (second == std::string::npos || first == 0 || second == first + 1 || second + 1 >= rest->size())
     {
         return false;
     }
-    std::string number = rest.substr(first + 1, second - first - 1);
+    std::string number = rest->substr(first + 1, second - first - 1);
     char* end = nullptr;
     unsigned long value = std::strtoul(number.c_str(), &end, 10);
     if (end == number.c_str() || *end != '\0')
     {
         return false;
     }
-    *core = rest.substr(0, first);
+    *core = rest->substr(0, first);
     *device = static_cast<uint32_t>(value);
-    *profile_id = rest.substr(second + 1);
+    *profile_id = rest->substr(second + 1);
     return true;
 }
 
-static std::string trimmed(const std::string& text)
+static std::string trimmed(const std::string* text)
 {
-    size_t first = text.find_first_not_of(' ');
-    size_t last = text.find_last_not_of(' ');
-    return first != std::string::npos ? text.substr(first, last - first + 1) : std::string();
+    size_t first = text->find_first_not_of(' ');
+    size_t last = text->find_last_not_of(' ');
+    return first != std::string::npos ? text->substr(first, last - first + 1) : std::string();
 }
 
 // "button:east key:A" -> up to INPUT_SOURCES_PER_ACTION sources; "none" = none.
-static bool parse_sources(const std::string& text, InputSource* sources)
+static bool parse_sources(const std::string* text, InputSource* sources)
 {
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
@@ -68,11 +68,11 @@ static bool parse_sources(const std::string& text, InputSource* sources)
     }
     uint32_t count = 0;
     size_t start = 0;
-    while (start < text.size())
+    while (start < text->size())
     {
-        size_t end = text.find(' ', start);
-        end = end == std::string::npos ? text.size() : end;
-        std::string word = text.substr(start, end - start);
+        size_t end = text->find(' ', start);
+        end = end == std::string::npos ? text->size() : end;
+        std::string word = text->substr(start, end - start);
         start = end + 1;
         if (word.empty())
         {
@@ -92,14 +92,15 @@ static bool parse_sources(const std::string& text, InputSource* sources)
 }
 
 // "pad.x+pad.y" as RetroPad button bits; false if not understood.
-static bool parse_buttons(const std::string& text, uint16_t* buttons)
+static bool parse_buttons(const std::string* text, uint16_t* buttons)
 {
     *buttons = 0;
     size_t at = 0;
-    while (at <= text.size())
+    while (at <= text->size())
     {
-        size_t plus = text.find('+', at);
-        std::string part = trimmed(text.substr(at, plus == std::string::npos ? std::string::npos : plus - at));
+        size_t plus = text->find('+', at);
+        std::string part = text->substr(at, plus == std::string::npos ? std::string::npos : plus - at);
+        part = trimmed(&part);
         InputAction action = InputAction::count;
         if (!input_action_parse(part.c_str(), &action) || static_cast<uint32_t>(action) >= INPUT_PAD_BUTTON_COUNT)
         {
@@ -168,7 +169,7 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
         }
         InputBindingOverride change = {};
         change.action = action;
-        if (!parse_sources(entry->value, change.sources))
+        if (!parse_sources(&entry->value, change.sources))
         {
             host_log(LogLevel::warning, "input.cfg: [%s] %s = %s: not understood, ignored", section->name.c_str(),
                          entry->key.c_str(), entry->value.c_str());
@@ -200,7 +201,7 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
 }
 
 // `with_game`: game:<core>/<device>/<controller>/<game>, else core:<core>/<device>/<controller>.
-static void read_core_profile(InputSystem* system, const SettingsFileSection* section, const std::string& rest, bool with_game)
+static void read_core_profile(InputSystem* system, const SettingsFileSection* section, const std::string* rest, bool with_game)
 {
     std::string core;
     uint32_t device = 0;
@@ -222,7 +223,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
         host_log(LogLevel::warning, "input.cfg: [%s]: not core/device/controller(/game), ignored", section->name.c_str());
         return;
     }
-    InputCoreProfile* profile = input_core_profile_for(system, core.c_str(), game.c_str(), device, profile_id);
+    InputCoreProfile* profile = input_core_profile_for(system, core.c_str(), game.c_str(), device, profile_id.c_str());
     for (size_t e = 0; e < section->entries.size(); e++)
     {
         const SettingsFileEntry* entry = &section->entries[e];
@@ -238,7 +239,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
         {
             InputComboBinding binding = {};
             binding.combo = entry->key.substr(6);
-            if (parse_sources(entry->value, binding.sources))
+            if (parse_sources(&entry->value, binding.sources))
             {
                 profile->combos.push_back(binding);
             }
@@ -251,7 +252,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
         InputAction action = InputAction::count;
         InputBindingOverride change = {};
         if (!input_action_parse(entry->key.c_str(), &action) || !input_action_is_pad(action) ||
-            !parse_sources(entry->value, change.sources))
+            !parse_sources(&entry->value, change.sources))
         {
             host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             continue;
@@ -263,22 +264,26 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
 
 // <id> = pad.down:3 pad.down+pad.right:3 -:4 | once | HADOUKEN ("-" = a
 // pause; "repeat" = again while held; the name may be missing).
-static void read_macros(InputSystem* system, const SettingsFileSection* section, const std::string& core)
+static void read_macros(InputSystem* system, const SettingsFileSection* section, const std::string* core)
 {
     for (size_t e = 0; e < section->entries.size(); e++)
     {
         const SettingsFileEntry* entry = &section->entries[e];
-        const std::string& value = entry->value;
-        size_t bar = value.find('|');
-        size_t bar2 = bar != std::string::npos ? value.find('|', bar + 1) : std::string::npos;
-        std::string steps_text = value.substr(0, bar);
-        std::string mode = bar != std::string::npos ? trimmed(value.substr(bar + 1, bar2 == std::string::npos ? std::string::npos
-                                                                                                            : bar2 - bar - 1))
-                                                    : std::string("once");
+        const std::string* value = &entry->value;
+        size_t bar = value->find('|');
+        size_t bar2 = bar != std::string::npos ? value->find('|', bar + 1) : std::string::npos;
+        std::string steps_text = value->substr(0, bar);
+        std::string mode = "once";
+        if (bar != std::string::npos)
+        {
+            mode = value->substr(bar + 1, bar2 == std::string::npos ? std::string::npos : bar2 - bar - 1);
+            mode = trimmed(&mode);
+        }
+        std::string name = bar2 != std::string::npos ? value->substr(bar2 + 1) : std::string();
         InputMacro macro = {};
-        macro.core = core;
+        macro.core = *core;
         macro.id = entry->key;
-        macro.name = bar2 != std::string::npos ? trimmed(value.substr(bar2 + 1)) : std::string();
+        macro.name = trimmed(&name);
         macro.repeat = mode == "repeat";
         bool understood = !entry->key.empty() && (mode == "once" || mode == "repeat");
         size_t at = 0;
@@ -298,7 +303,7 @@ static void read_macros(InputSystem* system, const SettingsFileSection* section,
             unsigned long frames = colon != std::string::npos ? std::strtoul(word.c_str() + colon + 1, &number_end, 10) : 0;
             understood = colon != std::string::npos && number_end != nullptr && *number_end == '\0' && frames >= 1 && frames <= 9999;
             std::string buttons = colon != std::string::npos ? word.substr(0, colon) : std::string();
-            understood = understood && (buttons == "-" || parse_buttons(buttons, &step.buttons));
+            understood = understood && (buttons == "-" || parse_buttons(&buttons, &step.buttons));
             step.frames = static_cast<uint16_t>(frames);
             if (understood)
             {
@@ -315,26 +320,26 @@ static void read_macros(InputSystem* system, const SettingsFileSection* section,
 }
 
 // <id> = pad.x+pad.y+pad.l | THREE PUNCHES (the name may be missing).
-static void read_combos(InputSystem* system, const SettingsFileSection* section, const std::string& core)
+static void read_combos(InputSystem* system, const SettingsFileSection* section, const std::string* core)
 {
     for (size_t e = 0; e < section->entries.size(); e++)
     {
         const SettingsFileEntry* entry = &section->entries[e];
-        const std::string& value = entry->value;
-        size_t bar = value.find('|');
-        std::string combo_buttons = value.substr(0, bar);
-        std::string name = bar != std::string::npos ? value.substr(bar + 1) : std::string();
+        const std::string* value = &entry->value;
+        size_t bar = value->find('|');
+        std::string combo_buttons = value->substr(0, bar);
+        std::string name = bar != std::string::npos ? value->substr(bar + 1) : std::string();
         size_t name_start = name.find_first_not_of(' ');
         name = name_start != std::string::npos ? name.substr(name_start) : std::string();
         uint16_t buttons = 0;
-        bool understood = parse_buttons(combo_buttons, &buttons);
+        bool understood = parse_buttons(&combo_buttons, &buttons);
         if (!understood || buttons == 0 || entry->key.empty())
         {
             host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             continue;
         }
         InputCombo combo = {};
-        combo.core = core;
+        combo.core = *core;
         combo.id = entry->key;
         combo.name = name;
         combo.buttons = buttons;
@@ -352,9 +357,9 @@ void input_config_read(InputSystem* system, const SettingsFile* file)
     {
         const SettingsFileSection* section = &file->sections[s];
         std::string id;
-        if (starts_with(section->name, PREFIX_CONTROLLER, &id))
+        if (starts_with(&section->name, PREFIX_CONTROLLER, &id))
         {
-            InputProfile* profile = input_profile_for(system, id);
+            InputProfile* profile = input_profile_for(system, id.c_str());
             const char* name = settings_file_get(file, section->name.c_str(), "name");
             profile->name = name != nullptr ? name : "";
             const char* mode = settings_file_get(file, section->name.c_str(), "hotkey_mode");
@@ -383,38 +388,38 @@ void input_config_read(InputSystem* system, const SettingsFile* file)
             // label.<button> = a name given to it.
             for (size_t e = 0; e < section->entries.size(); e++)
             {
-                const std::string& key = section->entries[e].key;
+                const std::string* key = &section->entries[e].key;
                 InputSource button = {};
-                if (key.compare(0, 6, "label.") == 0 && input_source_parse(("button:" + key.substr(6)).c_str(), &button) &&
+                if (key->compare(0, 6, "label.") == 0 && input_source_parse(("button:" + key->substr(6)).c_str(), &button) &&
                     button.type == InputSourceType::button && button.code < INPUT_BUTTON_COUNT)
                 {
                     profile->button_labels[button.code] = section->entries[e].value;
                 }
             }
         }
-        else if (starts_with(section->name, PREFIX_RETROPAD, &id))
+        else if (starts_with(&section->name, PREFIX_RETROPAD, &id))
         {
-            read_bindings(input_profile_for(system, id), section, true);
+            read_bindings(input_profile_for(system, id.c_str()), section, true);
         }
-        else if (starts_with(section->name, PREFIX_UI, &id))
+        else if (starts_with(&section->name, PREFIX_UI, &id))
         {
-            read_bindings(input_profile_for(system, id), section, false);
+            read_bindings(input_profile_for(system, id.c_str()), section, false);
         }
-        else if (starts_with(section->name, PREFIX_CORE, &id))
+        else if (starts_with(&section->name, PREFIX_CORE, &id))
         {
-            read_core_profile(system, section, id, false);
+            read_core_profile(system, section, &id, false);
         }
-        else if (starts_with(section->name, PREFIX_GAME, &id))
+        else if (starts_with(&section->name, PREFIX_GAME, &id))
         {
-            read_core_profile(system, section, id, true);
+            read_core_profile(system, section, &id, true);
         }
-        else if (starts_with(section->name, PREFIX_COMBOS, &id))
+        else if (starts_with(&section->name, PREFIX_COMBOS, &id))
         {
-            read_combos(system, section, id);
+            read_combos(system, section, &id);
         }
-        else if (starts_with(section->name, PREFIX_MACROS, &id))
+        else if (starts_with(&section->name, PREFIX_MACROS, &id))
         {
-            read_macros(system, section, id);
+            read_macros(system, section, &id);
         }
     }
 }
@@ -422,32 +427,6 @@ void input_config_read(InputSystem* system, const SettingsFile* file)
 // ---------------------------------------------------------------------------
 // Writing
 // ---------------------------------------------------------------------------
-
-// The same sources, in any order?
-static bool same_sources(const InputSource* a, const InputSource* b)
-{
-    uint32_t count_a = 0;
-    uint32_t count_b = 0;
-    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
-    {
-        count_a += a[s].type != InputSourceType::none ? 1u : 0u;
-        count_b += b[s].type != InputSourceType::none ? 1u : 0u;
-        if (a[s].type == InputSourceType::none)
-        {
-            continue;
-        }
-        bool found = false;
-        for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION && !found; t++)
-        {
-            found = b[t].type != InputSourceType::none && input_source_equal(a[s], b[t]);
-        }
-        if (!found)
-        {
-            return false;
-        }
-    }
-    return count_a == count_b;
-}
 
 // The controllers as profiles (replacing those with the same id). The
 // keyboard's profiles are all made again: parts may have been removed.
@@ -461,8 +440,8 @@ static void take_controllers(InputSystem* system)
     }
     for (size_t p = system->profiles.size(); keyboard_here && p > 0; p--)
     {
-        const std::string& id = system->profiles[p - 1].id;
-        if (id == "keyboard" || id.compare(0, 9, "keyboard.") == 0)
+        const std::string* id = &system->profiles[p - 1].id;
+        if (*id == "keyboard" || id->compare(0, 9, "keyboard.") == 0)
         {
             system->profiles.erase(system->profiles.begin() + static_cast<long>(p - 1));
         }
@@ -475,7 +454,7 @@ static void take_controllers(InputSystem* system)
         {
             continue;
         }
-        InputProfile* profile = input_profile_for(system, input_controller_profile_id(system, static_cast<uint32_t>(c)));
+        InputProfile* profile = input_profile_for(system, input_controller_profile_id(system, static_cast<uint32_t>(c)).c_str());
         profile->name = controller->name == device->name ? "" : controller->name;
         profile->ignore = device->ignore;
         profile->hotkey_mode = controller->hotkey_mode;
@@ -486,7 +465,7 @@ static void take_controllers(InputSystem* system)
         input_default_bindings_for(device, &defaults);
         for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
         {
-            if (same_sources(controller->bindings.sources[a], defaults.sources[a]))
+            if (input_sources_same(controller->bindings.sources[a], defaults.sources[a]))
             {
                 continue;
             }

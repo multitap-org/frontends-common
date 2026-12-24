@@ -49,11 +49,6 @@ static void check_keys()
     check(std::strcmp(PICTURE_COLOR_PROFILE_KEYS[PICTURE_COLOR_PROFILE_NONE], "none") == 0, "profile none");
     check(std::strcmp(PICTURE_COLOR_PROFILE_KEYS[13], "ntsc") == 0 && std::strcmp(PICTURE_COLOR_PROFILE_KEYS[1], "gba") == 0,
           "profile keys");
-
-    check(picture_key_index(PICTURE_SCALING_KEYS, PICTURE_SCALING_COUNT, "integer_over", 0) == 2, "key found");
-    check(picture_key_index(PICTURE_SCALING_KEYS, PICTURE_SCALING_COUNT, "bogus", 1) == 1, "unknown key: fallback");
-    check(picture_key_index(PICTURE_SCALING_KEYS, PICTURE_SCALING_COUNT, nullptr, 3) == 3, "no key: fallback");
-    check(picture_key_index(PICTURE_COLOR_PROFILE_KEYS, PICTURE_COLOR_PROFILE_COUNT, "switch_oled", 0) == 10, "profile key");
 }
 
 static void check_viewport()
@@ -86,17 +81,6 @@ static void check_viewport()
     check(viewport_compute(&input, &result) && result.integer_scale == 4, "AUTO at 4.5x, 5%");
     input.max_offscreen_percent = 12.0;
     check(viewport_compute(&input, &result) && result.integer_scale == 5, "AUTO at 4.5x, 12%");
-}
-
-static void check_offscreen()
-{
-    check(picture_max_offscreen_step(5.0, 1) == 5.5, "+ a step");
-    check(picture_max_offscreen_step(5.0, -1) == 4.5, "- a step");
-    check(picture_max_offscreen_step(0.0, -1) == 0.0, "not below 0");
-    check(picture_max_offscreen_step(50.0, 1) == 50.0, "not above 50");
-    check(picture_max_offscreen_step(7.3, 0) == 7.5, "back on a step");
-    check(picture_max_offscreen_step(400.0, 0) == 50.0, "a file's value out of range");
-    check(picture_max_offscreen_step(NAN, 0) == 0.0, "NaN");
 }
 
 static void check_profiles()
@@ -188,7 +172,6 @@ int main(int argc, char** argv)
     }
     check_keys();
     check_viewport();
-    check_offscreen();
     check_profiles();
     check_shaders(argv[1]);
     return test_result("picture settings");

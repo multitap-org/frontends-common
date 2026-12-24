@@ -197,7 +197,7 @@ void input_sources_set(InputSource* sources, uint32_t row, InputSource source)
     // The same control elsewhere moves to this row.
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
-        if (s != row && sources[s].type != InputSourceType::none && input_source_equal(sources[s], source))
+        if (s != row && input_source_equal(sources[s], source))
         {
             sources[s] = InputSource{};
             if (s < row)
@@ -218,6 +218,27 @@ void input_sources_set(InputSource* sources, uint32_t row, InputSource source)
     }
 }
 
+bool input_sources_same(const InputSource* a, const InputSource* b)
+{
+    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+    {
+        if (a[s].type == InputSourceType::none)
+        {
+            continue;
+        }
+        bool found = false;
+        for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION && !found; t++)
+        {
+            found = input_source_equal(a[s], b[t]);
+        }
+        if (!found)
+        {
+            return false;
+        }
+    }
+    return input_sources_count(a) == input_sources_count(b);
+}
+
 bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource source)
 {
     uint32_t index = input_action_index(action);
@@ -227,7 +248,7 @@ bool input_is_bound(const InputBindingSet* set, InputAction action, InputSource 
     }
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
-        if (set->sources[index][s].type != InputSourceType::none && input_source_equal(set->sources[index][s], source))
+        if (input_source_equal(set->sources[index][s], source))
         {
             return true;
         }
@@ -300,13 +321,9 @@ static bool conflict_between(const InputBindingSet* set, InputAction a, InputAct
     const InputSource* sources_b = set->sources[input_action_index(b)];
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
-        if (sources_a[s].type == InputSourceType::none)
-        {
-            continue;
-        }
         for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION; t++)
         {
-            if (sources_b[t].type != InputSourceType::none && input_source_equal(sources_a[s], sources_b[t]))
+            if (input_source_equal(sources_a[s], sources_b[t]))
             {
                 *shared = sources_a[s];
                 return true;

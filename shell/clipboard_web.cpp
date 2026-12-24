@@ -1,3 +1,6 @@
+// Text to the system clipboard in the browser: navigator.clipboard
+// (clipboard.h).
+
 #include "clipboard.h"
 
 #include <emscripten/emscripten.h>

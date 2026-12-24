@@ -72,7 +72,7 @@ static void stream_packet(NetClientService* service, const uint8_t* data, size_t
     }
     uint32_t last_frame = stream->receiver.last_shown;
     bool had_frame = stream->stats.frames > 0;
-    auto decoding = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point decoding = std::chrono::steady_clock::now();
     NetStreamResult result = net_stream_receive_video(&stream->receiver, data, size);
     stream->stats.lost = stream->receiver.lost;
     if (result != NetStreamResult::frame)

@@ -51,7 +51,8 @@ static float action_value(const InputController* controller, const InputDevice* 
     {
         // A RetroPad device has no bindings: its RetroPad buttons are its
         // own (START joins a port), and the interface's (retropad_ui_mask);
-        // no hotkeys. (A remote one is game-only: it never drives the interface.)
+        // no hotkeys. (A game-only one, a remote pad's default, doesn't drive
+        // the interface.)
         uint32_t index = input_action_index(action);
         uint16_t buttons = static_cast<uint16_t>(device->retropad_buttons | device->retropad_tapped);
         uint16_t mask = index < INPUT_PAD_BUTTON_COUNT ? static_cast<uint16_t>(1u << index) : retropad_ui_mask(action);
@@ -107,7 +108,7 @@ static bool source_shared(const InputController* controller, InputSource source,
         const InputSource* other = controller->bindings.sources[a];
         for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION; t++)
         {
-            if (other[t].type != InputSourceType::none && input_source_equal(source, other[t]))
+            if (input_source_equal(source, other[t]))
             {
                 return true;
             }
@@ -516,19 +517,6 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
     }
 
     cursors_end_frame(system, &sums, frame);
-}
-
-void input_controller_disable(InputSystem* system, uint32_t controller)
-{
-    if (controller >= system->controllers.size())
-    {
-        return;
-    }
-    for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
-    {
-        input_port_remove(system, p, controller);
-    }
-    system->controllers[controller].disabled = true;
 }
 
 void input_hold_until_released(InputSystem* system)

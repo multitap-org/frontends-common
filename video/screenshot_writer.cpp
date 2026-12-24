@@ -1,3 +1,6 @@
+// Screenshots written as PNG files on their own thread
+// (screenshot_writer.h).
+
 #include "screenshot_writer.h"
 
 #include <SDL3/SDL_log.h>

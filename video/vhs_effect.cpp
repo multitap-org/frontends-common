@@ -1,3 +1,6 @@
+// The VHS look's timing and random life: each mode's knobs over time
+// (vhs_effect.h).
+
 #include "vhs_effect.h"
 
 #include <cmath>

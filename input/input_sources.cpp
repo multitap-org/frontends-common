@@ -10,7 +10,7 @@
 
 bool input_source_equal(InputSource a, InputSource b)
 {
-    return a.type == b.type && (a.type == InputSourceType::none || a.code == b.code);
+    return a.type != InputSourceType::none && a.type == b.type && a.code == b.code;
 }
 
 float input_source_value(const InputDevice* device, InputSource source)

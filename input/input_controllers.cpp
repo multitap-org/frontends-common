@@ -2,31 +2,39 @@
 // made from them (part of input_bindings.h; the rest: input_bindings.cpp).
 
 #include "input_bindings.h"
+#include "input_bindings_internal.h"
+
+#include <cstdio>
 
 // ---------------------------------------------------------------------------
 // Profiles
 // ---------------------------------------------------------------------------
 
-const InputProfile* input_profile(const InputSystem* system, const std::string& id)
+// Its index in system->profiles, or -1.
+static int32_t profile_index(const InputSystem* system, const char* id)
 {
     for (size_t p = 0; p < system->profiles.size(); p++)
     {
         if (system->profiles[p].id == id)
         {
-            return &system->profiles[p];
+            return static_cast<int32_t>(p);
         }
     }
-    return nullptr;
+    return -1;
 }
 
-InputProfile* input_profile_for(InputSystem* system, const std::string& id)
+const InputProfile* input_profile(const InputSystem* system, const char* id)
 {
-    for (size_t p = 0; p < system->profiles.size(); p++)
+    int32_t index = profile_index(system, id);
+    return index >= 0 ? &system->profiles[static_cast<size_t>(index)] : nullptr;
+}
+
+InputProfile* input_profile_for(InputSystem* system, const char* id)
+{
+    int32_t index = profile_index(system, id);
+    if (index >= 0)
     {
-        if (system->profiles[p].id == id)
-        {
-            return &system->profiles[p];
-        }
+        return &system->profiles[static_cast<size_t>(index)];
     }
     InputProfile profile = {};
     profile.id = id;
@@ -74,7 +82,11 @@ std::string input_controller_label(const InputSystem* system, uint32_t controlle
     return input_numbered_label(&names, controller);
 }
 
-std::string input_controller_profile_id(const InputSystem* system, uint32_t controller)
+// The profile id of a controller with nothing allocated (input reading calls
+// it): the device's own text, a constant, or a keyboard part's written into
+// `part_id`. Good while the device and `part_id` stay.
+const char* input_controller_profile_id_text(const InputSystem* system, uint32_t controller, char* part_id,
+                                             size_t part_id_size)
 {
     if (controller >= system->controllers.size())
     {
@@ -88,7 +100,7 @@ std::string input_controller_profile_id(const InputSystem* system, uint32_t cont
     }
     if (device->kind == InputDeviceKind::gamepad)
     {
-        return device->guid;
+        return device->guid.c_str();
     }
     if (device->kind == InputDeviceKind::mouse)
     {
@@ -99,7 +111,18 @@ std::string input_controller_profile_id(const InputSystem* system, uint32_t cont
     {
         part += system->controllers[c].device_id == device_id ? 1u : 0u;
     }
-    return part == 1 ? std::string("keyboard") : "keyboard." + std::to_string(part);
+    if (part == 1)
+    {
+        return "keyboard";
+    }
+    std::snprintf(part_id, part_id_size, "keyboard.%u", static_cast<unsigned>(part));
+    return part_id;
+}
+
+std::string input_controller_profile_id(const InputSystem* system, uint32_t controller)
+{
+    char part_id[INPUT_PART_ID_SIZE] = {};
+    return input_controller_profile_id_text(system, controller, part_id, sizeof(part_id));
 }
 
 void input_remove_controller(InputSystem* system, uint32_t controller)
@@ -166,7 +189,7 @@ void input_add_controllers_for_device(InputSystem* system, uint32_t device_id)
     }
     if (device->kind == InputDeviceKind::gamepad)
     {
-        const InputProfile* profile = input_profile(system, device->guid);
+        const InputProfile* profile = input_profile(system, device->guid.c_str());
         InputDevice* writable = input_devices_find(&system->devices, device_id);
         if (profile != nullptr && writable != nullptr)
         {
@@ -184,7 +207,7 @@ void input_add_controllers_for_device(InputSystem* system, uint32_t device_id)
     add_from_profile(system, device, input_profile(system, "keyboard"));
     for (uint32_t part = 2; part < 64; part++)
     {
-        const InputProfile* profile = input_profile(system, "keyboard." + std::to_string(part));
+        const InputProfile* profile = input_profile(system, ("keyboard." + std::to_string(part)).c_str());
         if (profile == nullptr)
         {
             break;

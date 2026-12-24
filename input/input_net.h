@@ -3,11 +3,13 @@
 // The input router's network backend (like input_sdl for local devices):
 // gamepads of authorized network peers (net_access.h) become gamepads in the
 // router, so everything local controllers have works for them too: START
-// joins the first free port (N:N), profiles, remaps, turbo, combos. Only for
-// playing (InputDevice::game_only): a remote pad never drives the interface,
-// even on port 1; on port 1 it has the game's hotkeys (save / load state,
-// fast forward). (Configuring the frontend from the remote app
-// will be its own messages, later, not pad input.)
+// joins the first free port (N:N), profiles, remaps, turbo, combos. By
+// default they are only for playing (InputDevice::game_only): they don't
+// drive the interface, and on port 1 they have the game's hotkeys (save /
+// load state, fast forward) when the frontend allows it
+// (input_net_set_hotkeys). A peer set up with InputNetJoin::interface (the
+// owner's own device, input_net_set_join) drives the menus as a local gamepad
+// in GUI does.
 //
 // A remote pad's identity (its guid) is "net:<16 hex digits of the device
 // key>:<pad>": the same phone's first pad is the same controller every time

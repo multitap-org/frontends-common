@@ -1,3 +1,6 @@
+// The screen effect pass's knobs as its shaders take them
+// (screen_effect_params.h).
+
 #include "screen_effect_params.h"
 
 bool screen_effect_params_at_rest(const ScreenEffectParams* params)

@@ -1,3 +1,5 @@
+// The VHS pass's knobs as its shaders take them (vhs_params.h).
+
 #include "vhs_params.h"
 
 #include <cmath>

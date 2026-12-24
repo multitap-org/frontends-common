@@ -3,6 +3,7 @@
 // rest: input_bindings.cpp).
 
 #include "input_bindings.h"
+#include "input_bindings_internal.h"
 
 #include <cstdlib>
 
@@ -10,30 +11,35 @@
 // Core profiles
 // ---------------------------------------------------------------------------
 
-const InputCoreProfile* input_core_profile(const InputSystem* system, const char* core, const char* game, uint32_t device,
-                                           const std::string& profile_id)
+// Its index in system->core_profiles, or -1.
+static int32_t core_profile_index(const InputSystem* system, const char* core, const char* game, uint32_t device,
+                                  const char* profile_id)
 {
     for (size_t p = 0; p < system->core_profiles.size(); p++)
     {
         const InputCoreProfile* profile = &system->core_profiles[p];
         if (profile->device == device && profile->core == core && profile->game == game && profile->profile_id == profile_id)
         {
-            return profile;
+            return static_cast<int32_t>(p);
         }
     }
-    return nullptr;
+    return -1;
+}
+
+const InputCoreProfile* input_core_profile(const InputSystem* system, const char* core, const char* game, uint32_t device,
+                                           const char* profile_id)
+{
+    int32_t index = core_profile_index(system, core, game, device, profile_id);
+    return index >= 0 ? &system->core_profiles[static_cast<size_t>(index)] : nullptr;
 }
 
 InputCoreProfile* input_core_profile_for(InputSystem* system, const char* core, const char* game, uint32_t device,
-                                         const std::string& profile_id)
+                                         const char* profile_id)
 {
-    for (size_t p = 0; p < system->core_profiles.size(); p++)
+    int32_t index = core_profile_index(system, core, game, device, profile_id);
+    if (index >= 0)
     {
-        InputCoreProfile* profile = &system->core_profiles[p];
-        if (profile->device == device && profile->core == core && profile->game == game && profile->profile_id == profile_id)
-        {
-            return profile;
-        }
+        return &system->core_profiles[static_cast<size_t>(index)];
     }
     InputCoreProfile profile = {};
     profile.core = core;
@@ -50,7 +56,8 @@ const InputCoreProfile* input_active_core_profile(const InputSystem* system, uin
     {
         return nullptr;
     }
-    std::string id = input_controller_profile_id(system, controller);
+    char part_id[INPUT_PART_ID_SIZE] = {};
+    const char* id = input_controller_profile_id_text(system, controller, part_id, sizeof(part_id));
     const InputCoreProfile* profile = nullptr;
     if (!system->game_name.empty())
     {
@@ -79,7 +86,7 @@ void input_core_profile_remove(InputSystem* system, const InputCoreProfile* prof
 // Combos
 // ---------------------------------------------------------------------------
 
-const InputCombo* input_combo(const InputSystem* system, const char* core, const std::string& id)
+const InputCombo* input_combo(const InputSystem* system, const char* core, const char* id)
 {
     for (size_t c = 0; c < system->combos.size(); c++)
     {
@@ -91,7 +98,7 @@ const InputCombo* input_combo(const InputSystem* system, const char* core, const
     return nullptr;
 }
 
-InputCombo* input_combo_add(InputSystem* system, const char* core, const std::string& name, uint16_t buttons)
+InputCombo* input_combo_add(InputSystem* system, const char* core, const char* name, uint16_t buttons)
 {
     // The next free "c<n>" of the core.
     unsigned long next = 1;
@@ -114,7 +121,7 @@ InputCombo* input_combo_add(InputSystem* system, const char* core, const std::st
 }
 
 // A combo's or macro's bindings out of every remap of its core.
-static void unbind_everywhere(InputSystem* system, const char* core, const std::string& id)
+static void unbind_everywhere(InputSystem* system, const char* core, const char* id)
 {
     for (size_t p = 0; p < system->core_profiles.size(); p++)
     {
@@ -133,7 +140,7 @@ static void unbind_everywhere(InputSystem* system, const char* core, const std::
     }
 }
 
-void input_combo_remove(InputSystem* system, const char* core, const std::string& id)
+void input_combo_remove(InputSystem* system, const char* core, const char* id)
 {
     for (size_t c = 0; c < system->combos.size(); c++)
     {
@@ -150,7 +157,7 @@ void input_combo_remove(InputSystem* system, const char* core, const std::string
 // Macros
 // ---------------------------------------------------------------------------
 
-const InputMacro* input_macro(const InputSystem* system, const char* core, const std::string& id)
+const InputMacro* input_macro(const InputSystem* system, const char* core, const char* id)
 {
     for (size_t m = 0; m < system->macros.size(); m++)
     {
@@ -162,7 +169,7 @@ const InputMacro* input_macro(const InputSystem* system, const char* core, const
     return nullptr;
 }
 
-InputMacro* input_macro_add(InputSystem* system, const char* core, const std::string& name)
+InputMacro* input_macro_add(InputSystem* system, const char* core, const char* name)
 {
     // The next free "m<n>" of the core.
     unsigned long next = 1;
@@ -183,7 +190,7 @@ InputMacro* input_macro_add(InputSystem* system, const char* core, const std::st
     return &system->macros.back();
 }
 
-void input_macro_remove(InputSystem* system, const char* core, const std::string& id)
+void input_macro_remove(InputSystem* system, const char* core, const char* id)
 {
     for (size_t m = 0; m < system->macros.size(); m++)
     {

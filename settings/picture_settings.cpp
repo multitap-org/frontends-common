@@ -2,9 +2,6 @@
 
 #include "picture_settings.h"
 
-#include <cmath>
-#include <cstring>
-
 // Color profiles: a screen's colors as numbers for pass 0. Same order as
 // PICTURE_COLOR_PROFILE_KEYS. The handheld ones are hunterk / Pokefan531's
 // color shaders in RetroArch's slang-shaders (handheld/shaders/color/<name>.slang,
@@ -41,22 +38,6 @@ static const ColorProfile COLOR_PROFILES[] = {
 };
 static_assert(sizeof(COLOR_PROFILES) / sizeof(COLOR_PROFILES[0]) == PICTURE_COLOR_PROFILE_COUNT, "one profile per key");
 
-uint32_t picture_key_index(const char* const* keys, uint32_t count, const char* key, uint32_t fallback)
-{
-    if (key == nullptr)
-    {
-        return fallback;
-    }
-    for (uint32_t i = 0; i < count; i++)
-    {
-        if (std::strcmp(keys[i], key) == 0)
-        {
-            return i;
-        }
-    }
-    return fallback;
-}
-
 ViewportScaling picture_scaling(uint32_t index)
 {
     static const ViewportScaling SCALINGS[PICTURE_SCALING_COUNT] = {ViewportScaling::full, ViewportScaling::integer_under,
@@ -69,18 +50,6 @@ ViewportFilter picture_filter(uint32_t index)
     static const ViewportFilter FILTERS[PICTURE_FILTER_COUNT] = {ViewportFilter::nearest, ViewportFilter::bilinear,
                                                                  ViewportFilter::sharp_bilinear};
     return FILTERS[index < PICTURE_FILTER_COUNT ? index : PICTURE_FILTER_DEFAULT];
-}
-
-double picture_max_offscreen_step(double percent, int32_t steps)
-{
-    // On the steps (a value from a file may be between two), then moved.
-    double value = std::round(percent / PICTURE_MAX_OFFSCREEN_STEP) * PICTURE_MAX_OFFSCREEN_STEP;
-    value += static_cast<double>(steps) * PICTURE_MAX_OFFSCREEN_STEP;
-    if (!(value >= PICTURE_MAX_OFFSCREEN_MIN))   // (NaN too)
-    {
-        return PICTURE_MAX_OFFSCREEN_MIN;
-    }
-    return value > PICTURE_MAX_OFFSCREEN_MAX ? PICTURE_MAX_OFFSCREEN_MAX : value;
 }
 
 void picture_color_profile_params(uint32_t profile, float strength, float values[PICTURE_PROFILE_PARAM_COUNT])

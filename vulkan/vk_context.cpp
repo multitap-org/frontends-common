@@ -97,6 +97,18 @@ static bool instance_layer_available(const char* layer_name)
 }
 #endif
 
+static bool has_extension(const VkExtensionProperties* extensions, uint32_t count, const char* name)
+{
+    for (uint32_t i = 0; i < count; i++)
+    {
+        if (std::strcmp(extensions[i].extensionName, name) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool instance_extension_available(const char* extension_name)
 {
     uint32_t count = 0;
@@ -109,16 +121,7 @@ static bool instance_extension_available(const char* extension_name)
     VkExtensionProperties* extensions = new VkExtensionProperties[count];
     vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions);
 
-    bool found = false;
-    for (uint32_t i = 0; i < count; i++)
-    {
-        if (std::strcmp(extensions[i].extensionName, extension_name) == 0)
-        {
-            found = true;
-            break;
-        }
-    }
-
+    bool found = has_extension(extensions, count, extension_name);
     delete[] extensions;
     return found;
 }
@@ -135,16 +138,7 @@ static bool device_extension_available(VkPhysicalDevice physical_device, const c
     VkExtensionProperties* extensions = new VkExtensionProperties[count];
     vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &count, extensions);
 
-    bool found = false;
-    for (uint32_t i = 0; i < count; i++)
-    {
-        if (std::strcmp(extensions[i].extensionName, extension_name) == 0)
-        {
-            found = true;
-            break;
-        }
-    }
-
+    bool found = has_extension(extensions, count, extension_name);
     delete[] extensions;
     return found;
 }

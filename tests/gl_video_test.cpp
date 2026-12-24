@@ -166,14 +166,6 @@ static void check_chain(AppShell* shell, const char* folder)
     {
         gl_shader_chain_record(&chain, &shell->gl, &texture.gl, nullptr);
         check_pixels(shell, chain.stages[1].passes[0].framebuffer, 6, 6, 3, "chain, two stages");
-        uint64_t middle = 0;
-        uint32_t width = 0;
-        uint32_t height = 0;
-        if (!gl_shader_chain_stage0_result(&chain, &middle, &width, &height) || width != 2 || height != 2)
-        {
-            std::printf("FAIL chain: stage 0's result\n");
-            g_test_failures++;
-        }
         // Gain 0 in stage 1: black everywhere.
         if (!gl_shader_chain_set_param(&chain, &shell->gl, 1, "u_gain", 0.0f))
         {

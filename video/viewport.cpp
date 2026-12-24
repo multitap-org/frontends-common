@@ -1,3 +1,5 @@
+// Where the core's picture goes in the window, pure math (viewport.h).
+
 #include "viewport.h"
 
 #include <cmath>

@@ -1,3 +1,6 @@
+// Audio output: the SDL stream, libsamplerate and the queue's safety nets
+// (audio_output.h).
+
 #include "audio_output.h"
 
 #include <SDL3/SDL.h>
@@ -113,9 +116,9 @@ static void apply_latency(AudioOutput* output)
 
 // The ID to open for a device name: that device if it's connected, else the
 // system default (which SDL follows when it changes).
-static SDL_AudioDeviceID find_device(const std::string& name)
+static SDL_AudioDeviceID find_device(const std::string* name)
 {
-    if (name.empty())
+    if (name->empty())
     {
         return SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
     }
@@ -125,7 +128,7 @@ static SDL_AudioDeviceID find_device(const std::string& name)
     for (int i = 0; devices != nullptr && i < count; i++)
     {
         const char* device_name = SDL_GetAudioDeviceName(devices[i]);
-        if (device_name != nullptr && name == device_name)
+        if (device_name != nullptr && *name == device_name)
         {
             found = devices[i];
             break;
@@ -151,7 +154,7 @@ static void close_stream(AudioOutput* output)
 // silence, then the warm-up.
 static bool open_stream(AudioOutput* output)
 {
-    SDL_AudioDeviceID device = find_device(output->config.device);
+    SDL_AudioDeviceID device = find_device(&output->config.device);
     if (device == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK && !output->config.device.empty())
     {
         SDL_LogWarn(SDL_LOG_CATEGORY_AUDIO, "Audio: \"%s\" is not connected; using the system default",
@@ -257,7 +260,7 @@ int32_t audio_output_device_rate(const AudioOutputConfig* config)
     }
     SDL_AudioSpec spec = {};
     int buffer_frames = 0;
-    if (SDL_GetAudioDeviceFormat(find_device(config->device), &spec, &buffer_frames) && spec.freq > 0)
+    if (SDL_GetAudioDeviceFormat(find_device(&config->device), &spec, &buffer_frames) && spec.freq > 0)
     {
         rate = spec.freq;
     }
@@ -311,7 +314,7 @@ void audio_output_configure(AudioOutput* output, const AudioOutputConfig* config
     // a device that isn't connected, while on the default). A stream that
     // failed to open is retried here too, once per change.
     if (old.device != config->device &&
-        (output->stream == nullptr || find_device(config->device) != output->device_id))
+        (output->stream == nullptr || find_device(&config->device) != output->device_id))
     {
         close_stream(output);
         open_stream(output);   // applies volume and latency too
@@ -341,7 +344,7 @@ void audio_output_devices_changed(AudioOutput* output)
     // Our device went away (find_device gives the default now), or the chosen
     // one came back, or the stream never opened: reopen. When following the
     // system default, SDL moves the stream by itself.
-    if (output->stream != nullptr && find_device(output->config.device) == output->device_id)
+    if (output->stream != nullptr && find_device(&output->config.device) == output->device_id)
     {
         return;
     }

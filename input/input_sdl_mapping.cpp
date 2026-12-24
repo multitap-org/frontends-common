@@ -28,11 +28,6 @@ const char* input_map_control_sdl_name(InputMapControl control)
     return index < INPUT_MAP_CONTROL_COUNT ? SDL_NAMES[index] : "";
 }
 
-bool input_map_control_optional(InputMapControl control)
-{
-    return static_cast<uint32_t>(control) >= static_cast<uint32_t>(InputMapControl::left_trigger);
-}
-
 bool input_map_control_is_stick(InputMapControl control)
 {
     return static_cast<uint32_t>(control) >= static_cast<uint32_t>(InputMapControl::left_x) &&
@@ -276,36 +271,36 @@ static void clear_step(InputSdlMapper* mapper, uint32_t step)
 
 // What a raw element is on the mapping made so far: a gamepad button, or an
 // axis half (a button pressed on a stick's axis), or none.
-static InputSource element_source(const InputSdlMapper* mapper, const std::string& element)
+static InputSource element_source(const InputSdlMapper* mapper, const std::string* element)
 {
     InputSource none = {};
-    if (element.empty())
+    if (element->empty())
     {
         return none;
     }
     for (uint32_t c = 0; c < INPUT_MAP_CONTROL_COUNT; c++)
     {
         InputMapControl control = static_cast<InputMapControl>(c);
-        const std::string& mapped = mapper->elements[c];
-        if (mapped.empty())
+        const std::string* mapped = &mapper->elements[c];
+        if (mapped->empty())
         {
             continue;
         }
-        if (mapped == element && position_source(control).type != InputSourceType::none)
+        if (*mapped == *element && position_source(control).type != InputSourceType::none)
         {
             return position_source(control);
         }
         // A role on half of an axis that turned out to be a stick ("+a0" on leftx "a0").
         bool stick = input_map_control_is_stick(control);
-        if (stick && element.size() >= 3 && (element[0] == '+' || element[0] == '-'))
+        if (stick && element->size() >= 3 && ((*element)[0] == '+' || (*element)[0] == '-'))
         {
-            std::string axis = element.substr(1);
-            bool inverted = mapped.size() > 1 && mapped[mapped.size() - 1] == '~';
-            std::string base = inverted ? mapped.substr(0, mapped.size() - 1) : mapped;
+            std::string axis = element->substr(1);
+            bool inverted = mapped->size() > 1 && mapped->back() == '~';
+            std::string base = inverted ? mapped->substr(0, mapped->size() - 1) : *mapped;
             if (base == axis)
             {
                 static const InputAxis AXES[] = {InputAxis::left_x, InputAxis::left_y, InputAxis::right_x, InputAxis::right_y};
-                bool plus = (element[0] == '+') != inverted;
+                bool plus = ((*element)[0] == '+') != inverted;
                 InputSource source = {};
                 source.type = plus ? InputSourceType::axis_plus : InputSourceType::axis_minus;
                 source.code = static_cast<uint16_t>(AXES[c - static_cast<uint32_t>(InputMapControl::left_x)]);
@@ -436,20 +431,6 @@ void input_sdl_mapper_load(InputSdlMapper* mapper, const char* mapping)
     }
 }
 
-void input_sdl_mapper_skip_roles(InputSdlMapper* mapper)
-{
-    if (!mapper->active)
-    {
-        return;
-    }
-    for (uint32_t r = 0; r < mapper->role_count; r++)
-    {
-        mapper->roles[r].clear();
-    }
-    mapper->step = total_steps(mapper);
-    mapper->holding.clear();
-}
-
 InputMapControl input_sdl_mapper_control(const InputSdlMapper* mapper)
 {
     return is_role_step(mapper->step) ? InputMapControl::count : static_cast<InputMapControl>(mapper->step);
@@ -462,7 +443,7 @@ InputSource input_sdl_mapper_role_source(const InputSdlMapper* mapper, uint32_t 
     {
         return none;
     }
-    return element_source(mapper, mapper->roles[role]);
+    return element_source(mapper, &mapper->roles[role]);
 }
 
 InputSource input_sdl_mapper_held_source(const InputSdlMapper* mapper)
@@ -472,7 +453,8 @@ InputSource input_sdl_mapper_held_source(const InputSdlMapper* mapper)
     {
         return none;
     }
-    return element_source(mapper, pressed_element(mapper, InputMapControl::south));
+    std::string element = pressed_element(mapper, InputMapControl::south);
+    return element_source(mapper, &element);
 }
 
 float input_sdl_mapper_hold_progress(const InputSdlMapper* mapper, uint64_t now_ms)
@@ -486,9 +468,9 @@ float input_sdl_mapper_hold_progress(const InputSdlMapper* mapper, uint64_t now_
 }
 
 // The refused control (input_sdl_mapper_taken_by): `used` is this frame's.
-static void follow_taken(InputSdlMapper* mapper, const std::string& element, bool role, bool used)
+static void follow_taken(InputSdlMapper* mapper, const std::string* element, bool role, bool used)
 {
-    if (role || element.empty())
+    if (role || element->empty())
     {
         return;
     }
@@ -497,10 +479,10 @@ static void follow_taken(InputSdlMapper* mapper, const std::string& element, boo
         mapper->taken_by = -1;   // a free one is held now
         return;
     }
-    mapper->taken = element;   // (the step's time runs on: another step's control isn't an answer)
+    mapper->taken = *element;   // (the step's time runs on: another step's control isn't an answer)
     for (uint32_t c = 0; c < mapper->step; c++)
     {
-        if (mapper->elements[c] == element)
+        if (mapper->elements[c] == *element)
         {
             mapper->taken_by = static_cast<int32_t>(c);
         }
@@ -514,14 +496,14 @@ int32_t input_sdl_mapper_taken_by(const InputSdlMapper* mapper)
 
 bool input_sdl_mapper_taken_number(const InputSdlMapper* mapper, bool* axis, int32_t* number)
 {
-    const std::string& text = mapper->taken;
-    size_t letter = text.find_first_of("ab");
+    const std::string* text = &mapper->taken;
+    size_t letter = text->find_first_of("ab");
     if (letter == std::string::npos)
     {
         return false;   // "h0.1"
     }
-    *axis = text[letter] == 'a';
-    *number = static_cast<int32_t>(std::strtol(text.c_str() + letter + 1, nullptr, 10));
+    *axis = (*text)[letter] == 'a';
+    *number = static_cast<int32_t>(std::strtol(text->c_str() + letter + 1, nullptr, 10));
     return true;
 }
 
@@ -555,8 +537,8 @@ bool input_sdl_mapper_update(InputSdlMapper* mapper, uint64_t now_ms)
     {
         used = used || mapper->elements[c] == element;
     }
-    follow_taken(mapper, element, role, used);
-    if (role && !element.empty() && element_source(mapper, element).type == InputSourceType::none)
+    follow_taken(mapper, &element, role, used);
+    if (role && !element.empty() && element_source(mapper, &element).type == InputSourceType::none)
     {
         used = true;   // not on the mapping: wait for one that is
     }
@@ -678,13 +660,6 @@ bool input_sdl_mapper_line(const InputSdlMapper* mapper, std::string* line)
     }
     *line = text;
     return true;
-}
-
-bool input_sdl_mapper_finish(InputSdlMapper* mapper, std::string* line)
-{
-    bool made = input_sdl_mapper_line(mapper, line);
-    input_sdl_mapper_cancel(mapper);
-    return made;
 }
 
 bool input_sdl_mapper_at_phase_start(const InputSdlMapper* mapper)

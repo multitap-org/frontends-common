@@ -74,9 +74,6 @@ constexpr InputMapControl INPUT_MAP_FIRST_EXTRA = InputMapControl::left_paddle1;
 
 constexpr uint32_t INPUT_MAP_CONTROL_COUNT = static_cast<uint32_t>(InputMapControl::count);
 
-// May the pad lack it? (Then the mapping is complete without it.)
-bool input_map_control_optional(InputMapControl control);
-
 // Its name in SDL's mapping text ("a", "dpup", "leftx"...).
 const char* input_map_control_sdl_name(InputMapControl control);
 
@@ -130,9 +127,6 @@ int32_t input_sdl_mapper_role(const InputSdlMapper* mapper);
 // as they were.
 void input_sdl_mapper_load(InputSdlMapper* mapper, const char* mapping);
 
-// Every role left: none (STEP 2 skipped). The mapping is complete then.
-void input_sdl_mapper_skip_roles(InputSdlMapper* mapper);
-
 // The position being asked, or InputMapControl::count once the roles have begun.
 InputMapControl input_sdl_mapper_control(const InputSdlMapper* mapper);
 
@@ -175,9 +169,6 @@ void input_sdl_mapper_restart_step(InputSdlMapper* mapper, uint64_t now_ms);
 // platform). Nothing is given to SDL: the caller does (SDL_SetGamepadMapping).
 // False if nothing is mapped.
 bool input_sdl_mapper_line(const InputSdlMapper* mapper, std::string* line);
-
-// The line, and the mapper stops (its roles stay readable).
-bool input_sdl_mapper_finish(InputSdlMapper* mapper, std::string* line);
 
 // Is the current step the first of its phase (the positions, or the roles)?
 // (A step's BACK goes no further.)

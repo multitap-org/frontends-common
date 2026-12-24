@@ -5,9 +5,7 @@
 
 #include <SDL3/SDL_log.h>
 
-
 #include "ui_texture.h"
-#include "vk_barrier.h"
 #include "vk_context.h"
 
 // ---------------------------------------------------------------------------
@@ -160,92 +158,17 @@ void picture_record(Picture* picture, VkCommandBuffer command_buffer, StreamingT
     {
         return;
     }
-    const ViewportResult* viewport = &picture->viewport;
-
-    // Source: readable by the blit. Its last writer was this or an earlier
-    // frame's upload copy; its last readers, earlier frames' fragment shaders.
-    // Copy: writable. Earlier frames may still be sampling it.
-    bool first_use = picture->layout == VK_IMAGE_LAYOUT_UNDEFINED;
-    VkImageMemoryBarrier2 before[2] = {
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
-            .oldLayout     = source->layout,
-            .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = first_use ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .srcAccessMask = first_use ? VK_ACCESS_2_NONE : VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .oldLayout     = picture->layout,
-            .newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = picture->image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
+    // The copy: the GUI's draw of it in earlier frames is its only reader.
+    ShownPartTarget target = {
+        .image       = picture->image.handle,
+        .width       = picture->width,
+        .height      = picture->height,
+        .first_use   = picture->layout == VK_IMAGE_LAYOUT_UNDEFINED,
+        .old_layout  = picture->layout,
+        .readers     = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .wait_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+        .read_access = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
     };
-    vk_cmd_image_barriers(command_buffer, picture->path, picture->barrier2, before, 2);
-
-    // Nearest: the copy is a whole multiple of the shown part, so every
-    // source pixel becomes an exact block.
-    VkImageBlit region = {
-        .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .srcOffsets = {
-            { static_cast<int32_t>(viewport->source_x), static_cast<int32_t>(viewport->source_y), 0 },
-            { static_cast<int32_t>(viewport->source_x + viewport->source_width),
-              static_cast<int32_t>(viewport->source_y + viewport->source_height), 1 },
-        },
-        .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-        .dstOffsets = {
-            { 0, 0, 0 },
-            { static_cast<int32_t>(picture->width), static_cast<int32_t>(picture->height), 1 },
-        },
-    };
-    vkCmdBlitImage(command_buffer, source->image.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, picture->image.handle,
-                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
-
-    // Both back to being sampled. The next upload of the source waits on the
-    // fragment stage, which this barrier chains after the blit.
-    VkImageMemoryBarrier2 after[2] = {
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .srcAccessMask = VK_ACCESS_2_NONE,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            .oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = source->image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-        {
-            .sType         = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-            .srcStageMask  = VK_PIPELINE_STAGE_2_BLIT_BIT,
-            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            .dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            .oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            .newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image         = picture->image.handle,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-        },
-    };
-    vk_cmd_image_barriers(command_buffer, picture->path, picture->barrier2, after, 2);
-
+    vk_blit_shown_part(command_buffer, picture->path, picture->barrier2, source, &picture->viewport, &target, nullptr);
     picture->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    source->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }

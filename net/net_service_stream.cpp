@@ -10,6 +10,10 @@
 
 #include "host_log.h"
 
+// The most net_service_reserve_source sets aside for a picture (1920x1080, 4
+// bytes a pixel): some cores name a far larger maximum than they ever show.
+constexpr size_t RESERVE_PICTURE_MOST = static_cast<size_t>(1920) * 1080 * 4;
+
 // A slot's stream state goes with its device. The frontend clears it too
 // (net_service_set_stream on the events), but only when it drains the queue,
 // which may be much later, and the queue can lose events: meanwhile the
@@ -36,6 +40,30 @@ static bool same_info(const NetStreamInfo* a, const NetStreamInfo* b)
            a->fps == b->fps && a->sample_rate == b->sample_rate;
 }
 
+// The counts of what remote play did, kept twice: `stats` for the log and
+// `second` for the devices (NetServiceStream).
+static void count_handed(NetServiceStreamStats* counts, bool replaced)
+{
+    counts->handed++;
+    counts->replaced += replaced ? 1 : 0;   // the thread hadn't taken the last one
+}
+
+static void count_coded(NetServiceStreamStats* counts, uint64_t ns)
+{
+    counts->coded++;
+    counts->code_ns += ns;
+    counts->code_max_ns = ns > counts->code_max_ns ? ns : counts->code_max_ns;
+}
+
+// One peer's part of a coded frame: sent, held for a keyframe, or too big.
+static void count_peer_frame(NetServiceStreamStats* counts, uint32_t peer, bool sent, bool held, size_t pending)
+{
+    counts->sent[peer] += sent ? 1 : 0;
+    counts->held[peer] += held ? 1 : 0;
+    counts->too_big[peer] += !held && !sent ? 1 : 0;
+    counts->pending_max[peer] = pending > counts->pending_max[peer] ? pending : counts->pending_max[peer];
+}
+
 // What one source has for this pass, taken under `frame_lock`.
 struct SourceTake
 {
@@ -57,6 +85,19 @@ struct SourceTake
 // every time. A new stream_console is copied only when it changed.
 static void source_take(NetServiceSource* source, SourceTake* take)
 {
+    // The thread's vectors get the reservation too (net_service_reserve_source):
+    // the swaps below hand them to the frontend. What they hold is old: dropped,
+    // not copied.
+    if (source->work_pixels.capacity() < source->reserve_pixels)
+    {
+        source->work_pixels.clear();
+        source->work_pixels.reserve(source->reserve_pixels);
+    }
+    source->work_audio.clear();
+    if (source->work_audio.capacity() < source->reserve_audio)
+    {
+        source->work_audio.reserve(source->reserve_audio);
+    }
     if (source->video_ready)
     {
         source->pixels.swap(source->work_pixels);
@@ -69,7 +110,6 @@ static void source_take(NetServiceSource* source, SourceTake* take)
         take->video = true;
     }
     take->info = source->info;
-    source->work_audio.clear();
     source->work_audio.swap(source->audio);
     take->audio_frame = source->audio_frame;
     if (source->work_console_serial != source->console_serial)
@@ -143,17 +183,13 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
     {
         size_t most = frame_delta_max_size(take->width, take->height, take->format);
         source->coded.resize(most);
-        auto coding = std::chrono::steady_clock::now();
+        std::chrono::steady_clock::time_point coding = std::chrono::steady_clock::now();
         coded_size = frame_delta_encode(&source->encoder, source->work_pixels.data(), take->width, take->height,
                                         take->format, false, source->coded.data());
         uint64_t ns = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - coding).count());
-        for (NetServiceStreamStats* counts : {&stream->stats, &stream->second})
-        {
-            counts->coded++;
-            counts->code_ns += ns;
-            counts->code_max_ns = ns > counts->code_max_ns ? ns : counts->code_max_ns;
-        }
+        count_coded(&stream->stats, ns);
+        count_coded(&stream->second, ns);
         if (any_key)
         {
             source->key_coded.resize(most);
@@ -212,13 +248,8 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
                 stream->keyframe_wanted[peer] = false;
             }
             size_t pending = net_host_peer_stream_pending(&service->access.session.host, peer);
-            for (NetServiceStreamStats* counts : {&stream->stats, &stream->second})
-            {
-                counts->sent[peer] += sent ? 1 : 0;
-                counts->held[peer] += skip ? 1 : 0;
-                counts->too_big[peer] += !skip && !sent ? 1 : 0;
-                counts->pending_max[peer] = pending > counts->pending_max[peer] ? pending : counts->pending_max[peer];
-            }
+            count_peer_frame(&stream->stats, peer, sent, skip, pending);
+            count_peer_frame(&stream->second, peer, sent, skip, pending);
         }
         if (!source->work_audio.empty() && (flags & NET_STREAM_WANT_AUDIO) != 0)
         {
@@ -414,16 +445,26 @@ bool net_service_streaming(const NetService* service)
     return false;
 }
 
-bool net_service_streaming_source(const NetService* service, uint32_t source)
+void net_service_reserve_source(NetService* service, uint32_t source, size_t picture_bytes, size_t audio_pairs)
 {
-    for (uint32_t peer = 0; peer < NET_MAX_PEERS; peer++)
+    if (source >= NET_SERVICE_MAX_SOURCES)
     {
-        if (service->stream.flags[peer] != 0 && service->stream.source[peer] == source)
-        {
-            return true;
-        }
+        return;
     }
-    return false;
+    NetServiceSource* to = &service->stream.sources[source];
+    size_t pixels = picture_bytes < RESERVE_PICTURE_MOST ? picture_bytes : RESERVE_PICTURE_MOST;
+    size_t audio = audio_pairs * 2;
+    // Read without the lock: only this function writes them, on the frontend's thread.
+    if (pixels <= to->reserve_pixels && audio <= to->reserve_audio)
+    {
+        return;
+    }
+    service->frame_lock.lock();
+    to->reserve_pixels = pixels > to->reserve_pixels ? pixels : to->reserve_pixels;
+    to->reserve_audio = audio > to->reserve_audio ? audio : to->reserve_audio;
+    to->pixels.reserve(to->reserve_pixels);
+    to->audio.reserve(to->reserve_audio);
+    service->frame_lock.unlock();
 }
 
 void net_service_submit_frame(NetService* service, uint32_t source, const uint8_t* pixels, uint32_t width,
@@ -437,7 +478,7 @@ void net_service_submit_frame(NetService* service, uint32_t source, const uint8_
     size_t bytes = static_cast<size_t>(width) * height * frame_pixel_bytes(format);
     service->frame_lock.lock();
     NetServiceSource* to = &service->stream.sources[source];
-    to->pixels.resize(bytes);   // grows to the largest picture once, then stays
+    to->pixels.resize(bytes);   // within net_service_reserve_source's room; a larger picture grows it once
     std::memcpy(to->pixels.data(), pixels, bytes);
     to->width = width;
     to->height = height;
@@ -448,11 +489,8 @@ void net_service_submit_frame(NetService* service, uint32_t source, const uint8_
     {
         to->inputs[peer] = inputs != nullptr ? inputs[peer] : 0;
     }
-    for (NetServiceStreamStats* counts : {&service->stream.stats, &service->stream.second})
-    {
-        counts->handed++;
-        counts->replaced += to->video_ready ? 1 : 0;   // the thread hadn't taken the last one
-    }
+    count_handed(&service->stream.stats, to->video_ready);
+    count_handed(&service->stream.second, to->video_ready);
     to->video_ready = true;
     service->frame_lock.unlock();
 }

@@ -1,3 +1,6 @@
+// Dynamic rate control and the audio latency target, as pure math
+// (rate_control.h).
+
 #include "rate_control.h"
 
 #include <cmath>

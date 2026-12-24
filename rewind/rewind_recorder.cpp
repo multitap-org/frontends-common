@@ -326,16 +326,6 @@ void rewind_recorder_resume(RewindRecorder* recorder)
     recorder->work.notify_one();
 }
 
-void rewind_recorder_clear(RewindRecorder* recorder)
-{
-    std::unique_lock<std::mutex> guard(recorder->lock);
-    if (recorder->paused)
-        drop_queued(recorder);
-    while (recorder->queued > 0)
-        recorder->idle.wait(guard);
-    rewind_buffer_clear(&recorder->buffer);
-}
-
 void rewind_recorder_stats(RewindRecorder* recorder, RewindRecorderStats* stats)
 {
     std::lock_guard<std::mutex> guard(recorder->lock);

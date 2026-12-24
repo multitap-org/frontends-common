@@ -93,15 +93,10 @@ struct VideoOutputView
     bool          ready      = false;     // records this frame
     bool          plain      = false;     // this frame through `picture`, not the chain
     bool          used       = false;     // has had a chain or a picture since it was last freed
-    // Its screen effect (video_output_set_view_effect): `effect` waits for the
-    // next prepare, which moves it to `effect_shown` and puts it back at rest.
-    ScreenEffectParams effect       = {};
-    ScreenEffectParams effect_shown = {};
-    bool               effect_on    = false;   // this frame goes through the view's effect pass
-    ScreenEffect       effect_pass  = {};
-    GlScreenEffect     gl_effect    = {};
-    VhsParams          vhs_next     = {};      // as `effect`: waits for the next prepare
-    VideoVhs           vhs          = {};
+    // Its VHS look (video_output_set_view_vhs): `vhs_next` waits for the next
+    // prepare, which moves it to `vhs` and puts it back at rest.
+    VhsParams     vhs_next   = {};
+    VideoVhs      vhs        = {};
 };
 
 // The picture before the changes, for its left half (piccolo: ALTERNATE held in
@@ -221,11 +216,6 @@ bool video_output_shown_image(const VideoOutput* output, const VideoTexture* sou
 // app_shell_acquire() returned true. Does nothing when nothing was prepared.
 void video_output_record(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, VideoTexture* source);
 
-// Stage 0's result this frame (the shown part, after the crop, before stage
-// 1), once it has been written: for previews of the picture controls. False
-// when there is none.
-bool video_output_stage0_result(const VideoOutput* output, uint64_t* ui_texture, uint32_t* width, uint32_t* height);
-
 // This frame's compare (before video_output_prepare). `defaults` loads the
 // second chain when its presets differ from the stages' (waits for the GPU);
 // `keep`: it stays loaded while not compared (PARAMETERS still open), else it
@@ -259,11 +249,8 @@ bool video_output_prepare_view_plain(VideoOutput* output, AppShell* shell, uint3
 // when it had one.
 void video_output_free_view_chain(VideoOutput* output, const ShaderLibrary* library, AppShell* shell, uint32_t index);
 
-// The screen effect knobs of view `index` for its next prepare (one frame:
-// each frame that wants the effect sets it again). No captures on views.
-void video_output_set_view_effect(VideoOutput* output, uint32_t index, const ScreenEffectParams* params);
-
-// The same for its VHS knobs.
+// The VHS knobs of view `index` for its next prepare (one frame: each frame
+// that wants the look sets it again).
 void video_output_set_view_vhs(VideoOutput* output, uint32_t index, const VhsParams* params);
 
 // What the GUI draws for view `index` (a chain's output 1:1 at the

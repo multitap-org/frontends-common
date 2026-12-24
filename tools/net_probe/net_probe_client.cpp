@@ -137,10 +137,10 @@ int net_probe_run_client(uint16_t port, double seconds, const char* at, const ch
         else
         {
             uint32_t device = static_cast<uint32_t>(std::atoi(at + 1));
-            if (device < client->trust.devices.size())
+            if (device < client->paired.trust.devices.size())
             {
                 std::printf("meeting \"%s\" through the beacon (%u address(es))\n",
-                            client->trust.devices[device].name.c_str(), static_cast<unsigned>(count));
+                            client->paired.trust.devices[device].name.c_str(), static_cast<unsigned>(count));
             }
             started = net_client_connect_beacon(client, servers, count, device);
         }

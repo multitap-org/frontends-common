@@ -31,7 +31,7 @@ int net_probe_run_listener(uint16_t port, const char* name, const std::string* d
     }
     net_access_set_verify_build(access, net_build_verify, nullptr);
     std::printf("host \"%s\" on port %u, %zu paired device(s) (Ctrl+C to stop)\n", name, static_cast<unsigned>(port),
-                access->trust.devices.size());
+                access->paired.trust.devices.size());
     if (beacon != nullptr)
     {
         NetAddress servers[NET_BEACON_MAX_SERVERS];
@@ -80,7 +80,7 @@ int net_probe_run_listener(uint16_t port, const char* name, const std::string* d
         NetAccessEvent event;
         while (net_access_poll(access, &event))
         {
-            const char* device = event.device >= 0 ? access->trust.devices[static_cast<size_t>(event.device)].name.c_str()
+            const char* device = event.device >= 0 ? access->paired.trust.devices[static_cast<size_t>(event.device)].name.c_str()
                                                    : "?";
             switch (event.type)
             {
@@ -189,7 +189,7 @@ int net_probe_run_share_host(uint16_t port, const char* name, const std::string*
                 uint32_t device = static_cast<uint32_t>(event.device);
                 net_access_set_grants(&service->access, device, NET_CAPS_ALL);
                 std::printf("%s \"%s\": everything\n", event.type == NetAccessEventType::paired ? "paired" : "connected",
-                            service->access.trust.devices[device].name.c_str());
+                            service->access.paired.trust.devices[device].name.c_str());
             }
             else if (event.type == NetAccessEventType::closed)
             {

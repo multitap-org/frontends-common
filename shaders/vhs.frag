@@ -1,4 +1,4 @@
-// The VHS pass (settings/vhs_params.h): a worn tape or a lost signal on the
+// The VHS pass (video/vhs_params.h): a worn tape or a lost signal on the
 // game picture, at its own resolution.
 // Only the body: tools/screen_effect_spirv.sh puts vhs_vulkan.glsl
 // or vhs_gles.glsl before it, so both APIs draw the same.

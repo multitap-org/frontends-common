@@ -1,3 +1,6 @@
+// Windows: the text of a GUI program shown in the terminal that started it
+// (app_console.h).
+
 #include "app_console.h"
 
 #ifdef _WIN32

@@ -42,12 +42,11 @@
 #include "gl_context.h"
 #include "gl_screen_effect.h"
 #include "gl_texture.h"
+#include "shader_chain_common.h"
 #include "shown_image.h"
 #include "viewport.h"
 
-
 constexpr uint32_t GL_SHADER_MAX_PASSES = 4;
-constexpr uint32_t GL_SHADER_STAGES = 2;
 
 struct GlShaderPass
 {
@@ -82,7 +81,7 @@ struct GlShaderStage
 
 struct GlShaderChain
 {
-    GlShaderStage stages[GL_SHADER_STAGES] = {};
+    GlShaderStage stages[SHADER_CHAIN_STAGES] = {};
 
     // The shown part of the source, exact size.
     GLuint   input_texture     = 0;
@@ -92,7 +91,6 @@ struct GlShaderChain
 
     ViewportResult viewport = {};   // what this frame draws (set by prepare)
     bool           ready    = false;
-    bool           written  = false;   // the pass outputs hold a frame (false after they're remade)
 };
 
 // Loads a preset into stage `stage`, replacing what it had ("" empties it).
@@ -126,10 +124,5 @@ struct GlShaderChainVhs
 // Runs the passes (after the source's upload this frame). `vhs`: nullptr for none.
 void gl_shader_chain_record(GlShaderChain* chain, GlContext* context, const GlStreamingTexture* source,
                             const GlShaderChainVhs* vhs);
-
-// Stage 0's output when stage 1 follows it (the picture with its colors
-// corrected, for previews). False when there's none.
-bool gl_shader_chain_stage0_result(const GlShaderChain* chain, uint64_t* ui_texture, uint32_t* width,
-                                   uint32_t* height);
 
 void gl_shader_chain_destroy(GlShaderChain* chain, GlContext* context);

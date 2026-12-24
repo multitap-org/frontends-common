@@ -31,7 +31,6 @@ constexpr uint32_t PICTURE_SCALING_DEFAULT = 0;
 constexpr double PICTURE_MAX_OFFSCREEN_DEFAULT = 5.0;
 constexpr double PICTURE_MAX_OFFSCREEN_MIN = 0.0;
 constexpr double PICTURE_MAX_OFFSCREEN_MAX = 50.0;
-constexpr double PICTURE_MAX_OFFSCREEN_STEP = 0.5;
 
 // FILTER, in the order frontends list it.
 constexpr uint32_t PICTURE_FILTER_COUNT = 3;
@@ -69,18 +68,10 @@ constexpr PicturePass0Control PICTURE_PASS0_CONTROLS[PICTURE_PASS0_CONTROL_COUNT
     {"BLACK_LEVEL", 0.0f}, {"TEMPERATURE", 0.0f}, {"GAIN_R", 1.0f}, {"GAIN_G", 1.0f}, {"GAIN_B", 1.0f},
 };
 
-// The index of `key` in `keys` (`count` of them); `fallback` when it isn't
-// one of them or is nullptr (a file without it, or from a newer version).
-uint32_t picture_key_index(const char* const* keys, uint32_t count, const char* key, uint32_t fallback);
-
 // What SCALING / FILTER choice `index` means for the viewport. An index past
 // the list gives the default.
 ViewportScaling picture_scaling(uint32_t index);
 ViewportFilter picture_filter(uint32_t index);
-
-// MAX OFFSCREEN moved by `steps` steps (- / +), kept in its range and on its
-// steps.
-double picture_max_offscreen_step(double percent, int32_t steps);
 
 // Color profile `profile`'s pass 0 parameters, in PICTURE_PROFILE_PARAM_NAMES'
 // order: gamma in, gamma out, curve (0 = power, 1 = sRGB), `strength` (0..1,

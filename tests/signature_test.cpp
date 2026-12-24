@@ -52,6 +52,21 @@ int main()
     check(verify(keys, 2, message, "") == SignatureResult::malformed, "empty");
     check(verify(keys, 2, message, "key_id=72a7c22ac80946a2\n") == SignatureResult::malformed, "no signature line");
     check(verify(keys, 2, message, "key_id=zz\nsignature=00\n") == SignatureResult::malformed, "bad hex");
+    char text[256];
+    std::snprintf(text, sizeof(text), "%s", TEST_SIGNATURE);
+    text[std::strlen(text) - 2] = 'g';
+    check(verify(keys, 2, message, text) == SignatureResult::malformed, "a signature with a bad last digit");
+    std::snprintf(text, sizeof(text), "%s", TEST_SIGNATURE);
+    text[std::strlen(text) - 2] = '\n';
+    check(verify(keys, 2, message, text) == SignatureResult::malformed, "a signature with an odd number of digits");
+    std::snprintf(text, sizeof(text), "%s0\n", TEST_SIGNATURE);
+    text[std::strlen(TEST_SIGNATURE) - 1] = '0';
+    check(verify(keys, 2, message, text) == SignatureResult::malformed, "a signature a byte too long");
+    std::snprintf(text, sizeof(text), "%s0", TEST_PUBLIC);
+    check(!signature_key_from_hex(text, &keys[0]), "a public key a digit too long refused");
+    std::snprintf(text, sizeof(text), "%s", TEST_PUBLIC);
+    text[0] = 'x';
+    check(!signature_key_from_hex(text, &keys[0]), "a public key with a bad digit refused");
     check(!signature_key_from_hex("1234", &keys[0]), "short public key refused");
     check(!signature_key_from_hex(nullptr, &keys[0]), "null public key refused");
 

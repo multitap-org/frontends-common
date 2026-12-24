@@ -1,3 +1,5 @@
+// Window sizes for the two window modes, pure math (window_size.h).
+
 #include "window_size.h"
 
 #include <cmath>

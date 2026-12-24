@@ -273,6 +273,22 @@ bool net_build_proof_load(const NetBuildIdentity* build, const char* cache_dir, 
 #endif
 }
 
+#if !defined(__EMSCRIPTEN__)
+// What the detached thread works with: its own copies, freed by the thread.
+struct ProofFetch
+{
+    NetBuildIdentity build;
+    std::string      cache_dir;
+};
+
+static void fetch_thread(ProofFetch* fetch)
+{
+    NetDeviceInfo scratch;
+    net_build_proof_load(&fetch->build, fetch->cache_dir.c_str(), true, &scratch);
+    delete fetch;
+}
+#endif
+
 void net_build_proof_fetch_later(const NetBuildIdentity* build, const char* cache_dir)
 {
     if (build->version.empty() || build->version.find("-dev") != std::string::npos)
@@ -283,11 +299,8 @@ void net_build_proof_fetch_later(const NetBuildIdentity* build, const char* cach
     NetDeviceInfo scratch;
     net_build_proof_load(build, cache_dir, true, &scratch);   // returns at once: the page fetches
 #else
-    NetBuildIdentity copy = *build;
-    std::string dir = cache_dir;
-    std::thread([copy, dir]() {
-        NetDeviceInfo scratch;
-        net_build_proof_load(&copy, dir.c_str(), true, &scratch);
-    }).detach();
+    ProofFetch* fetch = new ProofFetch{*build, cache_dir};
+    std::thread thread(fetch_thread, fetch);
+    thread.detach();
 #endif
 }
