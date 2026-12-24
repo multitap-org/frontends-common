@@ -3,7 +3,6 @@
 #include "net_content_folders.h"
 
 #include <algorithm>
-#include <cstring>
 
 #include "archive.h"
 #include "host_fs.h"
@@ -13,23 +12,12 @@
 // Game folders
 // ---------------------------------------------------------------------------
 
-static bool root_named(const NetContentFolders* folders, const std::string* name)
-{
-    for (size_t i = 0; i < folders->roots.size(); i++)
-    {
-        if (folders->roots[i].name == *name)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 void net_content_set_folders(NetContentFolders* folders, const std::vector<std::string>* paths)
 {
     folders->roots.clear();
     folders->listed_path.clear();
     folders->listed.clear();
+    std::vector<std::string> names;
     for (size_t i = 0; i < paths->size(); i++)
     {
         char canonical[NET_CONTENT_PATH_MAX] = {};
@@ -41,11 +29,8 @@ void net_content_set_folders(NetContentFolders* folders, const std::vector<std::
         NetContentRoot root;
         root.path = canonical;
         std::string base = net_content_folder_name(&root.path);
-        root.name = base;
-        for (uint32_t n = 2; root_named(folders, &root.name); n++)
-        {
-            root.name = base + " " + std::to_string(n);
-        }
+        root.name = net_content_unique_name(&names, &base);
+        names.push_back(root.name);
         folders->roots.push_back(root);
     }
 }
@@ -92,19 +77,10 @@ NetContentStatus net_content_resolve(const NetContentFolders* folders, const cha
         *kind = NetContentKind::folder;
         return NetContentStatus::ok;
     }
-    if (std::strlen(path) > NET_CONTENT_PATH_MAX)
+    std::vector<std::string> parts;
+    if (!net_content_split_checked(path, &parts))
     {
         return NetContentStatus::refused;
-    }
-    std::vector<std::string> parts;
-    net_content_split_path(path, &parts);
-    for (size_t i = 0; i < parts.size(); i++)
-    {
-        if (!net_content_part_is_safe(&parts[i]))
-        {
-            host_log(LogLevel::warning, "Network: refused path \"%s\"", path);
-            return NetContentStatus::refused;
-        }
     }
     const NetContentRoot* root = nullptr;
     for (size_t i = 0; i < folders->roots.size() && root == nullptr; i++)

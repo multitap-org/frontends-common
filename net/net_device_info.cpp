@@ -112,7 +112,7 @@ bool net_device_default_name_here(char* out, size_t capacity)
         out[0] = '\0';
     }
     char host_name[256];   // a host name is at most 255 bytes (POSIX), more than any device name keeps
-    if (!platform_host_name(host_name, sizeof(host_name)))
+    if (!host_name_get(host_name, sizeof(host_name)))
     {
         return false;
     }

@@ -33,7 +33,7 @@ void net_device_info_fill(NetDeviceInfo* info, const char* name, NetAppKind kind
 // `out` is "" when the host name is empty or there is no room.
 void net_device_default_name(const char* host_name, char* out, size_t capacity);
 
-// The same from this machine's name (hosts-common's platform_host_name).
+// The same from this machine's name (hosts-common's host_name_get).
 // False, and `out` "" (when `capacity` > 0), where there is none (Android,
 // the browser): the app keeps its own default (PICCOLO, MY PHONE).
 bool net_device_default_name_here(char* out, size_t capacity);
