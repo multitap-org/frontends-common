@@ -164,6 +164,7 @@ enum class InputAction
     hotkey_quick_switch_previous,   // QUICK SWITCH: the primary view back and on (Page Up / Page Down,
     hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
     hotkey_statistics,   // the HUD card's next level, OFF among them (F10; no gamepad button by default)
+    hotkey_session,      // SHOW PLAYERS: who plays, for a moment (F12; no gamepad button by default)
     count,
 };
 
@@ -538,7 +539,7 @@ bool input_binding_takes_modifier(const InputBindingSet* set, InputAction action
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
 // Escape menu, F2 save, F3 slots, F4 load (with Shift, their undos), F5 ports, F7 screen manager, F8
-// screenshot, F9 the DVR, F10 statistics, F11 grab mouse, Space fast forward, Backspace rewind, Enter pause).
+// screenshot, F9 the DVR, F10 statistics, F11 grab mouse, F12 the players, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
 // The defaults for a gamepad, by position (the RetroPad's SNES layout: B
