@@ -82,6 +82,19 @@ void input_core_profile_remove(InputSystem* system, const InputCoreProfile* prof
     }
 }
 
+void input_core_profiles_move(InputSystem* system, const char* core, uint32_t from, uint32_t to)
+{
+    for (size_t p = 0; p < system->core_profiles.size(); p++)
+    {
+        InputCoreProfile* profile = &system->core_profiles[p];
+        if (profile->core == core && profile->device == from &&
+            core_profile_index(system, core, profile->game.c_str(), to, profile->profile_id.c_str()) < 0)
+        {
+            profile->device = to;
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Combos
 // ---------------------------------------------------------------------------

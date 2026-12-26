@@ -1450,6 +1450,23 @@ static void test_capture_and_remove()
     delete system;
 }
 
+static void test_core_profiles_move()
+{
+    InputSystem* system = new InputSystem{};
+    input_core_profile_for(system, "sameboy", "", 1, "pad")->decided = true;
+    input_core_profile_for(system, "sameboy", "tetris", 1, "pad");
+    input_core_profile_for(system, "snes9x", "", 1, "pad");
+    input_core_profile_for(system, "sameboy", "", 1, "other");
+    input_core_profile_for(system, "sameboy", "", 257, "other")->decided = true;
+    input_core_profiles_move(system, "sameboy", 1, 257);
+    const InputCoreProfile* moved = input_core_profile(system, "sameboy", "", 257, "pad");
+    check(moved != nullptr && moved->decided, "profiles move: the core's");
+    check(input_core_profile(system, "sameboy", "tetris", 257, "pad") != nullptr, "profiles move: a game's");
+    check(input_core_profile(system, "snes9x", "", 1, "pad") != nullptr, "profiles move: another core's stay");
+    check(input_core_profile(system, "sameboy", "", 1, "other") != nullptr, "profiles move: not over one already there");
+    delete system;
+}
+
 static void test_core_profiles()
 {
     InputSystem* system = new InputSystem{};
@@ -2271,6 +2288,7 @@ int main()
     test_config_old_quick_menu();
     test_capture_and_remove();
     test_core_profiles();
+    test_core_profiles_move();
     test_combos_and_game_remaps();
     test_macros();
     test_turbo();

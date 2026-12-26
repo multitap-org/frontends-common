@@ -674,6 +674,10 @@ const InputCoreProfile* input_active_core_profile(const InputSystem* system, uin
 // Removes a profile (a game's going back to the core's remap).
 void input_core_profile_remove(InputSystem* system, const InputCoreProfile* profile);
 
+// A core's remaps for the device `from` are for `to` now, its games' too: the
+// core stopped offering `from`. One already there for `to` stays as it is.
+void input_core_profiles_move(InputSystem* system, const char* core, uint32_t from, uint32_t to);
+
 // Combos of a core. _add makes one (its id the next free) and returns it;
 // _remove also unbinds it from every remap.
 const InputCombo* input_combo(const InputSystem* system, const char* core, const char* id);
