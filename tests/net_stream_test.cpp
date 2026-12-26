@@ -262,6 +262,17 @@ int main()
     size_t console_start_size = net_stream_write_console_start(offer_out, sizeof(offer_out), 2);
     check(net_stream_read_console_start(offer_out, console_start_size, &number) && number == 2, "console_start read");
     check(net_stream_write_console_start(offer_out, sizeof(offer_out), 0) == 0, "console_start of console 0 refused");
+
+    // user_name: cut to its characters, no control characters, empty allowed.
+    uint8_t user_out[160];
+    std::string user;
+    size_t user_size = net_stream_write_user_name(user_out, sizeof(user_out), "Se\xC3\xB1or\n A");
+    check(net_stream_read_user_name(user_out, user_size, &user) && user == "Se\xC3\xB1or A", "user_name read, its line end out");
+    check(!net_stream_read_user_name(user_out, user_size - 1, &user), "a cut user_name refused");
+    user_size = net_stream_write_user_name(user_out, sizeof(user_out), "0123456789012345678901234567890\xC3\xB1xyz");
+    check(net_stream_read_user_name(user_out, user_size, &user) && user == "0123456789012345678901234567890\xC3\xB1", "user_name: 32 characters");
+    user_size = net_stream_write_user_name(user_out, sizeof(user_out), "");
+    check(user_size > 0 && net_stream_read_user_name(user_out, user_size, &user) && user.empty(), "an empty user_name");
     out[1] = 0;
     check(!net_stream_read_console(out, console_size, &read_console), "a stream_console for console 0 refused");
     console.number = 0;
