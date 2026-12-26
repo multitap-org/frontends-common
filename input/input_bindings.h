@@ -160,7 +160,7 @@ enum class InputAction
     hotkey_screen_manager,          // SCREEN MANAGER, the views' layouts (F7: the switch-screens Fn key on most laptops)
     hotkey_quick_switch_previous,   // QUICK SWITCH: the primary view back and on (Page Up / Page Down,
     hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
-    hotkey_statistics,   // the HUD card's next level, OFF among them (nothing bound by default)
+    hotkey_statistics,   // the HUD card's next level, OFF among them (F10; no gamepad button by default)
     count,
 };
 
@@ -528,8 +528,8 @@ InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction 
 // The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
-// Escape menu, F2 save, F4 load, F5 ports, F6 the DVR, F7 screen manager, F8
-// screenshot, F11 grab mouse, Space fast forward, Backspace rewind, Enter pause).
+// Escape menu, F2 save, F4 load, F5 ports, F7 screen manager, F8
+// screenshot, F9 the DVR, F10 statistics, F11 grab mouse, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
 // The defaults for a gamepad, by position (the RetroPad's SNES layout: B

@@ -23,7 +23,7 @@ static InputSource char_key(char character)
 
 // HID usage ids of the keys with no character, for the defaults.
 constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44;
-constexpr uint16_t HID_F2 = 59, HID_F4 = 61, HID_F5 = 62, HID_F6 = 63, HID_F7 = 64, HID_F8 = 65, HID_F11 = 68;
+constexpr uint16_t HID_F2 = 59, HID_F4 = 61, HID_F5 = 62, HID_F7 = 64, HID_F8 = 65, HID_F9 = 66, HID_F10 = 67, HID_F11 = 68;
 constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
 constexpr uint16_t HID_KEYPAD_MINUS = 86, HID_KEYPAD_PLUS = 87;
@@ -72,10 +72,12 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_fast_forward, key(HID_SPACE));
     input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F11));
     // The function keys (Andrés, 2026-12-25): F2 and F4 around the slots' (F3,
-    // kept free for their widget), then F5 PORT MANAGER, F6 the DVR, F7 SCREEN
-    // MANAGER and F8 SCREENSHOT. REMAP is the gamepads' only (F9 before).
+    // kept free for their widget), F5 PORT MANAGER, F6 nothing, F7 SCREEN
+    // MANAGER, F8 SCREENSHOT, F9 the DVR and F10 STATISTICS. REMAP is the
+    // gamepads' only.
     input_bind(set, InputAction::hotkey_ports, key(HID_F5));
-    input_bind(set, InputAction::hotkey_dvr, key(HID_F6));
+    input_bind(set, InputAction::hotkey_dvr, key(HID_F9));
+    input_bind(set, InputAction::hotkey_statistics, key(HID_F10));
     input_bind(set, InputAction::hotkey_pause, key(HID_RETURN));   // Shift + Enter (Enter alone is START)
     // REWIND (held): Backspace. Gamepads get no default button for it nor for
     // the DVR (decided 2026-11-21).

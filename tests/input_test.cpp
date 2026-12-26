@@ -1074,11 +1074,10 @@ static void test_menus_and_defaults()
     InputAction first = InputAction::count;
     check(input_is_bound(&keys, InputAction::hotkey_rewind, key_source(HID_BACKSPACE)), "defaults: REWIND is Backspace");
     check(input_is_bound(&keys, InputAction::hotkey_ports, key_source(HID_F5)), "defaults: PORT MANAGER is F5");
-    check(input_is_bound(&keys, InputAction::hotkey_dvr, key_source(63)), "defaults: the DVR is F6");
+    check(input_is_bound(&keys, InputAction::hotkey_dvr, key_source(66)), "defaults: the DVR is F9");
+    check(input_is_bound(&keys, InputAction::hotkey_statistics, key_source(67)), "defaults: STATISTICS is F10");
     check(input_is_bound(&keys, InputAction::hotkey_screenshot, key_source(65)), "defaults: SCREENSHOT is F8");
-    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_remap)]) == 0 &&
-              input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_statistics)]) == 0,
-          "defaults: REMAP and STATISTICS have no key");
+    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_remap)]) == 0, "defaults: REMAP has no key");
     check(input_action_parse("hotkey.rewind", &first) && first == InputAction::hotkey_rewind, "actions: hotkey.rewind");
     check(input_action_parse("hotkey.dvr", &first) && first == InputAction::hotkey_dvr, "actions: hotkey.dvr");
     check(input_action_parse("hotkey.volume_down", &first) && first == InputAction::hotkey_volume_down,
