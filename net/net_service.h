@@ -104,14 +104,22 @@ struct NetServiceSource
 // a peer streams ("Stream (host): ..."): enough to tell a host that can't keep
 // up (frames handed over, replaced before they were coded, the coding time)
 // from a link that can't carry it (what WebRTC still holds to send).
-struct NetServiceStreamStats
+// Counted for each source: a device is told its own console's (Andrés,
+// 2026-12-25: with two linked consoles watched, HOST said 120 fps and the
+// device THE HOST IS SLOW, since it was sent the 60 of one).
+struct NetServiceSourceStats
 {
-    double   since = 0.0;          // seconds (steady clock) when this count began
     uint32_t handed = 0;           // frames the frontend handed over
     uint32_t replaced = 0;         // handed over before the thread took the one before
     uint32_t coded = 0;            // frames coded (deltas)
     uint64_t code_ns = 0;          // their coding time
     uint64_t code_max_ns = 0;
+};
+
+struct NetServiceStreamStats
+{
+    double   since = 0.0;          // seconds (steady clock) when this count began
+    NetServiceSourceStats sources[NET_SERVICE_MAX_SOURCES];
     // Per peer:
     uint32_t sent[NET_MAX_PEERS] = {};         // frames sent
     uint32_t held[NET_MAX_PEERS] = {};         // not sent: waiting for a keyframe not made yet
@@ -124,7 +132,7 @@ struct NetServiceStreamStats
 struct NetServiceStream
 {
     NetServiceSource     sources[NET_SERVICE_MAX_SOURCES];
-    // The thread's, but `handed` / `replaced`: under frame_lock. `stats`
+    // The thread's, but the sources' `handed` / `replaced`: under frame_lock. `stats`
     // for the log (every 5 s), `second` for stream_stats (every second).
     NetServiceStreamStats stats;
     NetServiceStreamStats second;

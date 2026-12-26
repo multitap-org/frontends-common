@@ -42,13 +42,13 @@ static bool same_info(const NetStreamInfo* a, const NetStreamInfo* b)
 
 // The counts of what remote play did, kept twice: `stats` for the log and
 // `second` for the devices (NetServiceStream).
-static void count_handed(NetServiceStreamStats* counts, bool replaced)
+static void count_handed(NetServiceSourceStats* counts, bool replaced)
 {
     counts->handed++;
     counts->replaced += replaced ? 1 : 0;   // the thread hadn't taken the last one
 }
 
-static void count_coded(NetServiceStreamStats* counts, uint64_t ns)
+static void count_coded(NetServiceSourceStats* counts, uint64_t ns)
 {
     counts->coded++;
     counts->code_ns += ns;
@@ -188,8 +188,8 @@ static void source_send(NetService* service, uint32_t index, const SourceTake* t
                                         take->format, false, source->coded.data());
         uint64_t ns = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - coding).count());
-        count_coded(&stream->stats, ns);
-        count_coded(&stream->second, ns);
+        count_coded(&stream->stats.sources[index], ns);
+        count_coded(&stream->second.sources[index], ns);
         if (any_key)
         {
             source->key_coded.resize(most);
@@ -309,11 +309,12 @@ static void stream_stats_send(NetService* service, double now)
             continue;
         }
         NetStreamHostStats stats;
-        stats.game_fps_100 = static_cast<uint32_t>(taken.handed * 100.0 / seconds + 0.5);
-        stats.coded_fps_100 = static_cast<uint32_t>(taken.coded * 100.0 / seconds + 0.5);
-        stats.code_ms_100 = taken.coded > 0 ? static_cast<uint32_t>(taken.code_ns / taken.coded / 10000) : 0;
-        stats.code_max_ms_100 = static_cast<uint32_t>(taken.code_max_ns / 10000);
-        stats.replaced = taken.replaced;
+        const NetServiceSourceStats* console = &taken.sources[stream->source[peer]];   // the one it watches
+        stats.game_fps_100 = static_cast<uint32_t>(console->handed * 100.0 / seconds + 0.5);
+        stats.coded_fps_100 = static_cast<uint32_t>(console->coded * 100.0 / seconds + 0.5);
+        stats.code_ms_100 = console->coded > 0 ? static_cast<uint32_t>(console->code_ns / console->coded / 10000) : 0;
+        stats.code_max_ms_100 = static_cast<uint32_t>(console->code_max_ns / 10000);
+        stats.replaced = console->replaced;
         stats.held = taken.held[peer];
         stats.too_big = taken.too_big[peer];
         stats.refused = taken.send_failed[peer];
@@ -361,13 +362,23 @@ static void stream_stats_log(NetService* service)
         bytes += shown.bytes[peer];
         pending = shown.pending_max[peer] > pending ? shown.pending_max[peer] : pending;
     }
-    double code_ms = shown.coded > 0 ? static_cast<double>(shown.code_ns) / shown.coded / 1e6 : 0.0;
+    NetServiceSourceStats all;   // every console watched
+    for (uint32_t s = 0; s < NET_SERVICE_MAX_SOURCES; s++)
+    {
+        const NetServiceSourceStats* one = &shown.sources[s];
+        all.handed += one->handed;
+        all.replaced += one->replaced;
+        all.coded += one->coded;
+        all.code_ns += one->code_ns;
+        all.code_max_ns = one->code_max_ns > all.code_max_ns ? one->code_max_ns : all.code_max_ns;
+    }
+    double code_ms = all.coded > 0 ? static_cast<double>(all.code_ns) / all.coded / 1e6 : 0.0;
     host_log(LogLevel::info,
-             "Stream (host): %.1f fps handed over, %.1f coded (%.2f ms each, %.2f at most), %.1f sent (all peers); "
+             "Stream (host): %.1f fps handed over (all consoles), %.1f coded (%.2f ms each, %.2f at most), %.1f sent (all peers); "
              "%u replaced before coding, %u held for a keyframe, %u too big, %u packets refused; %.2f Mbit/s; "
              "WebRTC held up to %zu bytes",
-             shown.handed / seconds, shown.coded / seconds, code_ms, static_cast<double>(shown.code_max_ns) / 1e6,
-             sent / seconds, shown.replaced, held, too_big, refused, static_cast<double>(bytes) * 8.0 / seconds / 1e6,
+             all.handed / seconds, all.coded / seconds, code_ms, static_cast<double>(all.code_max_ns) / 1e6,
+             sent / seconds, all.replaced, held, too_big, refused, static_cast<double>(bytes) * 8.0 / seconds / 1e6,
              pending);
 }
 
@@ -489,8 +500,8 @@ void net_service_submit_frame(NetService* service, uint32_t source, const uint8_
     {
         to->inputs[peer] = inputs != nullptr ? inputs[peer] : 0;
     }
-    count_handed(&service->stream.stats, to->video_ready);
-    count_handed(&service->stream.second, to->video_ready);
+    count_handed(&service->stream.stats.sources[source], to->video_ready);
+    count_handed(&service->stream.second.sources[source], to->video_ready);
     to->video_ready = true;
     service->frame_lock.unlock();
 }
