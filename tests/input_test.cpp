@@ -1912,8 +1912,9 @@ static void test_layouts()
     InputLayouts layouts = {};
     static const char GENESIS[] =
         "[layout]\nname = GENESIS\norder = 40\nsdl_types = segagenesis\ndpad = yes\nsticks = 0\nface = six\n"
-        "touch = six\nextensions = md gen smd\n"
-        "[labels]\na = A\nb = B\nrightshoulder = C\nx = X\ny = Y\nleftshoulder = Z\nstart = START\n";
+        "extensions = md gen smd\ncores = genesis_plus_gx\n"
+        "[labels]\na = A\nb = B\nrightshoulder = C\nx = X\ny = Y\nleftshoulder = Z\nstart = START\n"
+        "[touch]\nface = six\nbuttons = y:A b:B a:C l:X x:Y r:Z\n";
     SettingsFile file = {};
     settings_file_parse(&file, GENESIS, sizeof(GENESIS) - 1, "test");
     input_layouts_add(&layouts, "Sega", "genesis6", &file);
@@ -1927,7 +1928,12 @@ static void test_layouts()
     check(input_layouts_for_type(&layouts, "segagenesis") == genesis, "layouts: picked by SDL type");
     check(input_layouts_for_extension(&layouts, "gen") == genesis && input_layouts_for_extension(&layouts, "sfc") == nullptr,
           "layouts: picked by a game's extension");
-    check(genesis != nullptr && genesis->touch == "six" && layouts.layouts[0].touch.empty(), "layouts: the touch arrangement");
+    check(input_layouts_for_core(&layouts, "Genesis Plus GX") == genesis && input_layouts_for_core(&layouts, "genesis_plus") == nullptr &&
+              input_layouts_for_core(&layouts, "") == nullptr,
+          "layouts: picked by the core, however it is written");
+    check(genesis != nullptr && genesis->touch.size() == 2 && genesis->touch[0].key == "face" && genesis->touch[0].value == "six" &&
+              layouts.layouts[0].touch.empty(),
+          "layouts: the touch pad's rows");
     check(genesis != nullptr && input_layout_has(genesis, InputMapControl::right_shoulder) &&
               genesis->labels[static_cast<uint32_t>(InputMapControl::right_shoulder)] == "C",
           "layouts: a labelled button is on the pad");

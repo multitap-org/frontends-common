@@ -79,8 +79,14 @@ bool input_layouts_add(InputLayouts* layouts, const char* maker, const char* mod
     }
     words(settings_file_get(file, "layout", "sdl_types"), &layout.sdl_types);
     words(settings_file_get(file, "layout", "extensions"), &layout.extensions);
-    const char* touch = settings_file_get(file, "layout", "touch");
-    layout.touch = touch != nullptr ? touch : "";
+    words(settings_file_get(file, "layout", "cores"), &layout.cores);
+    const char* pad = settings_file_get(file, "layout", "pad");
+    layout.touch_only = pad != nullptr && std::strcmp(pad, "no") == 0;
+    int32_t touch = settings_file_find_section(file, "touch");
+    for (size_t e = 0; touch >= 0 && e < file->sections[static_cast<size_t>(touch)].entries.size(); e++)
+    {
+        layout.touch.push_back(file->sections[static_cast<size_t>(touch)].entries[e]);
+    }
     const char* dpad = settings_file_get(file, "layout", "dpad");
     layout.dpad = dpad == nullptr || std::strcmp(dpad, "no") != 0;
     const char* face = settings_file_get(file, "layout", "face");
@@ -144,7 +150,7 @@ void input_layouts_makers(const InputLayouts* layouts, std::vector<std::string>*
     makers->clear();
     for (size_t l = 0; l < layouts->layouts.size(); l++)
     {
-        bool seen = false;
+        bool seen = layouts->layouts[l].touch_only;
         for (size_t m = 0; m < makers->size() && !seen; m++)
         {
             seen = (*makers)[m] == layouts->layouts[l].maker;
@@ -181,6 +187,51 @@ void input_layouts_ensure_generic(InputLayouts* layouts)
     SettingsFile file = {};
     settings_file_parse(&file, TEXT, sizeof(TEXT) - 1, "built-in generic layout");
     input_layouts_add(layouts, "Generic", "generic", &file);
+}
+
+static char lower_char(char c)
+{
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+bool input_same_core(const char* a, const char* b)
+{
+    for (;;)
+    {
+        while (*a == ' ' || *a == '_' || *a == '-')
+        {
+            a++;
+        }
+        while (*b == ' ' || *b == '_' || *b == '-')
+        {
+            b++;
+        }
+        if (*a == '\0' || *b == '\0')
+        {
+            return *a == *b;
+        }
+        if (lower_char(*a) != lower_char(*b))
+        {
+            return false;
+        }
+        a++;
+        b++;
+    }
+}
+
+const InputLayout* input_layouts_for_core(const InputLayouts* layouts, const char* core)
+{
+    for (size_t l = 0; core != nullptr && core[0] != '\0' && l < layouts->layouts.size(); l++)
+    {
+        for (size_t c = 0; c < layouts->layouts[l].cores.size(); c++)
+        {
+            if (input_same_core(layouts->layouts[l].cores[c].c_str(), core))
+            {
+                return &layouts->layouts[l];
+            }
+        }
+    }
+    return nullptr;
 }
 
 const InputLayout* input_layouts_for_extension(const InputLayouts* layouts, const char* extension)
