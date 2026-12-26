@@ -342,6 +342,9 @@ function multitap_pad_finger(event) {
   if (event.type === 'pointerup' || event.type === 'pointercancel') {
     multitap_pad.fingers.delete(event.pointerId);
   } else {
+    if (event.type === 'pointermove' && !multitap_pad.fingers.has(event.pointerId)) {
+      return;   // a mouse only passing over: nothing is pressed (its moves come with no button down)
+    }
     if (event.type === 'pointerdown') {
       // Its moves keep coming here wherever it goes (sliding off a button).
       event.target.setPointerCapture(event.pointerId);
