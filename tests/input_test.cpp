@@ -846,6 +846,7 @@ static void test_shared_ports()
     }
     press_start(system, pads[4], 600, &out);
     check(out.joined_port == INPUT_NO_PORT && input_controller_port(system, 4) == INPUT_NO_PORT, "n:n: all taken, START doesn't join");
+    check(input_ports_next_free(system, 0) == INPUT_NO_PORT, "n:n: ...and no port is next");
     input_port_add(system, 2, 4);
     check(input_port_has(system, 2, 4), "n:n: added by hand to a taken port");
 

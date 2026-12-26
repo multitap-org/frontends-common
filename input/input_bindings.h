@@ -603,6 +603,9 @@ void input_remove_controller(InputSystem* system, uint32_t controller);
 
 // The first port the controller is on, or INPUT_NO_PORT.
 int32_t input_controller_port(const InputSystem* system, uint32_t controller);
+// The first port free for START from `from` on (what a controller on none
+// would get now), or INPUT_NO_PORT.
+int32_t input_ports_next_free(const InputSystem* system, uint32_t from);
 
 // Is the controller on this port?
 bool input_port_has(const InputSystem* system, uint32_t port, uint32_t controller);
