@@ -12,7 +12,9 @@ constexpr float BEAM_DARK = 0.55f;
 constexpr float BEAM_START = -0.1f;     // above the picture
 constexpr float BEAM_END = 1.45f;       // its trail has left too
 constexpr float BARS_ALPHA = 0.9f;
-constexpr float FORWARD_LEVEL = 0.45f;  // FAST FORWARD's tape against REWIND's
+constexpr float SOFT_LEVEL = 0.45f;     // FAST FORWARD's and SLOW MOTION's tape against REWIND's
+constexpr float FORWARD_TEAR = 0.57f;   // their torn line, heights a second
+constexpr float SLOW_TEAR = 0.14f;
 constexpr uint64_t SETTLE_MS = 4000;    // CONNECTING's marker goes to the middle and stays
 constexpr uint64_t FRAME_MS = 33;       // the noise changes about 30 times a second, as on a TV
 
@@ -244,7 +246,7 @@ static void tape_params(VhsEffect* effect, uint64_t ms, VhsParams* params)
         params->fault_push = effect->fault_push;
         params->fault_hue = effect->fault_hue;
     }
-    // The torn lines move against each other on REWIND; FAST FORWARD has one, thinner.
+    // The torn lines move against each other on REWIND; the softer ones have one, thinner.
     // Wrapped before float: the time grows for as long as the key is held.
     float seconds = static_cast<float>(ms % 3600000) / 1000.0f;
     if (effect->mode == VhsMode::rewind)
@@ -256,10 +258,10 @@ static void tape_params(VhsEffect* effect, uint64_t ms, VhsParams* params)
     }
     else
     {
-        params->level *= FORWARD_LEVEL;
+        params->level *= SOFT_LEVEL;
         params->tear = 0.5f;
         params->tear_height = 0.009f;
-        params->tear_y[0] = wrapped(seconds * 0.57f, 1.6f);   // (some of the time off the picture)
+        params->tear_y[0] = wrapped(seconds * (effect->mode == VhsMode::fast_forward ? FORWARD_TEAR : SLOW_TEAR), 1.6f);   // (some of the time off the picture)
     }
 }
 
@@ -287,7 +289,7 @@ bool vhs_effect_update(VhsEffect* effect, uint64_t now_ms, VhsParams* params)
 
     params->level = effect->level;
     params->seed = static_cast<float>((ms / FRAME_MS) % 256);
-    if (effect->mode == VhsMode::rewind || effect->mode == VhsMode::fast_forward)
+    if (effect->mode == VhsMode::rewind || effect->mode == VhsMode::fast_forward || effect->mode == VhsMode::slow_motion)
     {
         tape_params(effect, ms, params);
         return true;

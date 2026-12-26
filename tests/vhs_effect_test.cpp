@@ -59,6 +59,10 @@ static void test_held()
     vhs_effect_hold(&effect, VhsMode::fast_forward, true, 700100);
     vhs_effect_update(&effect, 701000, &params);
     check(effect.mode == VhsMode::fast_forward && params.level > 0.4f && params.level < 0.5f, "FAST FORWARD: the tape, softer");
+    vhs_effect_hold(&effect, VhsMode::slow_motion, true, 701000);
+    vhs_effect_update(&effect, 702000, &params);
+    check(effect.mode == VhsMode::slow_motion && params.level > 0.4f && params.level < 0.5f && params.noise <= 0.0f,
+          "SLOW MOTION: the same tape");
     check(vhs_seconds_left(1000, 60000) == 59 && vhs_seconds_left(59001, 60000) == 1 && vhs_seconds_left(60000, 60000) == 0,
           "the countdown's seconds, rounded up");
 }

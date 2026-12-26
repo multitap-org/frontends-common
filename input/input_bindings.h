@@ -165,6 +165,7 @@ enum class InputAction
     hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
     hotkey_statistics,   // the HUD card's next level, OFF among them (F10; no gamepad button by default)
     hotkey_session,      // SHOW PLAYERS: who plays, for a moment (F12; no gamepad button by default)
+    hotkey_slow_motion,  // held: the game at half its speed (nothing bound by default)
     count,
 };
 

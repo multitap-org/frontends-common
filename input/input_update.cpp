@@ -94,7 +94,7 @@ static bool game_only_hotkey(InputAction action)
 {
     return action == InputAction::hotkey_save_state || action == InputAction::hotkey_load_state ||
            action == InputAction::hotkey_undo_save_state || action == InputAction::hotkey_undo_load_state ||
-           action == InputAction::hotkey_fast_forward;
+           action == InputAction::hotkey_fast_forward || action == InputAction::hotkey_slow_motion;
 }
 
 // A source that is also one of the controller's actions from `first` to

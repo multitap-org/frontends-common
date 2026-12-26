@@ -1,7 +1,7 @@
 #pragma once
 
-// The VHS look of CONNECTING, SIGNAL BACK, RECONNECTING, REWIND and FAST
-// FORWARD (Andrés, 2026-12-18; piccolo-agents docs/mockups/vhs-tracking).
+// The VHS look of CONNECTING, SIGNAL BACK, RECONNECTING, REWIND, FAST FORWARD
+// and SLOW MOTION (Andrés, 2026-12-18; piccolo-agents docs/mockups/vhs-tracking).
 // Pure CPU, no clock: the caller passes the time, draws the knobs
 // (vhs_params.h) on the picture and the words over everything
 // (retroui's vhs_osd.h).
@@ -13,6 +13,7 @@
 //   RECONNECTING  the same, for as long as the other side is silent.
 //   REWIND        a worn tape: the color runs, lines shake, parts slip.
 //   FAST FORWARD  the same tape, softer (it may stay on for long).
+//   SLOW MOTION   as FAST FORWARD, its torn line crossing slowly.
 
 #include <cstdint>
 
@@ -30,6 +31,7 @@ enum class VhsMode
     reconnecting,
     rewind,
     fast_forward,
+    slow_motion,
 };
 
 struct VhsEffect
@@ -72,7 +74,7 @@ struct VhsEffect
 void vhs_effect_start(VhsEffect* effect, VhsMode mode, uint64_t now_ms);
 
 // Every frame, for the modes that last while something does (RECONNECTING,
-// REWIND, FAST FORWARD): comes in when `held` starts, goes when it ends.
+// REWIND, FAST FORWARD, SLOW MOTION): comes in when `held` starts, goes when it ends.
 // Another mode playing is left alone when `held` is false.
 void vhs_effect_hold(VhsEffect* effect, VhsMode mode, bool held, uint64_t now_ms);
 

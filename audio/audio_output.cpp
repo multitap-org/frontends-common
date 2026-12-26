@@ -470,7 +470,8 @@ void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frame
 
     int64_t queued = queued_frames(output);
     double elapsed = since_last_push(output);
-    double block = output->core_rate > 0.0 ? static_cast<double>(frames) / output->core_rate : 0.0;
+    // (what it lasts at this speed: in slow motion, longer than in the core)
+    double block = output->core_rate > 0.0 ? static_cast<double>(frames) / (output->core_rate * output->base_ratio) : 0.0;
     bool stalled = output->started && block > 0.0 && elapsed > AUDIO_OUTPUT_STALL_BLOCKS * block;
 
     // Ran dry: the device played everything we had and is now playing silence

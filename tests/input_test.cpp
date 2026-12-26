@@ -1110,7 +1110,9 @@ static void test_menus_and_defaults()
           "actions: hotkey.statistics");
     check(input_is_bound(&keys, InputAction::hotkey_session, key_source(69)), "defaults: SHOW PLAYERS is F12");
     check(input_action_parse("hotkey.session", &first) && first == InputAction::hotkey_session,
-          "actions: hotkey.session (the last)");
+          "actions: hotkey.session");
+    check(input_action_parse("hotkey.slow_motion", &first) && first == InputAction::hotkey_slow_motion,
+          "actions: hotkey.slow_motion (the last)");
     check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
