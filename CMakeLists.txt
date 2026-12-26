@@ -179,6 +179,7 @@ add_library(frontend_common_core STATIC
     shell/app_links.cpp
     shell/app_args.cpp
     shell/app_console.cpp
+    shell/app_crash_log.cpp
     shell/app_assets.cpp
     shell/app_assets_copy.cpp
     shell/build_target.cpp
@@ -343,6 +344,40 @@ if(EXISTS "${MULTITAP_LIBRASHADER_INCLUDE}/librashader.h")
 endif()
 
 target_include_directories(frontend_common_core PUBLIC ${FRONTENDS_COMMON_FOLDERS})
+
+# MULTITAP_DRMINGW (an option of the frontend's): Dr. Mingw's exchndl in the
+# program (shell/app_crash_log.h). The frontend adds -g and
+# -fno-omit-frame-pointer for everything, and copies the two DLLs.
+if(WIN32 AND MULTITAP_DRMINGW)
+    find_path(DRMINGW_INCLUDE_DIR exchndl.h)
+    find_library(DRMINGW_EXCHNDL exchndl)
+    if(NOT DRMINGW_INCLUDE_DIR OR NOT DRMINGW_EXCHNDL)
+        message(FATAL_ERROR "MULTITAP_DRMINGW needs Dr. Mingw: pacman -S --needed mingw-w64-ucrt-x86_64-drmingw")
+    endif()
+    target_compile_definitions(frontend_common_core PRIVATE MULTITAP_DRMINGW=1)
+    target_include_directories(frontend_common_core SYSTEM PRIVATE "${DRMINGW_INCLUDE_DIR}")
+    target_link_libraries(frontend_common_core PRIVATE "${DRMINGW_EXCHNDL}")
+endif()
+
+# Its two DLLs next to `target`'s program, in the build folder and in
+# `install_dir` ("": none). Nothing without MULTITAP_DRMINGW.
+function(frontends_common_copy_crash_log target install_dir)
+    if(NOT WIN32 OR NOT MULTITAP_DRMINGW)
+        return()
+    endif()
+    foreach(_dll exchndl.dll mgwhelp.dll)
+        find_file(DRMINGW_${_dll} ${_dll} HINTS "${DRMINGW_INCLUDE_DIR}/../bin" REQUIRED)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DRMINGW_${_dll}}" "$<TARGET_FILE_DIR:${target}>"
+            VERBATIM)
+        if(install_dir)
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${install_dir}"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DRMINGW_${_dll}}" "${install_dir}"
+                VERBATIM)
+        endif()
+    endforeach()
+endfunction()
 # The GL path (gl_context.h) takes GLES 2's types and constants from SDL's own
 # copy of the Khronos headers, not the system's: the functions are looked up
 # at run time, so no GL library or header is needed to build (MSYS2's UCRT64
