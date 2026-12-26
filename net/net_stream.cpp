@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "device_name.h"
 #include "net_wire.h"
 
 // ---------------------------------------------------------------------------
@@ -284,6 +285,50 @@ bool net_stream_read_console_start(const uint8_t* data, size_t size, uint32_t* n
         return false;
     }
     *number = data[1];
+    return true;
+}
+
+// A user name as it is kept and shown: no control characters, at most NET_DEVICE_NAME_TYPED_MAX characters.
+static std::string clean_user_name(const char* name)
+{
+    std::string clean;
+    for (const char* c = name; *c != '\0'; c++)
+    {
+        uint8_t byte = static_cast<uint8_t>(*c);
+        if (byte >= 0x20 && byte != 0x7F)
+        {
+            clean.push_back(*c);
+        }
+    }
+    clean.resize(net_device_name_fit(clean.c_str(), NET_DEVICE_NAME_TYPED_MAX));
+    return clean;
+}
+
+size_t net_stream_write_user_name(uint8_t* out, size_t capacity, const char* name)
+{
+    std::string clean = clean_user_name(name);
+    NetWriter writer = {out, capacity, 0, true};
+    net_wire_put_u8(&writer, NET_STREAM_USER_NAME);
+    net_wire_put_text(&writer, clean.c_str(), clean.size());
+    return writer.ok ? writer.size : 0;
+}
+
+bool net_stream_read_user_name(const uint8_t* data, size_t size, std::string* name)
+{
+    NetReader reader;
+    reader.data = data;
+    reader.size = size;
+    if (net_wire_get_u8(&reader) != NET_STREAM_USER_NAME)
+    {
+        return false;
+    }
+    std::string text;
+    net_wire_get_text(&reader, &text);
+    if (!net_wire_done(&reader))
+    {
+        return false;
+    }
+    *name = clean_user_name(text.c_str());
     return true;
 }
 

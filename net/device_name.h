@@ -16,6 +16,11 @@
 // longer name from an older device is shown as it is.
 constexpr uint32_t NET_DEVICE_NAME_TYPED_MAX = 32;
 
+// Room for a player's name (USERNAME in both apps: who plays, not which
+// device). Its limit is the device's name's (Andrés, 2026-12-25): UTF-8, with
+// the end.
+constexpr size_t NET_USER_NAME_SIZE = 4 * NET_DEVICE_NAME_TYPED_MAX + 1;
+
 // The bytes of `name` that hold at most `max_characters` UTF-8 characters
 // (a character is never cut in half).
 size_t net_device_name_fit(const char* name, uint32_t max_characters);

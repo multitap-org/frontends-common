@@ -100,6 +100,11 @@ constexpr uint8_t NET_STREAM_CONSOLE_START = 81;
 // 2026-12-17: one look tells whether the host or the network is the limit).
 // A client that doesn't know it drops it.
 constexpr uint8_t NET_STREAM_STATS = 82;
+// user_name (device -> host): the player's name, text; empty: none, the
+// device's name stands for it. Sent with the stream's start and when it
+// changes; guests too. Not checked: anybody may say any name. A host that
+// doesn't know it drops it.
+constexpr uint8_t NET_STREAM_USER_NAME = 83;
 constexpr uint8_t NET_STREAM_MAX_DELAY_MS = 50;
 constexpr uint8_t NET_STREAM_MAX_RUN_AHEAD = 4;
 
@@ -197,6 +202,10 @@ bool   net_stream_read_stats(const uint8_t* data, size_t size, NetStreamHostStat
 size_t net_stream_write_console_start(uint8_t* out, size_t capacity, uint32_t number);
 // False on a damaged message or a number 0.
 bool   net_stream_read_console_start(const uint8_t* data, size_t size, uint32_t* number);
+// Both keep to NET_DEVICE_NAME_TYPED_MAX characters (device_name.h) and leave control characters out.
+size_t net_stream_write_user_name(uint8_t* out, size_t capacity, const char* name);
+// False on a damaged message.
+bool   net_stream_read_user_name(const uint8_t* data, size_t size, std::string* name);
 
 // --- sending ------------------------------------------------------------------
 
