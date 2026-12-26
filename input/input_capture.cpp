@@ -25,9 +25,21 @@ void input_capture_begin(InputSystem* system, uint32_t device_id)
     }
 }
 
-// The first control pressed since the capture started (nothing taken yet).
+// Shift, Ctrl, Alt and the system key, left and right (their HID usages), and
+// the AltGr some systems have as a key of its own.
+static bool is_modifier(uint32_t code)
+{
+    constexpr uint32_t FIRST = 224, LAST = 231, ALT_GR = 257;
+    return (code >= FIRST && code <= LAST) || code == ALT_GR;
+}
+
+// The first control pressed since the capture started (nothing taken yet). On
+// a keyboard a modifier only when nothing else is: it is there to type the
+// other key, which is then the character it types with it.
 static bool capture_pressed(InputCapture* capture, const InputDevice* device, InputSource* source)
 {
+    bool keyboard = device->kind == InputDeviceKind::keyboard;
+    uint32_t modifier = 0;
     for (uint32_t code = 0; code < INPUT_KEY_COUNT; code++)
     {
         if (device->held[code] == 0 && device->tapped[code] == 0)
@@ -35,14 +47,27 @@ static bool capture_pressed(InputCapture* capture, const InputDevice* device, In
             capture->held_at_start[code] = 0;   // let go: a new press of it counts
             continue;
         }
+        if (capture->held_at_start[code] == 0 && keyboard && is_modifier(code))
+        {
+            // (The last one: a system may say AltGr as Left Ctrl and Right Alt.)
+            modifier = device->held[code] != 0 ? code : modifier;
+            continue;
+        }
         if (capture->held_at_start[code] == 0)
         {
-            source->type = device->kind == InputDeviceKind::keyboard ? InputSourceType::key
-                           : device->kind == InputDeviceKind::mouse  ? InputSourceType::mouse
-                                                                     : InputSourceType::button;
-            source->code = static_cast<uint16_t>(code);
+            source->type = keyboard                                  ? InputSourceType::key
+                           : device->kind == InputDeviceKind::mouse ? InputSourceType::mouse
+                                                                    : InputSourceType::button;
+            bool typed = keyboard && device->typed_code != 0 && device->typed_key == code;
+            source->code = typed ? device->typed_code : static_cast<uint16_t>(code);
             return true;
         }
+    }
+    if (modifier != 0)
+    {
+        source->type = InputSourceType::key;
+        source->code = static_cast<uint16_t>(modifier);
+        return true;
     }
     for (uint32_t a = 0; a < INPUT_AXIS_COUNT; a++)
     {
@@ -76,9 +101,11 @@ bool input_capture_poll(InputSystem* system, uint64_t now_ms, InputSource* sourc
         return false;
     }
     // A gamepad's or mouse's control once held (a click mustn't bind at
-    // once: it may be for the window); a key, or a wheel notch, at once.
+    // once: it may be for the window), a modifier too (it may be for the next
+    // key); any other key, or a wheel notch, at once.
     bool wheel = found.type == InputSourceType::mouse && found.code >= static_cast<uint16_t>(InputMouseButton::wheel_up);
-    if (device->kind != InputDeviceKind::keyboard && !wheel)
+    bool key = device->kind == InputDeviceKind::keyboard && !is_modifier(found.code);
+    if (!key && !wheel)
     {
         if (!input_source_equal(capture->candidate, found))   // (another one, or the first)
         {

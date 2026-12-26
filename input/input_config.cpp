@@ -122,7 +122,7 @@ static bool parse_buttons(const std::string* text, uint16_t* buttons)
 
 // QUICK MENU's own hotkey (before 2026-12-21, when MENU became the one menu
 // key): its controls join MENU's when MENU was changed too. Otherwise MENU's
-// defaults stay, and they hold QUICK MENU's old ones (F1, HOTKEY + START).
+// defaults stay, and they hold a pad's old one (HOTKEY + START).
 static const char LEGACY_QUICK_MENU[] = "hotkey.quick_menu";
 
 static void add_legacy_quick_menu(InputProfile* profile, const InputSource* sources)

@@ -47,6 +47,9 @@ struct InputSdl
     // The key code each held scancode went down as: its release lets go of
     // the same one, even if the layout changed meanwhile.
     uint16_t                     key_codes[INPUT_SDL_SCANCODE_COUNT] = {};
+    // The other character it types with the modifiers held then ('[' with
+    // AltGr), let go with it; 0: none.
+    uint16_t                     typed_codes[INPUT_SDL_SCANCODE_COUNT] = {};
     std::vector<InputSdlMouse>   mice;                      // each its own device (several: one cursor each)
     std::vector<InputSdlGamepad> gamepads;
     std::vector<uint32_t>        unmapped;                  // joysticks SDL doesn't know as gamepads (to be mapped)

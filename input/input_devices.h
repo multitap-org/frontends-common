@@ -52,7 +52,9 @@ constexpr uint32_t INPUT_MOUSE_BUTTON_COUNT = static_cast<uint32_t>(InputMouseBu
 // 'ñ'). The others (F1, Return, Escape, Backspace, Tab, Space, the arrows,
 // Shift, the keypad's...) keep their USB HID usage id, below it, which is
 // the same on every layout. A key whose character is not Latin-1 (a Cyrillic
-// letter) counts as the character the US layout has in its place.
+// letter) counts as the character the US layout has in its place. A key pressed
+// with Shift or AltGr held is also the character it types with it, so [ works
+// where it takes AltGr (Andrés, 2026-12-25; input_devices_set_typed).
 constexpr uint32_t INPUT_KEY_CHARACTER = 512;
 constexpr uint32_t INPUT_KEY_COUNT = INPUT_KEY_CHARACTER + 256;
 
@@ -121,6 +123,10 @@ struct InputDevice
 
     uint8_t held[INPUT_KEY_COUNT] = {};     // keyboard keys, or buttons (first INPUT_BUTTON_COUNT), or mouse buttons
     uint8_t tapped[INPUT_KEY_COUNT] = {};   // pressed since the last end_frame
+    // The last key pressed with a modifier held that types another character
+    // with it: its own code and that character's (0: none, or typed_key let go).
+    uint16_t typed_key = 0;
+    uint16_t typed_code = 0;
     float   axes[INPUT_AXIS_COUNT] = {};
     // Axes pinned at an extreme since the device appeared and never moved:
     // a device that isn't really a gamepad (a keyboard's thumbstick receiver).
@@ -208,6 +214,8 @@ void input_devices_set_retropad(InputDevices* devices, uint32_t id, uint16_t but
 // Keys (keyboard) and buttons (gamepad) share the code space of `held`.
 void input_devices_set_code(InputDevices* devices, uint32_t id, uint32_t code, bool down);
 void input_devices_set_axis(InputDevices* devices, uint32_t id, InputAxis axis, float value);
+// The key `key` types the character `typed` with the modifiers held: that code goes down or up with it.
+void input_devices_set_typed(InputDevices* devices, uint32_t id, uint32_t key, uint32_t typed, bool down);
 
 // A mouse: motion (added up until end_frame), its position, a wheel notch.
 void input_devices_add_motion(InputDevices* devices, uint32_t id, float dx, float dy);

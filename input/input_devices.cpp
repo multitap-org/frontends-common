@@ -11,6 +11,8 @@
 static void release(InputDevice* device)
 {
     std::memset(device->held, 0, sizeof(device->held));
+    device->typed_key = 0;
+    device->typed_code = 0;
     for (uint32_t a = 0; a < INPUT_AXIS_COUNT; a++)
     {
         device->axes[a] = 0.0f;
@@ -177,6 +179,21 @@ void input_devices_wheel(InputDevices* devices, uint32_t id, bool up)
     {
         device->tapped[static_cast<uint32_t>(up ? InputMouseButton::wheel_up : InputMouseButton::wheel_down)] = 1;
         device->activity++;
+    }
+}
+
+void input_devices_set_typed(InputDevices* devices, uint32_t id, uint32_t key, uint32_t typed, bool down)
+{
+    input_devices_set_code(devices, id, typed, down);
+    InputDevice* device = input_devices_find(devices, id);
+    if (device == nullptr || key >= INPUT_KEY_COUNT || typed >= INPUT_KEY_COUNT)
+    {
+        return;
+    }
+    if (down || device->typed_key == key)
+    {
+        device->typed_key = down ? static_cast<uint16_t>(key) : static_cast<uint16_t>(0);
+        device->typed_code = down ? static_cast<uint16_t>(typed) : static_cast<uint16_t>(0);
     }
 }
 

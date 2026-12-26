@@ -57,6 +57,28 @@ uint16_t input_sdl_key_code(uint32_t scancode)
     return code != 0 ? code : input_key_from_us_usage(scancode);
 }
 
+// The character a key types with the modifiers held, when it isn't its own
+// (`code`): '[' for AltGr + a key, '+' for Shift + '='. 0: none.
+static uint16_t typed_code(uint32_t scancode, SDL_Keymod held, uint16_t code)
+{
+    SDL_Keymod modifiers = static_cast<SDL_Keymod>(held & (SDL_KMOD_SHIFT | SDL_KMOD_MODE));
+    if ((held & SDL_KMOD_RALT) != 0)
+    {
+        modifiers = static_cast<SDL_Keymod>(modifiers | SDL_KMOD_MODE);   // Windows says AltGr is the right Alt
+    }
+    if (modifiers == SDL_KMOD_NONE)
+    {
+        return 0;
+    }
+    SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(scancode), modifiers, false);
+    if ((key & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK)) != 0)
+    {
+        return 0;
+    }
+    uint16_t typed = input_key_character(key);
+    return typed >= INPUT_KEY_CHARACTER && typed != code ? typed : static_cast<uint16_t>(0);
+}
+
 void input_sdl_keyboard_codes(bool* keys, uint32_t count)
 {
     for (uint32_t i = 0; i < count; i++)
@@ -348,6 +370,12 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
         {
             input_devices_set_code(&system->devices, sdl->keyboard_device, code, down);
         }
+        uint16_t typed = down ? typed_code(scancode, event->key.mod, code) : sdl->typed_codes[scancode];
+        sdl->typed_codes[scancode] = down ? typed : static_cast<uint16_t>(0);
+        if (code != 0 && typed != 0)
+        {
+            input_devices_set_typed(&system->devices, sdl->keyboard_device, code, typed, down);
+        }
         break;
     }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -355,6 +383,7 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
         for (uint32_t s = 0; s < INPUT_SDL_SCANCODE_COUNT; s++)
         {
             sdl->key_codes[s] = 0;
+            sdl->typed_codes[s] = 0;
         }
         for (size_t m = 0; m < sdl->mice.size(); m++)
         {

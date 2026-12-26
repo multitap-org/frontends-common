@@ -20,7 +20,7 @@
 #include "test_check.h"
 
 constexpr uint32_t KEY_Z = INPUT_KEY_CHARACTER + 'z', KEY_X = INPUT_KEY_CHARACTER + 'x', HID_RETURN = 40, HID_F1 = 58, HID_F2 = 59, HID_BACKSPACE = 42, HID_UP = 82, HID_LEFT_SHIFT = 225;
-constexpr uint32_t HID_ESCAPE = 41, HID_F10 = 67, HID_TAB = 43, HID_F3 = 60;
+constexpr uint32_t HID_ESCAPE = 41, HID_TAB = 43, HID_SPACE = 44, HID_F5 = 62;
 constexpr uint32_t PAD_BIT_B = 1u << 0, PAD_BIT_START = 1u << 3, PAD_BIT_A = 1u << 8;
 
 static InputSource button(InputButton b)
@@ -208,22 +208,22 @@ static void test_keyboard_join_and_play()
     check((out.pad_buttons[0] & PAD_BIT_A) == 0, "keyboard: ...once");
 
     // The keyboard's hotkeys fire by themselves in the game (no HOTKEY MODE, B8).
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 96, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: F1 alone is the menu");
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: Escape alone is the menu");
     check(system->controllers[0].layer == InputLayer::game, "keyboard: ...from the GAME layer");
-    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
     frame(system, 112, &out);
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 128, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: Shift + F1 is the menu");
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "keyboard: Shift + Escape is the menu");
     check(system->controllers[0].layer == InputLayer::hotkey, "keyboard: in the HOTKEY layer with Shift");
     input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 144, &out);
     check(out.pad_buttons[0] == 0, "keyboard: no RetroPad in the HOTKEY layer");
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
-    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
     frame(system, 160, &out);
     check(out.pad_buttons[0] == 0, "keyboard: back in the game, Z held since the switch is ignored");
     input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
@@ -255,10 +255,10 @@ static void test_keyboard_game_focus()
     frame(system, 16, &out);
     check(out.pressed[menu], "focus off: Escape alone is MENU in the game");
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
-    input_devices_set_code(&system->devices, keyboard, HID_F3, true);
+    input_devices_set_code(&system->devices, keyboard, HID_F5, true);
     frame(system, 32, &out);
-    check(out.pressed[ports], "focus off: F3 alone is PORTS");
-    input_devices_set_code(&system->devices, keyboard, HID_F3, false);
+    check(out.pressed[ports], "focus off: F5 alone is PORTS");
+    input_devices_set_code(&system->devices, keyboard, HID_F5, false);
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
     frame(system, 48, &out);
     check(!out.pressed[pause] && (out.pad_buttons[0] & PAD_BIT_START) != 0, "focus off: Enter alone is START, not PAUSE");
@@ -290,30 +290,28 @@ static void test_keyboard_game_focus()
 
     // GAME FOCUS: no hotkey alone nor with Shift; the RetroPad still plays.
     system->settings.keyboard_game_focus = true;
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 208, &out);
-    check(!out.pressed[menu], "focus on: F1 and Escape are no hotkeys");
-    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    check(!out.pressed[menu], "focus on: Escape is no hotkey");
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
     frame(system, 224, &out);
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 240, &out);
-    check(!out.pressed[menu] && system->controllers[0].layer == InputLayer::game, "focus on: Shift + F1 is no hotkey either");
+    check(!out.pressed[menu] && system->controllers[0].layer == InputLayer::game, "focus on: Shift + Escape is no hotkey either");
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
-    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, false);
     input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 256, &out);
     check((out.pad_buttons[0] & PAD_BIT_B) != 0, "focus on: Z still plays B");
     input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
     frame(system, 272, &out);
 
-    // Off again: F1 is the menu.
+    // Off again: Escape is the menu.
     system->settings.keyboard_game_focus = false;
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 288, &out);
-    check(out.pressed[menu], "focus off again: F1 is the menu");
+    check(out.pressed[menu], "focus off again: Escape is the menu");
     delete system;
 }
 
@@ -366,22 +364,23 @@ static void test_keyboard_hotkeys_free()
     system->settings.ui_active = true;
     frame(system, 0, &out);
 
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_F2, true);
     frame(system, 16, &out);
-    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "free: off, F1 alone is no hotkey in the UI");
-    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_save_state)], "free: off, F2 alone is no hotkey in the UI");
+    input_devices_set_code(&system->devices, keyboard, HID_F2, false);
     frame(system, 32, &out);
 
     system->settings.keyboard_hotkeys_free = true;
-    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
+    input_devices_set_code(&system->devices, keyboard, HID_F2, true);
     frame(system, 48, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "free: F1 alone is the menu");
-    check(!out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F1 is no longer OPEN MENU");
-    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
-    input_devices_set_code(&system->devices, keyboard, HID_F10, true);
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_save_state)], "free: F2 alone saves");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F2 is not ALTERNATE");
+    input_devices_set_code(&system->devices, keyboard, HID_F2, false);
+    input_devices_set_code(&system->devices, keyboard, HID_SPACE, true);
     frame(system, 64, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F10 is OPEN MENU");
-    input_devices_set_code(&system->devices, keyboard, HID_F10, false);
+    check(out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: Space is ALTERNATE");
+    check(!out.held[static_cast<uint32_t>(InputAction::hotkey_fast_forward)], "free: ...and the interface keeps it from FAST FORWARD");
+    input_devices_set_code(&system->devices, keyboard, HID_SPACE, false);
     input_devices_set_code(&system->devices, keyboard, HID_ESCAPE, true);
     frame(system, 80, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::ui_back)] && !out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)],
@@ -1074,11 +1073,12 @@ static void test_menus_and_defaults()
           "an input.cfg from before: ui.open_menu is ALTERNATE");
     InputAction first = InputAction::count;
     check(input_is_bound(&keys, InputAction::hotkey_rewind, key_source(HID_BACKSPACE)), "defaults: REWIND is Backspace");
-    const InputSource* dvr_keys = keys.sources[static_cast<uint32_t>(InputAction::hotkey_dvr)];
-    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
-    {
-        check(dvr_keys[s].type == InputSourceType::none, "defaults: the DVR has no key");
-    }
+    check(input_is_bound(&keys, InputAction::hotkey_ports, key_source(HID_F5)), "defaults: PORT MANAGER is F5");
+    check(input_is_bound(&keys, InputAction::hotkey_dvr, key_source(63)), "defaults: the DVR is F6");
+    check(input_is_bound(&keys, InputAction::hotkey_screenshot, key_source(65)), "defaults: SCREENSHOT is F8");
+    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_remap)]) == 0 &&
+              input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_statistics)]) == 0,
+          "defaults: REMAP and STATISTICS have no key");
     check(input_action_parse("hotkey.rewind", &first) && first == InputAction::hotkey_rewind, "actions: hotkey.rewind");
     check(input_action_parse("hotkey.dvr", &first) && first == InputAction::hotkey_dvr, "actions: hotkey.dvr");
     check(input_action_parse("hotkey.volume_down", &first) && first == InputAction::hotkey_volume_down,
@@ -1089,17 +1089,18 @@ static void test_menus_and_defaults()
           "actions: hotkey.quick_switch_next");
     check(input_action_parse("hotkey.statistics", &first) && first == InputAction::hotkey_statistics,
           "actions: hotkey.statistics (the last)");
-    check(input_is_bound(&keys, InputAction::hotkey_statistics, key_source(63)), "defaults: STATISTICS is F6");
     check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
           "defaults: QUICK SWITCH is Page Up / Page Down");
-    check(input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(input_key_character('='))) &&
-              input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(87)),
-          "defaults: VOLUME UP is = and the keypad's +");
-    check(input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(input_key_character('-'))) &&
+    check(input_is_bound(&keys, InputAction::hotkey_volume_up, key_source(87)) &&
               input_is_bound(&keys, InputAction::hotkey_volume_down, key_source(86)),
-          "defaults: VOLUME DOWN is - and the keypad's -");
+          "defaults: VOLUME UP / DOWN are the keypad's + and -");
+    check(input_is_bound(&keys, InputAction::hotkey_menu, key_source(HID_ESCAPE)), "defaults: MENU is Escape");
+    for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
+    {
+        check(input_sources_count(keys.sources[a]) <= 1, "defaults: one key at most for each action");
+    }
     check(input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_up)]) == 0 &&
               input_sources_count(pad_set.sources[static_cast<uint32_t>(InputAction::hotkey_volume_down)]) == 0,
           "defaults: VOLUME UP / DOWN have no gamepad button");
@@ -1305,6 +1306,41 @@ static void test_capture_and_remove()
     check(input_capture_poll(system, 16, &source) && source.type == InputSourceType::key && source.code == HID_F1,
           "capture: the new key (a key counts at once)");
     check(!system->capture.active, "capture: done after one");
+    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
+
+    // A modifier alone is taken once held, as a pad's button...
+    constexpr uint32_t HID_RIGHT_ALT = 230;
+    constexpr uint32_t KEY_GRAVE = INPUT_KEY_CHARACTER + '`', KEY_BRACKET = INPUT_KEY_CHARACTER + '[';
+    input_capture_begin(system, keyboard);
+    input_devices_set_code(&system->devices, keyboard, HID_RIGHT_ALT, true);
+    check(!input_capture_poll(system, 100, &source) && input_capture_candidate(system, &source) && source.code == HID_RIGHT_ALT,
+          "capture: a modifier isn't taken at once, its ring fills");
+    check(input_capture_poll(system, 100 + system->settings.hold_ms, &source) && source.code == HID_RIGHT_ALT,
+          "capture: a modifier held is taken");
+    input_devices_set_code(&system->devices, keyboard, HID_RIGHT_ALT, false);
+    // ...and with another key, the character both type.
+    input_capture_begin(system, keyboard);
+    input_devices_set_code(&system->devices, keyboard, HID_RIGHT_ALT, true);
+    check(!input_capture_poll(system, 200, &source), "capture: AltGr, waiting");
+    input_devices_set_code(&system->devices, keyboard, KEY_GRAVE, true);
+    input_devices_set_typed(&system->devices, keyboard, KEY_GRAVE, KEY_BRACKET, true);
+    check(input_capture_poll(system, 216, &source) && source.type == InputSourceType::key && source.code == KEY_BRACKET,
+          "capture: AltGr + ` is [");
+    input_devices_set_typed(&system->devices, keyboard, KEY_GRAVE, KEY_BRACKET, false);
+    input_devices_set_code(&system->devices, keyboard, KEY_GRAVE, false);
+    const InputDevice* typed = input_devices_find_const(&system->devices, keyboard);
+    check(typed->held[KEY_BRACKET] == 0 && typed->typed_code == 0, "capture: let go, [ goes too");
+    // A key that types itself with the modifier is itself.
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
+    input_devices_end_frame(&system->devices);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
+    input_capture_begin(system, keyboard);
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
+    check(input_capture_poll(system, 232, &source) && source.code == KEY_Z, "capture: a modifier and Z is Z");
+    input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
+    input_devices_set_code(&system->devices, keyboard, HID_RIGHT_ALT, false);
+    input_devices_end_frame(&system->devices);
 
     // An axis pushed past half. The pad's stick moved at some point (the
     // trigger no longer counts as proof of a real pad), or the pad would be

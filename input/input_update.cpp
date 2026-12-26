@@ -117,8 +117,8 @@ static bool source_shared(const InputController* controller, InputSource source,
     return false;
 }
 
-// The hotkey held by one of its keys that isn't shared so (MENU's F1 fires
-// while its Escape stays BACK). Each key is judged alone: one shared key
+// The hotkey held by one of its keys that isn't shared so (a MENU on Escape
+// and F1 fires with F1 while Escape stays BACK). Each key is judged alone: one shared key
 // doesn't take the hotkey's other keys away.
 static bool held_by_own_source(const InputController* controller, const InputDevice* device, InputAction hotkey,
                                InputAction first, InputAction last)

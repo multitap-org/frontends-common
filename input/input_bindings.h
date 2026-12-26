@@ -151,8 +151,8 @@ enum class InputAction
     hotkey_reset,        // the core's own reset (nothing bound by default)
     hotkey_undo_save_state,   // the selected slot back as before its last save (nothing bound by default)
     hotkey_undo_load_state,   // the game back as before the last state load (nothing bound by default)
-    hotkey_volume_up,    // the frontend's own volume a step up and a step down (= and - on the main
-    hotkey_volume_down,  // row and the keypad's + and -; no gamepad button; on Android the hardware
+    hotkey_volume_up,    // the frontend's own volume a step up and a step down (the keypad's +
+    hotkey_volume_down,  // and -; no gamepad button; on Android the hardware
                          // volume keys stay the system's)
     hotkey_zoom_in,      // the interface's size a step up, a step down, back to AUTO (the keyboard's
     hotkey_zoom_out,     // ] and [ by default, Andrés 2026-12-21; AUTO has no key)
@@ -160,7 +160,7 @@ enum class InputAction
     hotkey_screen_manager,          // SCREEN MANAGER, the views' layouts (F7: the switch-screens Fn key on most laptops)
     hotkey_quick_switch_previous,   // QUICK SWITCH: the primary view back and on (Page Up / Page Down,
     hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
-    hotkey_statistics,   // the HUD card's next level, OFF among them (F6; no gamepad button by default, Andrés 2026-12-20)
+    hotkey_statistics,   // the HUD card's next level, OFF among them (nothing bound by default)
     count,
 };
 
@@ -377,8 +377,9 @@ struct InputCapture
     // only once let go and pushed again; going back to the center isn't a push).
     bool     plus_at_start[INPUT_AXIS_COUNT] = {};
     bool     minus_at_start[INPUT_AXIS_COUNT] = {};
-    // A gamepad's control is taken once held settings.hold_ms (the frontend
-    // shows which one meanwhile, to confirm it; let go sooner and it isn't).
+    // A gamepad's control, or a modifier key alone, is taken once held
+    // settings.hold_ms (the frontend shows which one meanwhile, to confirm it;
+    // let go sooner and it isn't).
     InputSource candidate = {};
     uint64_t    candidate_since_ms = 0;
 };
@@ -525,10 +526,10 @@ InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction 
 // ---------------------------------------------------------------------------
 
 // The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
-// Escape goes back in the UI (Backspace is kept for the rewind DVR), F10
+// Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
-// Shift + Escape or F1 menu, F2 save, F3 ports, F4 load, Space fast
-// forward, Enter pause, F11 grab mouse, F8 screenshot, Backspace the DVR).
+// Escape menu, F2 save, F4 load, F5 ports, F6 the DVR, F7 screen manager, F8
+// screenshot, F11 grab mouse, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
 // The defaults for a gamepad, by position (the RetroPad's SNES layout: B
@@ -687,14 +688,16 @@ void input_effective_bindings(const InputSystem* system, uint32_t controller, ui
 // it gives a source (a key or button that wasn't held when it started, or
 // an axis half pushed past half from the center that wasn't when it
 // started). A key counts at once; a gamepad's control once held
-// settings.hold_ms (the frontend shows it meanwhile, to confirm it). Cancel
+// settings.hold_ms (the frontend shows it meanwhile, to confirm it), and so
+// does a modifier key (Shift, Ctrl, Alt...): another key pressed meanwhile is
+// the one taken, as the character it types with it (AltGr + a key: '['). Cancel
 // to give up. When it ends, what is still held does nothing until let go
 // (it doesn't close the window it was for).
 void input_capture_begin(InputSystem* system, uint32_t device_id);
 bool input_capture_poll(InputSystem* system, uint64_t now_ms, InputSource* source);
 void input_capture_cancel(InputSystem* system);
 
-// The gamepad control being held to be taken (false if none), and how far
+// The gamepad control or modifier key being held to be taken (false if none), and how far
 // its hold has come (0 .. 1).
 bool  input_capture_candidate(const InputSystem* system, InputSource* source);
 float input_capture_hold_progress(const InputSystem* system, uint64_t now_ms);
