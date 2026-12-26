@@ -65,6 +65,20 @@ static void words(const char* text, std::vector<std::string>* out)
     }
 }
 
+// The names of a value separated by " | " (they have spaces).
+static void names(const char* text, std::vector<std::string>* out)
+{
+    std::string all = text != nullptr ? text : "";
+    size_t start = 0;
+    while (start < all.size())
+    {
+        size_t end = all.find(" | ", start);
+        end = end == std::string::npos ? all.size() : end;
+        out->push_back(all.substr(start, end - start));
+        start = end + 3;
+    }
+}
+
 bool input_layouts_add(InputLayouts* layouts, const char* maker, const char* model, const SettingsFile* file)
 {
     InputLayout layout = {};
@@ -80,6 +94,7 @@ bool input_layouts_add(InputLayouts* layouts, const char* maker, const char* mod
     words(settings_file_get(file, "layout", "sdl_types"), &layout.sdl_types);
     words(settings_file_get(file, "layout", "extensions"), &layout.extensions);
     words(settings_file_get(file, "layout", "cores"), &layout.cores);
+    names(settings_file_get(file, "layout", "controllers"), &layout.controllers);
     const char* pad = settings_file_get(file, "layout", "pad");
     layout.touch_only = pad != nullptr && std::strcmp(pad, "no") == 0;
     int32_t touch = settings_file_find_section(file, "touch");
@@ -217,6 +232,21 @@ bool input_same_core(const char* a, const char* b)
         a++;
         b++;
     }
+}
+
+const InputLayout* input_layouts_for_controller(const InputLayouts* layouts, const char* controller)
+{
+    for (size_t l = 0; controller != nullptr && l < layouts->layouts.size(); l++)
+    {
+        for (size_t c = 0; c < layouts->layouts[l].controllers.size(); c++)
+        {
+            if (layouts->layouts[l].controllers[c] == controller)
+            {
+                return &layouts->layouts[l];
+            }
+        }
+    }
+    return nullptr;
 }
 
 const InputLayout* input_layouts_for_core(const InputLayouts* layouts, const char* core)

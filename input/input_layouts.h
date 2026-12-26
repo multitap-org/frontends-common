@@ -21,10 +21,11 @@
 //                                   right), X Y Z on leftshoulder y rightshoulder
 //                                   (the RetroPad's usual places for them);
 //                                   L / R, if any, on the triggers
-//   extensions = sfc smc            games it's the controller of (a touch pad STYLE of
-//                                   AUTO picks it for them)
-//   cores = snes9x bsnes            cores it's the controller of, for the files whose
-//                                   extension says nothing (bin, cue, chd, zip)
+//   controllers = MD Joypad 3 Button | ...   what the cores call it (libretro's controller
+//                                   info): a touch pad STYLE of AUTO picks it while the core
+//                                   has that one on the port
+//   extensions = sfc smc            ...else for the games it's the controller of
+//   cores = snes9x bsnes            ...else for these cores (a bin, cue, chd or zip says nothing)
 //   pad = no                        only a touch pad STYLE: nobody maps a real one
 //
 //   [touch]                         the touch pad's buttons and places for it (retroui
@@ -64,6 +65,7 @@ struct InputLayout
     bool                     six_face = false;   // face = six: A B C below, X Y Z above (Genesis, Saturn)
     bool                     touch_only = false;  // pad = no
     std::vector<SettingsFileEntry> touch;         // [touch], as it is in the file: retroui's pad_arrangement_set reads it
+    std::vector<std::string> controllers;         // controllers = ...: the cores' names for it
     std::vector<std::string> cores;               // cores = ...: their short names
     std::vector<std::string> extensions;         // extensions = ...: the games it's the controller of, lowercase
     std::string              labels[INPUT_MAP_CONTROL_COUNT];   // "" = no label (d-pad, sticks) or not on the pad
@@ -91,6 +93,9 @@ const InputLayout* input_layouts_find(const InputLayouts* layouts, const char* i
 // The first layout listing this game file extension ("sfc", lowercase, no
 // dot), or nullptr.
 const InputLayout* input_layouts_for_extension(const InputLayouts* layouts, const char* extension);
+
+// The first layout listing a core's name for a controller, or nullptr (also for nullptr).
+const InputLayout* input_layouts_for_controller(const InputLayouts* layouts, const char* controller);
 
 // The first layout listing this core, or nullptr.
 const InputLayout* input_layouts_for_core(const InputLayouts* layouts, const char* core);

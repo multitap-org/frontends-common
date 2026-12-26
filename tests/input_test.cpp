@@ -1913,6 +1913,7 @@ static void test_layouts()
     static const char GENESIS[] =
         "[layout]\nname = GENESIS\norder = 40\nsdl_types = segagenesis\ndpad = yes\nsticks = 0\nface = six\n"
         "extensions = md gen smd\ncores = genesis_plus_gx\n"
+        "controllers = MD Joypad 6 Button | MD Joypad 6 Button + Teamplayer\n"
         "[labels]\na = A\nb = B\nrightshoulder = C\nx = X\ny = Y\nleftshoulder = Z\nstart = START\n"
         "[touch]\nface = six\nbuttons = y:A b:B a:C l:X x:Y r:Z\n";
     SettingsFile file = {};
@@ -1931,6 +1932,10 @@ static void test_layouts()
     check(input_layouts_for_core(&layouts, "Genesis Plus GX") == genesis && input_layouts_for_core(&layouts, "genesis_plus") == nullptr &&
               input_layouts_for_core(&layouts, "") == nullptr,
           "layouts: picked by the core, however it is written");
+    check(input_layouts_for_controller(&layouts, "MD Joypad 6 Button + Teamplayer") == genesis &&
+              input_layouts_for_controller(&layouts, "MD Joypad 6 Button") == genesis &&
+              input_layouts_for_controller(&layouts, "Joypad Auto") == nullptr && input_layouts_for_controller(&layouts, nullptr) == nullptr,
+          "layouts: picked by the core's name for the controller");
     check(genesis != nullptr && genesis->touch.size() == 2 && genesis->touch[0].key == "face" && genesis->touch[0].value == "six" &&
               layouts.layouts[0].touch.empty(),
           "layouts: the touch pad's rows");
