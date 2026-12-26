@@ -53,12 +53,13 @@
 //   host -> client  headless_state  on u8 | yours u8 (1 = this device holds it)
 //
 // GO HEADLESS (Andrés, 2026-11-20): a streaming device takes the game; the
-// host's window goes away (tray icon) while the game keeps running for the
-// stream. Only one device holds it; only that one gives it back. The host
+// console it plays leaves the host's screen while it keeps running for the
+// stream. Each device takes its own and gives it back; once all are away the
+// host's window goes too (its MINIMIZE TO TRAY; Andrés, 2026-12-25). The host
 // sends headless_state to the asker and whenever it changes on its side (the
 // tray, the device leaving or stopping its stream: then the game pauses).
-// A go_headless the host can't do (no game, not streaming, another device
-// holds it) is answered with the current state.
+// A go_headless the host can't do (no game, not streaming, its window sent
+// away from there: on, not yours) is answered with the current state.
 //
 //   host -> client  stream_console  number u8 | short name | full name
 //
