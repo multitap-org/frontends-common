@@ -55,7 +55,9 @@
 //   - The keyboard has no HOTKEY MODE (Andrés, 2026-12-04, B8): in the game
 //     its hotkeys fire by themselves (F1...F4, Escape), except one whose key
 //     is also one of its game keys (PAUSE on Enter, START): that one still
-//     takes the modifier, held (Shift + Enter). GAME FOCUS
+//     takes the modifier, held (Shift + Enter). So does an undo bound to
+//     its action's key: F2 saves, Shift + F2 undoes that save (F4, a load;
+//     Andrés, 2026-12-25). GAME FOCUS
 //     (settings.keyboard_game_focus, the frontend's) turns its hotkeys off,
 //     the modifier's too: every key is the game's.
 //   - Any binding can share a source with others: one key on two RetroPad
@@ -149,8 +151,8 @@ enum class InputAction
     hotkey_remap,        // START on gamepads, nothing on the keyboard
     hotkey_screenshot,   // take a screenshot (F8; no gamepad button by default)
     hotkey_reset,        // the core's own reset (nothing bound by default)
-    hotkey_undo_save_state,   // the selected slot back as before its last save (nothing bound by default)
-    hotkey_undo_load_state,   // the game back as before the last state load (nothing bound by default)
+    hotkey_undo_save_state,   // the selected slot back as before its last save (Shift + F2; no gamepad button by default)
+    hotkey_undo_load_state,   // the game back as before the last state load (Shift + F4; no gamepad button by default)
     hotkey_slots,        // SAVE SLOTS, the slot SAVE STATE and LOAD STATE use (F3)
     hotkey_volume_up,    // the frontend's own volume a step up and a step down (the keypad's +
     hotkey_volume_down,  // and -; no gamepad button; on Android the hardware
@@ -481,6 +483,9 @@ bool input_action_is_hotkey(InputAction action);
 // A hotkey the router fires from the HOTKEY layer (all but hotkey_enable,
 // the modifier itself, and hotkey_remap, which the frontend watches).
 bool input_action_is_fired_hotkey(InputAction action);
+// SAVE STATE's and LOAD STATE's undo, and back (InputAction::count: none).
+InputAction input_action_undo_of(InputAction action);
+InputAction input_action_undone_by(InputAction action);
 
 // "hold", "one_hotkey", "stays_on" (for settings files).
 const char* input_hotkey_mode_name(InputHotkeyMode mode);
@@ -521,6 +526,9 @@ uint32_t input_binding_conflicts(const InputBindingSet* set, InputConflict* out,
 // The first action that conflicts with `action` in the set
 // (InputAction::count: none).
 InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction action);
+// Does this key fire `action` (a hotkey of the keyboard's) only with HOTKEY
+// ENABLE held? An undo on its own action's key, a hotkey on a game key (PAUSE).
+bool input_binding_takes_modifier(const InputBindingSet* set, InputAction action, InputSource source);
 
 // ---------------------------------------------------------------------------
 // Default bindings (input_defaults.cpp)
@@ -529,7 +537,7 @@ InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction 
 // The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
-// Escape menu, F2 save, F3 slots, F4 load, F5 ports, F7 screen manager, F8
+// Escape menu, F2 save, F3 slots, F4 load (with Shift, their undos), F5 ports, F7 screen manager, F8
 // screenshot, F9 the DVR, F10 statistics, F11 grab mouse, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 

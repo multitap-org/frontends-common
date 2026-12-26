@@ -272,6 +272,22 @@ static void test_keyboard_game_focus()
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
     frame(system, 96, &out);
 
+    // F2 saves; Shift + F2 undoes that save (Andrés, 2026-12-25).
+    uint32_t save = static_cast<uint32_t>(InputAction::hotkey_save_state);
+    uint32_t undo = static_cast<uint32_t>(InputAction::hotkey_undo_save_state);
+    input_devices_set_code(&system->devices, keyboard, HID_F2, true);
+    frame(system, 98, &out);
+    check(out.pressed[save] && !out.pressed[undo], "the undos: F2 alone saves");
+    input_devices_set_code(&system->devices, keyboard, HID_F2, false);
+    frame(system, 100, &out);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
+    input_devices_set_code(&system->devices, keyboard, HID_F2, true);
+    frame(system, 102, &out);
+    check(out.pressed[undo] && !out.pressed[save], "the undos: Shift + F2 undoes the save");
+    input_devices_set_code(&system->devices, keyboard, HID_F2, false);
+    input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, false);
+    frame(system, 104, &out);
+
     // STAYS ON in the keyboard's profile: a double tap of Shift turns nothing on.
     input_devices_set_code(&system->devices, keyboard, HID_LEFT_SHIFT, true);
     frame(system, 112, &out);
@@ -374,6 +390,7 @@ static void test_keyboard_hotkeys_free()
     input_devices_set_code(&system->devices, keyboard, HID_F2, true);
     frame(system, 48, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_save_state)], "free: F2 alone saves");
+    check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_undo_save_state)], "free: ...and undoes nothing");
     check(!out.pressed[static_cast<uint32_t>(InputAction::ui_alternate)], "free: F2 is not ALTERNATE");
     input_devices_set_code(&system->devices, keyboard, HID_F2, false);
     input_devices_set_code(&system->devices, keyboard, HID_SPACE, true);
@@ -2046,6 +2063,13 @@ static void test_conflicts()
     check(input_binding_conflict_with(&pad, InputAction::hotkey_remap) == InputAction::count,
           "conflicts: REMAP on START beside START and MENU is fine");
 
+    // The keyboard's undos share their action's key: they take Shift. PAUSE on START's too.
+    InputSource f2 = keys.sources[static_cast<uint32_t>(InputAction::hotkey_save_state)][0];
+    InputSource enter = keys.sources[static_cast<uint32_t>(InputAction::hotkey_pause)][0];
+    check(input_binding_takes_modifier(&keys, InputAction::hotkey_undo_save_state, f2) &&
+              !input_binding_takes_modifier(&keys, InputAction::hotkey_save_state, f2) &&
+              input_binding_takes_modifier(&keys, InputAction::hotkey_pause, enter),
+          "the modifier: Shift + F2 is the undo, Shift + Enter PAUSE");
     // Two hotkeys on one button.
     InputBindingSet two = pad;
     input_bind(&two, InputAction::hotkey_save_state, button(InputButton::start));

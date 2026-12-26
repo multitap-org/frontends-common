@@ -62,13 +62,15 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::ui_reset, key(HID_TAB));   // Andrés, 2026-12-04
 
     // The modifier: Left Shift ("shift" to the HOTKEY layer; Right Shift is
-    // SELECT). In the game only PAUSE needs it (its key is START); the others
+    // SELECT). In the game only PAUSE (its key is START) and the undos need it; the others
     // fire by themselves.
     input_bind(set, InputAction::hotkey_enable, key(HID_LEFT_SHIFT));
     // One key for each action (Andrés, 2026-12-25). MENU, the one menu key: Escape.
     input_bind(set, InputAction::hotkey_menu, key(HID_ESCAPE));
     input_bind(set, InputAction::hotkey_save_state, key(HID_F2));
     input_bind(set, InputAction::hotkey_load_state, key(HID_F4));
+    input_bind(set, InputAction::hotkey_undo_save_state, key(HID_F2));   // with Shift (Andrés, 2026-12-25)
+    input_bind(set, InputAction::hotkey_undo_load_state, key(HID_F4));
     input_bind(set, InputAction::hotkey_fast_forward, key(HID_SPACE));
     input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F11));
     input_bind(set, InputAction::hotkey_slots, key(HID_F3));

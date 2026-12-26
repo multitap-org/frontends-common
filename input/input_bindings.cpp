@@ -295,6 +295,72 @@ uint16_t input_keyboard_pad_buttons(const InputBindingSet* set, const bool* keys
 // Conflicts
 // ---------------------------------------------------------------------------
 
+InputAction input_action_undo_of(InputAction action)
+{
+    switch (action)
+    {
+    case InputAction::hotkey_save_state:
+        return InputAction::hotkey_undo_save_state;
+    case InputAction::hotkey_load_state:
+        return InputAction::hotkey_undo_load_state;
+    default:
+        return InputAction::count;
+    }
+}
+
+InputAction input_action_undone_by(InputAction action)
+{
+    switch (action)
+    {
+    case InputAction::hotkey_undo_save_state:
+        return InputAction::hotkey_save_state;
+    case InputAction::hotkey_undo_load_state:
+        return InputAction::hotkey_load_state;
+    default:
+        return InputAction::count;
+    }
+}
+
+// An action and its undo on one key: the key alone, and with the modifier.
+static bool undo_pair(InputAction a, InputAction b, InputSource source)
+{
+    return source.type == InputSourceType::key && (input_action_undo_of(a) == b || input_action_undo_of(b) == a);
+}
+
+static bool has_source(const InputBindingSet* set, InputAction action, InputSource source)
+{
+    const InputSource* sources = set->sources[input_action_index(action)];
+    for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
+    {
+        if (input_source_equal(sources[s], source))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool input_binding_takes_modifier(const InputBindingSet* set, InputAction action, InputSource source)
+{
+    if (source.type != InputSourceType::key || !input_action_is_fired_hotkey(action))
+    {
+        return false;
+    }
+    InputAction plain = input_action_undone_by(action);
+    if (plain != InputAction::count && has_source(set, plain, source))
+    {
+        return true;
+    }
+    for (uint32_t a = input_action_index(InputAction::pad_b); a < input_action_index(InputAction::ui_up); a++)
+    {
+        if (has_source(set, static_cast<InputAction>(a), source))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Would `a` and `b` fire together if bound to one control? (input_binding_conflicts)
 static bool fire_together(InputAction a, InputAction b)
 {
@@ -323,7 +389,7 @@ static bool conflict_between(const InputBindingSet* set, InputAction a, InputAct
     {
         for (uint32_t t = 0; t < INPUT_SOURCES_PER_ACTION; t++)
         {
-            if (input_source_equal(sources_a[s], sources_b[t]))
+            if (input_source_equal(sources_a[s], sources_b[t]) && !undo_pair(a, b, sources_a[s]))
             {
                 *shared = sources_a[s];
                 return true;

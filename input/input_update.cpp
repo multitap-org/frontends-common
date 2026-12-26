@@ -257,6 +257,14 @@ static void enter_layer(InputController* controller, uint32_t index, InputLayer 
     }
 }
 
+// An action and its undo on one key of the keyboard: alone, the action; with
+// the modifier, the undo. Is this one the other's turn?
+static bool gives_way(const InputController* controller, const InputDevice* device, InputAction hotkey, bool modifier)
+{
+    InputAction other = modifier ? input_action_undo_of(hotkey) : input_action_undone_by(hotkey);
+    return other != InputAction::count && !held_by_own_source(controller, device, hotkey, other, other);
+}
+
 // The HOTKEY layer: the hotkeys it fires.
 static void layer_hotkey(InputController* controller, uint32_t index, const InputDevice* device, bool keyboard, bool local,
                          const bool* held, const bool* pressed, InputFrame* frame)
@@ -268,6 +276,10 @@ static void layer_hotkey(InputController* controller, uint32_t index, const Inpu
         if (!input_action_is_fired_hotkey(static_cast<InputAction>(a)))
         {
             continue;   // REMAP: the frontend watches it
+        }
+        if (keyboard && gives_way(controller, device, static_cast<InputAction>(a), true))
+        {
+            continue;
         }
         if (!local && (!device->game_hotkeys || !game_only_hotkey(static_cast<InputAction>(a))))
         {
@@ -317,7 +329,9 @@ static void layer_interface(const InputSystem* system, const InputController* co
     {
         for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
         {
-            if (!held_by_own_source(controller, device, static_cast<InputAction>(a), InputAction::ui_up, InputAction::ui_reset))
+            InputAction hotkey = static_cast<InputAction>(a);
+            if (!held_by_own_source(controller, device, hotkey, InputAction::ui_up, InputAction::ui_reset) ||
+                gives_way(controller, device, hotkey, false))
             {
                 continue;
             }
@@ -340,7 +354,8 @@ static void keyboard_direct_hotkeys(const InputController* controller, const Inp
         InputAction hotkey = static_cast<InputAction>(a);
         if (!input_action_is_fired_hotkey(hotkey) ||
             !held_by_own_source(controller, device, hotkey, InputAction::pad_b,
-                                static_cast<InputAction>(input_action_index(InputAction::ui_up) - 1)))
+                                static_cast<InputAction>(input_action_index(InputAction::ui_up) - 1)) ||
+            gives_way(controller, device, hotkey, false))
         {
             continue;
         }
