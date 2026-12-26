@@ -1073,6 +1073,8 @@ static void test_menus_and_defaults()
           "an input.cfg from before: ui.open_menu is ALTERNATE");
     InputAction first = InputAction::count;
     check(input_is_bound(&keys, InputAction::hotkey_rewind, key_source(HID_BACKSPACE)), "defaults: REWIND is Backspace");
+    check(input_is_bound(&keys, InputAction::hotkey_slots, key_source(60)), "defaults: SAVE SLOTS is F3");
+    check(input_action_parse("hotkey.slots", &first) && first == InputAction::hotkey_slots, "actions: hotkey.slots");
     check(input_is_bound(&keys, InputAction::hotkey_ports, key_source(HID_F5)), "defaults: PORT MANAGER is F5");
     check(input_is_bound(&keys, InputAction::hotkey_dvr, key_source(66)), "defaults: the DVR is F9");
     check(input_is_bound(&keys, InputAction::hotkey_statistics, key_source(67)), "defaults: STATISTICS is F10");

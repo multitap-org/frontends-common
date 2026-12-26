@@ -23,7 +23,7 @@ static InputSource char_key(char character)
 
 // HID usage ids of the keys with no character, for the defaults.
 constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44;
-constexpr uint16_t HID_F2 = 59, HID_F4 = 61, HID_F5 = 62, HID_F7 = 64, HID_F8 = 65, HID_F9 = 66, HID_F10 = 67, HID_F11 = 68;
+constexpr uint16_t HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F5 = 62, HID_F7 = 64, HID_F8 = 65, HID_F9 = 66, HID_F10 = 67, HID_F11 = 68;
 constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
 constexpr uint16_t HID_KEYPAD_MINUS = 86, HID_KEYPAD_PLUS = 87;
@@ -71,8 +71,8 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_load_state, key(HID_F4));
     input_bind(set, InputAction::hotkey_fast_forward, key(HID_SPACE));
     input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F11));
-    // The function keys (Andrés, 2026-12-25): F2 and F4 around the slots' (F3,
-    // kept free for their widget), F5 PORT MANAGER, F6 nothing, F7 SCREEN
+    input_bind(set, InputAction::hotkey_slots, key(HID_F3));
+    // The function keys (Andrés, 2026-12-25): F2 and F4 around F3, the slots, F5 PORT MANAGER, F6 nothing, F7 SCREEN
     // MANAGER, F8 SCREENSHOT, F9 the DVR and F10 STATISTICS. REMAP is the
     // gamepads' only.
     input_bind(set, InputAction::hotkey_ports, key(HID_F5));

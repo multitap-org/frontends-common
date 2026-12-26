@@ -151,6 +151,7 @@ enum class InputAction
     hotkey_reset,        // the core's own reset (nothing bound by default)
     hotkey_undo_save_state,   // the selected slot back as before its last save (nothing bound by default)
     hotkey_undo_load_state,   // the game back as before the last state load (nothing bound by default)
+    hotkey_slots,        // SAVE SLOTS, the slot SAVE STATE and LOAD STATE use (F3)
     hotkey_volume_up,    // the frontend's own volume a step up and a step down (the keypad's +
     hotkey_volume_down,  // and -; no gamepad button; on Android the hardware
                          // volume keys stay the system's)
@@ -528,7 +529,7 @@ InputAction input_binding_conflict_with(const InputBindingSet* set, InputAction 
 // The defaults for the keyboard (arrows, Z X A S Q W E R, Enter, Right Shift;
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
-// Escape menu, F2 save, F4 load, F5 ports, F7 screen manager, F8
+// Escape menu, F2 save, F3 slots, F4 load, F5 ports, F7 screen manager, F8
 // screenshot, F9 the DVR, F10 statistics, F11 grab mouse, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
