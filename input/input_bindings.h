@@ -32,7 +32,8 @@
 //     (its device's join_from: another mouse, another port), beside whoever
 //     plays there (it's the pointer of the same player), and it doesn't take
 //     the port: START still joins there. That click isn't the
-//     game's either.
+//     game's either. With the mice grabbed (mouse_grabbed) any click joins it,
+//     over the menus too.
 //   - GUI (Andrés, 2026-12-15): the gamepads that drive the UI (interface
 //     actions) and fire hotkeys, apart from the ports: which port a pad
 //     plays never decides it. By default the first gamepad used (any

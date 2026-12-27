@@ -1976,6 +1976,16 @@ static void test_cursor()
     check(out.joined_port == 2 && input_port_has(system, 2, 2), "cursor: grabbed, a second mouse's click joins its port");
     input_devices_set_code(&system->devices, second, static_cast<uint32_t>(InputMouseButton::left), false);
     frame(system, 1990, &out);
+    input_leave(system, 2);
+    system->settings.ui_active = true;
+    input_devices_set_code(&system->devices, second, static_cast<uint32_t>(InputMouseButton::left), true);
+    frame(system, 1992, &out);
+    check(out.joined_port == 2 && out.mouse_buttons[2] == 0, "cursor: grabbed, a click over a menu joins too");
+    system->settings.ui_active = false;
+    frame(system, 1994, &out);
+    check(out.mouse_buttons[2] == 0, "cursor: ...and that click never reaches the game");
+    input_devices_set_code(&system->devices, second, static_cast<uint32_t>(InputMouseButton::left), false);
+    frame(system, 1996, &out);
     int16_t first_x = out.cursor_x[0];
     input_devices_add_motion(&system->devices, second, 32.0f, 0.0f);
     input_devices_set_position(&system->devices, second, 420.0f, 290.0f);

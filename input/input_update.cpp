@@ -213,12 +213,18 @@ static InputLayer pick_layer(const InputSystem* system, bool hotkeys, bool drive
 
 // What puts a device on a port, now (`count`: nothing): START; the keyboard's
 // only while the game has the input (Enter picks things in the menus); a
-// mouse's click, on the game's picture.
+// mouse's click, on the game's picture, or anywhere while the frontend has the
+// mice grabbed, in the menus too (Andrés, 2026-12-27: "un clic cualquiera en
+// cualquier momento"): each is known by itself then.
 static InputAction join_action(const InputSystem* system, const InputDevice* device)
 {
     if (device->kind == InputDeviceKind::gamepad)
     {
         return InputAction::pad_start;
+    }
+    if (device->kind == InputDeviceKind::mouse && system->settings.mouse_grabbed)
+    {
+        return InputAction::mouse_left;
     }
     if (system->settings.ui_active)
     {
@@ -229,7 +235,7 @@ static InputAction join_action(const InputSystem* system, const InputDevice* dev
         return InputAction::pad_start;
     }
     bool on_picture = system->view_width > 1.0f && system->view_height > 1.0f;
-    if (on_picture && device->has_position && !system->settings.mouse_grabbed)
+    if (on_picture && device->has_position)
     {
         float x = device->position_x - system->view_x;
         float y = device->position_y - system->view_y;
