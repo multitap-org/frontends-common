@@ -5,6 +5,8 @@
 #include "input_bindings.h"
 #include "input_bindings_internal.h"
 
+#include <algorithm>
+
 // A controller's device (nullptr: no such controller, or its device is unknown).
 static const InputDevice* controller_device(const InputSystem* system, uint32_t controller)
 {
@@ -89,15 +91,25 @@ void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b)
 // Joining and leaving
 // ---------------------------------------------------------------------------
 
-// Free for START: nobody on it but mice (each goes with whoever plays there)
-// and devices put aside.
+// The keyboard's first player, while it shares port 1 (keyboard_shares_port1).
+static bool sharing_keyboard(const InputSystem* system, uint32_t controller)
+{
+    const InputDevice* device = controller_device(system, controller);
+    return system->settings.keyboard_shares_port1 && device != nullptr && device->kind == InputDeviceKind::keyboard &&
+           input_first_controller(system, device->id) == static_cast<int32_t>(controller);
+}
+
+// Free for START: nobody on it but mice (each goes with whoever plays there),
+// devices put aside and, on port 1, the keyboard that shares it.
 static bool port_free(const InputSystem* system, uint32_t port)
 {
     const std::vector<uint32_t>* members = &system->ports[port];
     for (size_t m = 0; m < members->size(); m++)
     {
         const InputDevice* device = controller_device(system, (*members)[m]);
-        if (device == nullptr || (device->kind != InputDeviceKind::mouse && !device->aside))
+        bool leaves_it_free = device != nullptr && (device->kind == InputDeviceKind::mouse || device->aside ||
+                                                    (port == 0 && sharing_keyboard(system, (*members)[m])));
+        if (!leaves_it_free)
         {
             return false;
         }
@@ -118,7 +130,7 @@ int32_t input_ports_next_free(const InputSystem* system, uint32_t from)
 }
 
 // START (a mouse: its click): the first free port, if it is on none (from the
-// device's join_from; join_beside, and a mouse: that port itself).
+// device's join_from; join_beside, a mouse and the sharing keyboard: that port itself).
 // INPUT_NO_PORT if none was free.
 int32_t input_ports_join_free(InputSystem* system, uint32_t controller)
 {
@@ -128,7 +140,12 @@ int32_t input_ports_join_free(InputSystem* system, uint32_t controller)
     }
     const InputDevice* device = controller_device(system, controller);
     uint32_t from = device != nullptr ? device->join_from : 0;
-    if (device != nullptr && (device->join_beside || device->kind == InputDeviceKind::mouse) && from < INPUT_PORT_COUNT)
+    bool     sharing = sharing_keyboard(system, controller);
+    if (device != nullptr && device->kind == InputDeviceKind::keyboard && system->settings.keyboard_shares_port1 && !sharing)
+    {
+        from = std::max(from, 1u);   // a split keyboard's other player: port 1 is the first one's
+    }
+    if (device != nullptr && (device->join_beside || device->kind == InputDeviceKind::mouse || sharing) && from < INPUT_PORT_COUNT)
     {
         system->ports[from].push_back(controller);
         return static_cast<int32_t>(from);

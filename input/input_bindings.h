@@ -23,6 +23,11 @@
 //     the keyboard and the touch pad included. The keyboard's START joins it
 //     only while the game has the input: in the menus Enter picks things. Its
 //     interface and hotkey keys always work.
+//   - With keyboard_shares_port1 (the default) the keyboard's first player and
+//     the first gamepad are one player's (Andrés, 2026-12-27): its START joins
+//     it to port 1, beside whoever plays there, and a port with only it still
+//     counts as free, so a gamepad's START joins it there. Without it, it takes
+//     a port of its own, as the others.
 //   - A mouse has no START: a click on the game's picture joins it to port 1,
 //     beside whoever plays there (it's the pointer of the same player), and it
 //     doesn't take the port: START still joins there. That click isn't the
@@ -219,6 +224,7 @@ enum class InputLayer
 
 struct InputSettings
 {
+    bool keyboard_shares_port1 = true;
     bool ui_active = false;   // the frontend's UI is up (a menu or a dialog): the INTERFACE layer
     // With ui_active: the keyboard's hotkeys fire without the modifier too
     // (piccolo's MAIN MENU), except a key that is also one of its interface
