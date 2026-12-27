@@ -351,12 +351,16 @@ static void layer_interface(const InputSystem* system, const InputController* co
         }
     }
     // The keyboard's hotkeys without the modifier, where the frontend
-    // allows it; never a key the interface uses.
-    if (keyboard && system->settings.keyboard_hotkeys_free && !system->suspended)
+    // allows it (FULLSCREEN always); never a key the interface uses.
+    if (keyboard && !system->suspended)
     {
         for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
         {
             InputAction hotkey = static_cast<InputAction>(a);
+            if (!system->settings.keyboard_hotkeys_free && hotkey != InputAction::hotkey_fullscreen)
+            {
+                continue;
+            }
             if (!held_by_own_source(controller, device, hotkey, InputAction::ui_up, InputAction::ui_reset) ||
                 gives_way(controller, device, hotkey, false))
             {

@@ -176,6 +176,7 @@ enum class InputAction
     hotkey_session,      // SHOW PLAYERS: who plays, for a moment (F12; no gamepad button by default)
     hotkey_slow_motion,  // held: the game at half its speed (nothing bound by default)
     hotkey_touch_controls,   // the on-screen gamepad shown or hidden, for this game (F6; no gamepad button by default)
+    hotkey_fullscreen,   // full screen or the window (F11; no gamepad button by default)
     count,
 };
 
@@ -239,6 +240,7 @@ struct InputSettings
     // With ui_active: the keyboard's hotkeys fire without the modifier too
     // (piccolo's MAIN MENU), except a key that is also one of its interface
     // keys (Escape, Enter...): the interface keeps it. Gamepads still need it.
+    // FULLSCREEN is always free: it is the window's, whatever is up in it.
     bool keyboard_hotkeys_free = false;
     // GAME FOCUS (the frontend's, keyboard only): the game has every key, the
     // keyboard fires no hotkey (with or without the modifier). Set it only
@@ -561,7 +563,7 @@ bool input_binding_takes_modifier(const InputBindingSet* set, InputAction action
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
 // Escape menu, F2 save, F3 slots, F4 load (with Shift, their undos), F5 ports, F7 screen manager, F8
-// screenshot, F9 the DVR, F10 statistics, F11 grab mouse, F12 the players, Space fast forward, Backspace rewind, Enter pause).
+// screenshot, F9 the DVR, F10 statistics, F11 fullscreen, F1 grab mouse, F12 the players, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
 // The defaults for a gamepad, by position (the RetroPad's SNES layout: B

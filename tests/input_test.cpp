@@ -385,6 +385,10 @@ static void test_keyboard_hotkeys_free()
     frame(system, 16, &out);
     check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_save_state)], "free: off, F2 alone is no hotkey in the UI");
     input_devices_set_code(&system->devices, keyboard, HID_F2, false);
+    input_devices_set_code(&system->devices, keyboard, 68, true);
+    frame(system, 24, &out);
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_fullscreen)], "free: off, FULLSCREEN is free all the same");
+    input_devices_set_code(&system->devices, keyboard, 68, false);
     frame(system, 32, &out);
 
     system->settings.keyboard_hotkeys_free = true;
@@ -1143,7 +1147,12 @@ static void test_menus_and_defaults()
           "defaults: SLOW MOTION has no key");
     check(input_is_bound(&keys, InputAction::hotkey_touch_controls, key_source(63)), "defaults: the touch controls are F6");
     check(input_action_parse("hotkey.touch_controls", &first) && first == InputAction::hotkey_touch_controls,
-          "actions: hotkey.touch_controls (the last)");
+          "actions: hotkey.touch_controls");
+    check(input_action_parse("hotkey.fullscreen", &first) && first == InputAction::hotkey_fullscreen,
+          "actions: hotkey.fullscreen (the last)");
+    check(input_is_bound(&keys, InputAction::hotkey_fullscreen, key_source(68)) &&
+              input_is_bound(&keys, InputAction::hotkey_grab_mouse, key_source(58)),
+          "defaults: FULLSCREEN is F11 and MOUSE GRAB F1");
     check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
