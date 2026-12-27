@@ -1969,6 +1969,11 @@ static void test_cursor()
     frame(system, 2000, &out);
     check(out.cursor_x[2] == 3276 && out.mouse_dx[2] == 32, "cursor: with two mice, motion moves each");
     check(out.cursor_x[0] == first_x, "cursor: ...and not the other's");
+    system->cursor_area[2].right = 0.5f;
+    input_devices_add_motion(&system->devices, second, 5000.0f, 0.0f);
+    frame(system, 2005, &out);
+    check(out.cursor_x[2] == 16383, "cursor: moving keeps it in its area");
+    system->cursor_area[2] = InputCursorArea{};
     system->settings.mouse_grabbed = false;
     input_devices_add_motion(&system->devices, second, 4.0f, 0.0f);
     frame(system, 2010, &out);

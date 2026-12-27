@@ -223,6 +223,15 @@ enum class InputLayer
     game,
 };
 
+// A part of the image, -1..1 across it: all of it by default.
+struct InputCursorArea
+{
+    float left = -1.0f;
+    float top = -1.0f;
+    float right = 1.0f;
+    float bottom = 1.0f;
+};
+
 struct InputSettings
 {
     bool keyboard_shares_port1 = true;
@@ -430,6 +439,7 @@ struct InputSystem
     float                        cursor_x[INPUT_PORT_COUNT] = {};
     float                        cursor_y[INPUT_PORT_COUNT] = {};
     bool                         cursor_off[INPUT_PORT_COUNT] = {};   // off the image (a mouse outside it)
+    InputCursorArea              cursor_area[INPUT_PORT_COUNT] = {};  // where moving it can take it (the frontend's)
     InputSettings                settings;
     InputCapture                 capture;
     // Nothing is routed (no actions, no RetroPad) while set: a controller is

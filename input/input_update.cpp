@@ -415,8 +415,9 @@ static void cursors_end_frame(InputSystem* system, const InputFrameSums* sums, I
         {
             float x = system->cursor_x[p] + sums->cursor_dx[p] / (view_width * 0.5f);
             float y = system->cursor_y[p] + sums->cursor_dy[p] / (view_height * 0.5f);
-            system->cursor_x[p] = x < -1.0f ? -1.0f : (x > 1.0f ? 1.0f : x);
-            system->cursor_y[p] = y < -1.0f ? -1.0f : (y > 1.0f ? 1.0f : y);
+            const InputCursorArea* area = &system->cursor_area[p];
+            system->cursor_x[p] = x < area->left ? area->left : (x > area->right ? area->right : x);
+            system->cursor_y[p] = y < area->top ? area->top : (y > area->bottom ? area->bottom : y);
             system->cursor_off[p] = false;
         }
         float cx = system->cursor_x[p] < -1.0f ? -1.0f : (system->cursor_x[p] > 1.0f ? 1.0f : system->cursor_x[p]);
