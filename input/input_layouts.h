@@ -45,6 +45,9 @@
 //   guide = HOME
 //   leftstick = LS
 //   rightstick = RS
+//
+// A layout with [touch] and no [labels] (a touch pad only one) has the buttons
+// of [touch], so it can be drawn too.
 
 #include <cstdint>
 #include <string>

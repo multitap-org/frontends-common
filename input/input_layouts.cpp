@@ -79,6 +79,46 @@ static void names(const char* text, std::vector<std::string>* out)
     }
 }
 
+// A touch pad only layout names no control: its buttons are [touch]'s ("b:B
+// a:A", RetroPad button : letter), in the places the RetroPad gives them. Not
+// a keypad's keys or a second d-pad's: those only borrow the RetroPad's buttons.
+static void labels_from_touch(InputLayout* layout)
+{
+    struct RetroPadPlace
+    {
+        const char*     name;
+        InputMapControl control;
+    };
+    static const RetroPadPlace PLACES[] = {
+        {"b", InputMapControl::south},           {"a", InputMapControl::east},
+        {"y", InputMapControl::west},            {"x", InputMapControl::north},
+        {"l", InputMapControl::left_shoulder},   {"r", InputMapControl::right_shoulder},
+        {"l2", InputMapControl::left_trigger},   {"r2", InputMapControl::right_trigger},
+        {"select", InputMapControl::back},       {"start", InputMapControl::start},
+    };
+    for (size_t t = 0; t < layout->touch.size(); t++)
+    {
+        const std::string* key = &layout->touch[t].key;
+        if (*key != "buttons" && *key != "left" && *key != "right" && *key != "middle")
+        {
+            continue;
+        }
+        std::vector<std::string> buttons;
+        words(layout->touch[t].value.c_str(), &buttons);
+        for (size_t b = 0; b < buttons.size(); b++)
+        {
+            size_t colon = buttons[b].find(':');
+            for (size_t p = 0; colon != std::string::npos && p < sizeof(PLACES) / sizeof(PLACES[0]); p++)
+            {
+                if (buttons[b].compare(0, colon, PLACES[p].name) == 0)
+                {
+                    layout->labels[static_cast<uint32_t>(PLACES[p].control)] = buttons[b].substr(colon + 1);
+                }
+            }
+        }
+    }
+}
+
 bool input_layouts_add(InputLayouts* layouts, const char* maker, const char* model, const SettingsFile* file)
 {
     InputLayout layout = {};
@@ -117,6 +157,10 @@ bool input_layouts_add(InputLayouts* layouts, const char* maker, const char* mod
         InputMapControl control = static_cast<InputMapControl>(c);
         const char* label = labelled(control) ? settings_file_get(file, "labels", input_map_control_sdl_name(control)) : nullptr;
         layout.labels[c] = label != nullptr ? label : "";
+    }
+    if (settings_file_find_section(file, "labels") < 0)
+    {
+        labels_from_touch(&layout);
     }
     for (size_t l = 0; l < layouts->layouts.size(); l++)
     {

@@ -1971,6 +1971,21 @@ static void test_layouts()
           "layouts: no sticks, a d-pad");
     check(genesis != nullptr && genesis->six_face && !layouts.layouts[0].six_face, "layouts: a six-button face");
     check(!input_layout_has(&layouts.layouts[0], InputMapControl::right_paddle1), "layouts: extras aren't on a layout");
+
+    // A touch pad only one: its buttons come from [touch], but not a keypad's.
+    static const char COLECO[] =
+        "[layout]\nname = COLECO\npad = no\nsticks = 0\n"
+        "[touch]\nface = two\nbuttons = b:L a:R\nkeypad = y:1 x:2\nmiddle = start:RUN\n";
+    SettingsFile touch_file = {};
+    settings_file_parse(&touch_file, COLECO, sizeof(COLECO) - 1, "test");
+    input_layouts_add(&layouts, "Coleco", "coleco", &touch_file);
+    const InputLayout* coleco = input_layouts_find(&layouts, "Coleco/coleco");
+    check(coleco != nullptr && input_layout_has(coleco, InputMapControl::south) && input_layout_has(coleco, InputMapControl::east) &&
+              input_layout_has(coleco, InputMapControl::start) &&
+              coleco->labels[static_cast<uint32_t>(InputMapControl::south)] == "L",
+          "layouts: a touch pad only one has its touch buttons");
+    check(coleco != nullptr && !input_layout_has(coleco, InputMapControl::west) && !input_layout_has(coleco, InputMapControl::back),
+          "layouts: ...not the keypad's, or one it doesn't name");
 }
 
 static void test_pad_positions()
