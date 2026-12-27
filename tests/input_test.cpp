@@ -1952,12 +1952,27 @@ static void test_cursor()
     check(input_numbered_label(&phones, 0) == "Phone 1" && input_numbered_label(&phones, 1) == "Phone 2" &&
               input_numbered_label(&phones, 2) == "Phone 3",
           "names: a number a name already has is skipped");
+    // Grabbed, they are told apart: the second's click joins its own port
+    // wherever the window's pointer was, and each moves its own cursor.
     input_leave(system, 2);
-    input_port_add(system, 2, 2);
+    system->settings.mouse_grabbed = true;
+    input_devices_find(&system->devices, second)->join_from = 2;
+    input_devices_set_position(&system->devices, second, 1.0f, 1.0f);   // off the image
+    input_devices_set_code(&system->devices, second, static_cast<uint32_t>(InputMouseButton::left), true);
+    frame(system, 1980, &out);
+    check(out.joined_port == 2 && input_port_has(system, 2, 2), "cursor: grabbed, a second mouse's click joins its port");
+    input_devices_set_code(&system->devices, second, static_cast<uint32_t>(InputMouseButton::left), false);
+    frame(system, 1990, &out);
+    int16_t first_x = out.cursor_x[0];
     input_devices_add_motion(&system->devices, second, 32.0f, 0.0f);
     input_devices_set_position(&system->devices, second, 420.0f, 290.0f);
     frame(system, 2000, &out);
     check(out.cursor_x[2] == 3276 && out.mouse_dx[2] == 32, "cursor: with two mice, motion moves each");
+    check(out.cursor_x[0] == first_x, "cursor: ...and not the other's");
+    system->settings.mouse_grabbed = false;
+    input_devices_add_motion(&system->devices, second, 4.0f, 0.0f);
+    frame(system, 2010, &out);
+    check(out.cursor_x[2] == 0, "cursor: free again, the one that moves is where the pointer is");
 
     // Text form; a mouse button is taken once held (a click may be for the window).
     InputSource parsed = {};

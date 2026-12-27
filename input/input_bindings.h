@@ -28,9 +28,10 @@
 //     it to port 1, beside whoever plays there, and a port with only it still
 //     counts as free, so a gamepad's START joins it there. Without it, it takes
 //     a port of its own, as the others.
-//   - A mouse has no START: a click on the game's picture joins it to port 1,
-//     beside whoever plays there (it's the pointer of the same player), and it
-//     doesn't take the port: START still joins there. That click isn't the
+//   - A mouse has no START: a click on the game's picture joins it to port 1
+//     (its device's join_from: another mouse, another port), beside whoever
+//     plays there (it's the pointer of the same player), and it doesn't take
+//     the port: START still joins there. That click isn't the
 //     game's either.
 //   - GUI (Andrés, 2026-12-15): the gamepads that drive the UI (interface
 //     actions) and fire hotkeys, apart from the ports: which port a pad
@@ -148,7 +149,7 @@ enum class InputAction
     hotkey_save_state,
     hotkey_load_state,
     hotkey_fast_forward,
-    hotkey_grab_mouse,   // lets go of a grabbed mouse (or grabs it again)
+    hotkey_grab_mouse,   // lets go of a grabbed mouse, or grabs it
     hotkey_ports,        // the frontend's ports board: who plays on which port, pads moved between them
     hotkey_pause,        // pause / resume the game (the frontend's USER pause)
     hotkey_rewind,       // held: the game rewinds (Backspace; no gamepad button by default)
@@ -234,6 +235,10 @@ struct InputSettings
     // keyboard fires no hotkey (with or without the modifier). Set it only
     // while the game has the keyboard.
     bool keyboard_game_focus = false;
+    // The frontend has the mouse grabbed: only then the system tells several
+    // mice apart, and none has a place on the window: each moves its own
+    // port's cursor from where it is.
+    bool mouse_grabbed = false;
     uint64_t hold_ms = 500;     // binding: how long a gamepad's control must be held to be taken
 };
 

@@ -338,7 +338,8 @@ static void turbo_update(InputSystem* system, InputController* controller, uint3
 // ---------------------------------------------------------------------------
 
 // A controller's part of a port's cursor this frame: a mouse's motion (and
-// position, if it is the only mouse), the cursor actions (a stick: full
+// position, if it is the only mouse, or the pointer is free and it is the one
+// that moved: outside a grab several are one to the system), the cursor actions (a stick: full
 // push crosses the image in about a second, slower near the center), and the
 // mouse / lightgun buttons.
 static void cursor_step(const InputSystem* system, const InputController* controller, const InputDevice* device,
@@ -349,7 +350,9 @@ static void cursor_step(const InputSystem* system, const InputController* contro
     {
         *dx += device->motion_x;
         *dy += device->motion_y;
-        if (mice == 1 && device->has_position && system->view_width > 1.0f && system->view_height > 1.0f)
+        bool moved = device->motion_x != 0.0f || device->motion_y != 0.0f;
+        bool placed = mice == 1 || (!system->settings.mouse_grabbed && moved);
+        if (placed && device->has_position && system->view_width > 1.0f && system->view_height > 1.0f)
         {
             *absolute = true;
             *ax = (device->position_x - system->view_x) / system->view_width * 2.0f - 1.0f;

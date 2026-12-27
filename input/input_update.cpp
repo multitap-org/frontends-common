@@ -229,7 +229,7 @@ static InputAction join_action(const InputSystem* system, const InputDevice* dev
         return InputAction::pad_start;
     }
     bool on_picture = system->view_width > 1.0f && system->view_height > 1.0f;
-    if (on_picture && device->has_position)
+    if (on_picture && device->has_position && !system->settings.mouse_grabbed)
     {
         float x = device->position_x - system->view_x;
         float y = device->position_y - system->view_y;
@@ -396,7 +396,7 @@ static void keyboard_direct_hotkeys(const InputController* controller, const Inp
 // Cursors
 // ---------------------------------------------------------------------------
 
-// The cursors: placed by a lone mouse, else moved; kept on the image
+// The cursors: placed by a mouse with a place on the window, else moved; kept on the image
 // when moved (a mouse outside it puts it off: a lightgun's reload).
 static void cursors_end_frame(InputSystem* system, const InputFrameSums* sums, InputFrame* frame)
 {
