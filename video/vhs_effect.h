@@ -14,6 +14,7 @@
 //   REWIND        a worn tape: the color runs, lines shake, parts slip.
 //   FAST FORWARD  the same tape, softer (it may stay on for long).
 //   SLOW MOTION   as FAST FORWARD, its torn line crossing slowly.
+//   PLAY          the same as SLOW MOTION: a recording being watched (piccolo's DVR).
 
 #include <cstdint>
 
@@ -32,6 +33,7 @@ enum class VhsMode
     rewind,
     fast_forward,
     slow_motion,
+    play,
 };
 
 struct VhsEffect
@@ -74,7 +76,7 @@ struct VhsEffect
 void vhs_effect_start(VhsEffect* effect, VhsMode mode, uint64_t now_ms);
 
 // Every frame, for the modes that last while something does (RECONNECTING,
-// REWIND, FAST FORWARD, SLOW MOTION): comes in when `held` starts, goes when it ends.
+// REWIND, FAST FORWARD, SLOW MOTION, PLAY): comes in when `held` starts, goes when it ends.
 // Another mode playing is left alone when `held` is false.
 void vhs_effect_hold(VhsEffect* effect, VhsMode mode, bool held, uint64_t now_ms);
 

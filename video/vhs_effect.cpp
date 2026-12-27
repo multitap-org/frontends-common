@@ -12,7 +12,7 @@ constexpr float BEAM_DARK = 0.55f;
 constexpr float BEAM_START = -0.1f;     // above the picture
 constexpr float BEAM_END = 1.45f;       // its trail has left too
 constexpr float BARS_ALPHA = 0.9f;
-constexpr float SOFT_LEVEL = 0.45f;     // FAST FORWARD's and SLOW MOTION's tape against REWIND's
+constexpr float SOFT_LEVEL = 0.45f;     // the other tapes against REWIND's
 constexpr float FORWARD_TEAR = 0.57f;   // their torn line, heights a second
 constexpr float SLOW_TEAR = 0.14f;
 constexpr uint64_t SETTLE_MS = 4000;    // CONNECTING's marker goes to the middle and stays
@@ -289,7 +289,8 @@ bool vhs_effect_update(VhsEffect* effect, uint64_t now_ms, VhsParams* params)
 
     params->level = effect->level;
     params->seed = static_cast<float>((ms / FRAME_MS) % 256);
-    if (effect->mode == VhsMode::rewind || effect->mode == VhsMode::fast_forward || effect->mode == VhsMode::slow_motion)
+    if (effect->mode == VhsMode::rewind || effect->mode == VhsMode::fast_forward || effect->mode == VhsMode::slow_motion ||
+        effect->mode == VhsMode::play)
     {
         tape_params(effect, ms, params);
         return true;
