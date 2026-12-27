@@ -389,6 +389,10 @@ static void test_keyboard_hotkeys_free()
     frame(system, 24, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_fullscreen)], "free: off, FULLSCREEN is free all the same");
     input_devices_set_code(&system->devices, keyboard, 68, false);
+    input_devices_set_code(&system->devices, keyboard, 58, true);
+    frame(system, 28, &out);
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_grab_mouse)], "free: off, MOUSE GRAB too");
+    input_devices_set_code(&system->devices, keyboard, 58, false);
     frame(system, 32, &out);
 
     system->settings.keyboard_hotkeys_free = true;
