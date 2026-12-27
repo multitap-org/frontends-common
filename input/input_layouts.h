@@ -27,6 +27,7 @@
 //   extensions = sfc smc            ...else for the games it's the controller of
 //   cores = snes9x bsnes            ...else for these cores (a bin, cue, chd or zip says nothing)
 //   pad = no                        only a touch pad STYLE: nobody maps a real one
+//   picture = gb                    drawn as this console, not as a pad (retroui pad_picture.h has them)
 //
 //   [touch]                         the touch pad's buttons and places for it (retroui
 //                                   pad_arrangement.h); none = the RetroPad's places
@@ -47,7 +48,9 @@
 //   rightstick = RS
 //
 // A layout with [touch] and no [labels] (a touch pad only one) has the buttons
-// of [touch], so it can be drawn too.
+// of [touch], so it can be drawn too. One with `pad = no` and no [touch] is only
+// a drawing (a Game Boy, whose STYLE is the NES's): input_layouts_picture_for
+// is the one that finds it.
 
 #include <cstdint>
 #include <string>
@@ -67,6 +70,8 @@ struct InputLayout
     uint32_t                 sticks = 2;
     bool                     six_face = false;   // face = six: A B C below, X Y Z above (Genesis, Saturn)
     bool                     touch_only = false;  // pad = no
+    bool                     drawing_only = false;   // ...and no [touch]: neither a STYLE nor a pad to map
+    std::string              picture;             // picture = ...: the console it is drawn as ("" a pad)
     std::vector<SettingsFileEntry> touch;         // [touch], as it is in the file: retroui's pad_arrangement_set reads it
     std::vector<std::string> controllers;         // controllers = ...: the cores' names for it
     std::vector<std::string> cores;               // cores = ...: their short names
@@ -106,6 +111,10 @@ const InputLayout* input_layouts_for_core(const InputLayouts* layouts, const cha
 // The same core: its short name (its file's: genesis_plus_gx, melondsds). Case,
 // spaces, _ and - don't matter: "genesis plus gx" is too.
 bool input_same_core(const char* a, const char* b);
+
+// The first layout drawn as a console (its `picture`) that lists this game file
+// extension, else (nullptr or "" for either: not asked) this core; or nullptr.
+const InputLayout* input_layouts_picture_for(const InputLayouts* layouts, const char* extension, const char* core);
 
 // The first layout listing this SDL type name ("ps5"...), or nullptr.
 const InputLayout* input_layouts_for_type(const InputLayouts* layouts, const char* sdl_type);

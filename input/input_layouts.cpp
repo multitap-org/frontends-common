@@ -142,6 +142,9 @@ bool input_layouts_add(InputLayouts* layouts, const char* maker, const char* mod
     {
         layout.touch.push_back(file->sections[static_cast<size_t>(touch)].entries[e]);
     }
+    layout.drawing_only = layout.touch_only && layout.touch.empty();
+    const char* picture = settings_file_get(file, "layout", "picture");
+    layout.picture = picture != nullptr ? picture : "";
     const char* dpad = settings_file_get(file, "layout", "dpad");
     layout.dpad = dpad == nullptr || std::strcmp(dpad, "no") != 0;
     const char* face = settings_file_get(file, "layout", "face");
@@ -293,16 +296,38 @@ const InputLayout* input_layouts_for_controller(const InputLayouts* layouts, con
     return nullptr;
 }
 
+static bool lists_core(const InputLayout* layout, const char* core)
+{
+    for (size_t c = 0; core != nullptr && core[0] != '\0' && c < layout->cores.size(); c++)
+    {
+        if (input_same_core(layout->cores[c].c_str(), core))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool lists_extension(const InputLayout* layout, const char* extension)
+{
+    for (size_t e = 0; extension != nullptr && extension[0] != '\0' && e < layout->extensions.size(); e++)
+    {
+        if (layout->extensions[e] == extension)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 const InputLayout* input_layouts_for_core(const InputLayouts* layouts, const char* core)
 {
-    for (size_t l = 0; core != nullptr && core[0] != '\0' && l < layouts->layouts.size(); l++)
+    for (size_t l = 0; l < layouts->layouts.size(); l++)
     {
-        for (size_t c = 0; c < layouts->layouts[l].cores.size(); c++)
+        const InputLayout* layout = &layouts->layouts[l];
+        if (!layout->drawing_only && lists_core(layout, core))
         {
-            if (input_same_core(layouts->layouts[l].cores[c].c_str(), core))
-            {
-                return &layouts->layouts[l];
-            }
+            return layout;
         }
     }
     return nullptr;
@@ -310,17 +335,37 @@ const InputLayout* input_layouts_for_core(const InputLayouts* layouts, const cha
 
 const InputLayout* input_layouts_for_extension(const InputLayouts* layouts, const char* extension)
 {
-    for (size_t l = 0; extension != nullptr && extension[0] != '\0' && l < layouts->layouts.size(); l++)
+    for (size_t l = 0; l < layouts->layouts.size(); l++)
     {
-        for (size_t e = 0; e < layouts->layouts[l].extensions.size(); e++)
+        const InputLayout* layout = &layouts->layouts[l];
+        if (!layout->drawing_only && lists_extension(layout, extension))
         {
-            if (layouts->layouts[l].extensions[e] == extension)
-            {
-                return &layouts->layouts[l];
-            }
+            return layout;
         }
     }
     return nullptr;
+}
+
+const InputLayout* input_layouts_picture_for(const InputLayouts* layouts, const char* extension, const char* core)
+{
+    const InputLayout* by_core = nullptr;
+    for (size_t l = 0; l < layouts->layouts.size(); l++)
+    {
+        const InputLayout* layout = &layouts->layouts[l];
+        if (layout->picture.empty())
+        {
+            continue;
+        }
+        if (lists_extension(layout, extension))
+        {
+            return layout;
+        }
+        if (by_core == nullptr && lists_core(layout, core))
+        {
+            by_core = layout;
+        }
+    }
+    return by_core;
 }
 
 const InputLayout* input_layouts_for_type(const InputLayouts* layouts, const char* sdl_type)

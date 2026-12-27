@@ -1986,6 +1986,21 @@ static void test_layouts()
           "layouts: a touch pad only one has its touch buttons");
     check(coleco != nullptr && !input_layout_has(coleco, InputMapControl::west) && !input_layout_has(coleco, InputMapControl::back),
           "layouts: ...not the keypad's, or one it doesn't name");
+
+    // Only a drawing: found for its games and cores by the call for drawings, not by STYLE's.
+    static const char HANDHELD[] =
+        "[layout]\nname = HANDHELD\npad = no\npicture = gb\nextensions = gen gb\ncores = genesis_plus_gx handy\n"
+        "[labels]\na = B\nb = A\n";
+    SettingsFile drawing_file = {};
+    settings_file_parse(&drawing_file, HANDHELD, sizeof(HANDHELD) - 1, "test");
+    input_layouts_add(&layouts, "Any", "handheld", &drawing_file);
+    const InputLayout* handheld = input_layouts_find(&layouts, "Any/handheld");
+    check(handheld != nullptr && handheld->drawing_only && handheld->picture == "gb", "layouts: only a drawing");
+    check(input_layouts_for_extension(&layouts, "gb") == nullptr && input_layouts_for_core(&layouts, "handy") == nullptr,
+          "layouts: a drawing isn't a STYLE");
+    check(input_layouts_picture_for(&layouts, "gb", nullptr) == handheld && input_layouts_picture_for(&layouts, "", "handy") == handheld,
+          "layouts: a drawing by its games, and by its cores");
+    check(input_layouts_picture_for(&layouts, "sfc", nullptr) == nullptr, "layouts: no drawing: nothing");
 }
 
 static void test_pad_positions()
