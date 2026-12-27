@@ -67,9 +67,40 @@ async function multitap_storage_read_folder(handle, relative) {
 //   name        the frontend's folder name (app_storage_init's folder_name)
 //   opfs_folder its folder on OPFS ('' = the root)
 //   skipped     top-level names never kept (cache/: made again when needed)
+// ?volatile: what the page itself remembers (localStorage: the theme, the
+// language, the HUD, the pad's options) lives in memory too, as soon as this
+// file loads, so nothing from that visit is kept and nothing kept is changed.
+function multitap_storage_volatile() {
+  return new URLSearchParams(location.search).has('volatile');
+}
+
+if (multitap_storage_volatile()) {
+  const kept = new Map();
+  const memory = {
+    getItem: function (key) { return kept.has(String(key)) ? kept.get(String(key)) : null; },
+    setItem: function (key, value) { kept.set(String(key), String(value)); },
+    removeItem: function (key) { kept.delete(String(key)); },
+    clear: function () { kept.clear(); },
+    key: function (index) { return Array.from(kept.keys())[index] ?? null; },
+    get length() { return kept.size; },
+  };
+  try {
+    Object.defineProperty(window, 'localStorage', { value: memory, configurable: true });
+  } catch (error) {
+    console.log('Storage: localStorage stays the browser\'s (' + error.message + ')');
+  }
+}
+
 async function multitap_storage_read(name, opfs_folder, skipped) {
   multitap_storage.folder = MULTITAP_DATA + '/' + name;
   multitap_storage.skipped = skipped;
+  // ?volatile (get-piccolo.app's TRY NOW): the frontend starts as new and
+  // keeps nothing, neither reading the folder on OPFS nor writing to it.
+  if (multitap_storage_volatile()) {
+    console.log('Storage: nothing is kept on this page (?volatile)');
+    multitap_storage.root = null;
+    return;
+  }
   try {
     let root = await navigator.storage.getDirectory();
     if (opfs_folder !== '') {
