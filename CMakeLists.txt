@@ -666,6 +666,9 @@ if(MULTITAP_BUILD_TESTS)
     frontends_common_test(input_sdl_mapping frontend_common)
     add_test(NAME frontend_input_sdl_mapping COMMAND frontend_input_sdl_mapping_test)
 
+    frontends_common_test(input_sdl_mouse frontend_common)
+    add_test(NAME frontend_input_sdl_mouse COMMAND frontend_input_sdl_mouse_test)
+
     frontends_common_test(window_size frontend_common)
     add_test(NAME frontend_window_size COMMAND frontend_window_size_test)
     set_tests_properties(frontend_window_size PROPERTIES

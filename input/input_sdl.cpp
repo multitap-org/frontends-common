@@ -228,7 +228,7 @@ static void remove_gamepad(InputSdl* sdl, InputSystem* system, SDL_JoystickID id
     }
 }
 
-// The device of a mouse by SDL's id, added the first time it is seen.
+// The device of a mouse by SDL's id, added the first time it sends input.
 // (Touch and pen pretend to be a mouse too: not this.)
 // SDL's id for events no one mouse owns (SDL_mouse.c's SDL_GLOBAL_MOUSE_ID: not public).
 constexpr SDL_MouseID GLOBAL_MOUSE_ID = 0;
@@ -299,6 +299,13 @@ static void remove_mouse(InputSdl* sdl, InputSystem* system, SDL_MouseID which)
             sdl->mice.erase(sdl->mice.begin() + static_cast<long>(m));
             return;
         }
+    }
+    // One known only by the global id (it never moved in relative mode): gone
+    // with the last mouse there was.
+    if (sdl->mice.size() == 1 && sdl->mice[0].which == GLOBAL_MOUSE_ID && !SDL_HasMouse())
+    {
+        input_devices_disconnect(&system->devices, sdl->mice[0].device);
+        sdl->mice.clear();
     }
 }
 
@@ -391,7 +398,10 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
         }
         break;
     case SDL_EVENT_MOUSE_ADDED:
-        mouse_device(sdl, system, event->mdevice.which);
+        // Not listed yet: a mouse comes in with its first move, button or wheel.
+        // Windows announces one for every HID interface that says it's a mouse
+        // (keyboards, receivers, touch pads), and PORT MANAGER showed MOUSE 2 to
+        // 5 that never moved (Andrés, 2026-12-26).
         break;
     case SDL_EVENT_MOUSE_REMOVED:
         remove_mouse(sdl, system, event->mdevice.which);

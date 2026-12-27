@@ -2,7 +2,7 @@
 
 // The SDL side of the input router: the keyboard (all keyboards as one
 // device; its controllers come from its profiles, a split keyboard, else one
-// with the default keys), each mouse and every gamepad SDL sees (each with a
+// with the default keys), each mouse once it sends input and every gamepad SDL sees (each with a
 // controller from its profile, else the default layout, by position), fed
 // into an InputSystem from SDL events. Rumble and raw-joystick presses (for
 // controllers SDL doesn't know as gamepads) live here too.
