@@ -34,6 +34,28 @@ struct InputNetPad
     uint32_t last_frame = 0;     // the newest state applied
 };
 
+// A peer's pointer on the picture it is streamed (net_input.h, type 4). Not a
+// device of the router's: its place is on that picture, not on the window, so
+// the frontend takes it (input_net_take_pointer) for the port its pad plays on.
+struct InputNetPointer
+{
+    NetPointerState now = {};       // the newest state applied
+    NetPointerState tap = {};       // where the last press went down
+    uint16_t        tapped = 0;     // went down since it was last taken (a tap inside one frame counts)
+    float           motion_x = 0.0f;   // since it was last taken, in pictures
+    float           motion_y = 0.0f;
+};
+
+// ...as the frontend takes it.
+struct InputNetCursor
+{
+    int16_t  x = 0;         // -32767..32767 across the picture
+    int16_t  y = 0;
+    uint16_t buttons = 0;   // NetPointerButton bits
+    int16_t  dx = 0;        // moved, in the picture's pixels
+    int16_t  dy = 0;
+};
+
 // Where a peer's pads join and what they may drive (input_net_set_join).
 struct InputNetJoin
 {
@@ -45,6 +67,7 @@ struct InputNetJoin
 struct InputNet
 {
     InputNetPad  pads[NET_MAX_PEERS][NET_INPUT_MAX_PADS];
+    InputNetPointer pointers[NET_MAX_PEERS] = {};
     bool         hotkeys[NET_MAX_PEERS] = {};   // the peer's pads may use the game's hotkeys
     InputNetJoin join[NET_MAX_PEERS] = {};
     bool         silent[NET_MAX_PEERS] = {};    // nothing heard from it for a while: its pads at rest
@@ -54,6 +77,10 @@ struct InputNet
 // `name` what it's called (the paired device's name).
 void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const uint8_t* key, const char* name,
                        const uint8_t* data, size_t size);
+
+// The peer's pointer for this loop, on a picture of `width` x `height` pixels;
+// its taps and motion are forgotten. False: it isn't on the picture.
+bool input_net_take_pointer(InputNet* net, uint32_t peer, uint32_t width, uint32_t height, InputNetCursor* cursor);
 
 // Whether this peer's pads may use the game's hotkeys on port 1 (SAVE / LOAD
 // STATE, FAST FORWARD): the same actions need STREAM access as messages

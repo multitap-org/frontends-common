@@ -23,6 +23,13 @@
 // right y (-32767..32767). Per-port RetroPad frames, as rollback netplay will
 // send. A pad index is one pad whatever the type: a phone may switch.
 //
+// Type 4 (pointer; 3 is net_speed.h's): a finger or a mouse on the picture the
+// host streams (the DS's touch screen, a core's mouse or lightgun). Laid out
+// as type 2, pad index 0: buttons are NetPointerButton bits and, in the top
+// bit, whether it is on the picture; left x and y are the place, -32767..32767
+// across the picture; the right stick rests. It plays where the device's pad
+// does. Hosts from before it drop it.
+//
 // Every packet repeats the last few states: a lost packet costs nothing,
 // and a press and release between two packets (a tap) still reaches the
 // host, which applies the states it hasn't seen yet, oldest first.
@@ -38,6 +45,7 @@ constexpr size_t   NET_INPUT_STATE_SIZE = 4 + 4 + 2 * NET_INPUT_AXES;
 constexpr size_t   NET_INPUT_MAX_PACKET = 3 + NET_INPUT_HISTORY * NET_INPUT_STATE_SIZE;
 constexpr uint8_t  NET_INPUT_TYPE_RETROPAD = 2;
 constexpr size_t   NET_RETROPAD_STATE_SIZE = 4 + 2 + 2 * 4;
+constexpr uint8_t  NET_INPUT_TYPE_POINTER = 4;
 
 struct NetPadState
 {
@@ -81,3 +89,25 @@ size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const Net
                                size_t capacity);
 bool   net_input_read_retropad(const uint8_t* data, size_t size, uint8_t* pad, NetRetroPadState* states,
                                uint32_t* count);
+
+// NetPointerState::buttons bits.
+enum class NetPointerButton
+{
+    left,     // a finger's touch too
+    right,
+    middle,
+    count,
+};
+
+struct NetPointerState
+{
+    uint32_t frame = 0;     // the sender's counter, one per state sent
+    bool     on = false;    // on the picture; the rest is 0 otherwise
+    int16_t  x = 0;         // -32767..32767 across it
+    int16_t  y = 0;
+    uint16_t buttons = 0;   // bit n = NetPointerButton n held
+};
+
+// The same for pointer packets (type 4).
+size_t net_input_push_pointer(NetRetroPadSender* sender, const NetPointerState* state, uint8_t* out, size_t capacity);
+bool   net_input_read_pointer(const uint8_t* data, size_t size, NetPointerState* states, uint32_t* count);
