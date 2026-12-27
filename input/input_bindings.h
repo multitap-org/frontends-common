@@ -19,18 +19,21 @@
 //     free: it stays out), in the UI or in a game. The press that joins is
 //     not passed on. The frontend can add and remove members by hand
 //     (input_port_add / input_port_remove), on any port.
-//   - With keyboard_shares_port1 (the default) the keyboard's first player
-//     is put on port 1 (at start, and after input_leave_all), an ordinary
-//     member from then on; a port with only it still counts as free, so the
-//     first gamepad's START joins it there. Without it, it joins with START
-//     like the others. The keyboard's interface and hotkey keys always work.
+//   - Nobody is on a port without pressing something (Andrés, 2026-12-27),
+//     the keyboard and the touch pad included. The keyboard's START joins it
+//     only while the game has the input: in the menus Enter picks things. Its
+//     interface and hotkey keys always work.
+//   - A mouse has no START: a click on the game's picture joins it to port 1,
+//     beside whoever plays there (it's the pointer of the same player), and it
+//     doesn't take the port: START still joins there. That click isn't the
+//     game's either.
 //   - GUI (Andrés, 2026-12-15): the gamepads that drive the UI (interface
 //     actions) and fire hotkeys, apart from the ports: which port a pad
 //     plays never decides it. By default the first gamepad used (any
 //     action pressed while no connected gamepad is in GUI) joins it; several
 //     may be in it; it is never left without one while a GUI gamepad is
-//     connected (input_gui_set refuses the last). The keyboard and the
-//     devices that share port 1 (the touch pad) always drive the UI; a
+//     connected (input_gui_set refuses the last). The keyboard and
+//     the touch pad (screen_pad) always drive the UI; a
 //     remote (game_only) pad never does. Kept for the session only (by
 //     controller: two pads of one model share a profile id, so input.cfg
 //     couldn't tell which one was in GUI).
@@ -216,7 +219,6 @@ enum class InputLayer
 
 struct InputSettings
 {
-    bool keyboard_shares_port1 = true;
     bool ui_active = false;   // the frontend's UI is up (a menu or a dialog): the INTERFACE layer
     // With ui_active: the keyboard's hotkeys fire without the modifier too
     // (piccolo's MAIN MENU), except a key that is also one of its interface
@@ -268,7 +270,6 @@ struct InputController
     InputHotkeyMode hotkey_mode = InputHotkeyMode::hold;
 
     // Kept between frames by input_update().
-    bool       shared_seated = false;   // its device shares_port1 and it was put on port 1 (once: a move stays)
     bool       gui = false;             // in GUI: drives the UI (a local gamepad's; input_gui_*)
     bool       last_ports[INPUT_PORT_COUNT] = {};    // the ports it was on when its device went away
     // Set to DISABLED by hand (PORT MANAGER, input_controller_disable): START
@@ -408,8 +409,6 @@ struct InputSystem
     std::string turbo_game;
     uint32_t    port_devices[INPUT_PORT_COUNT] = {1, 1, 1, 1, 1, 1, 1, 1};   // 1 = the libretro joypad
     std::vector<uint32_t>        ports[INPUT_PORT_COUNT];   // each port's members (controller indexes), in the order they came
-    bool                         keyboard_seated = false;   // the keyboard was put on port 1 for keyboard_shares_port1
-    bool                         mouse_seated = false;      // the first mouse was put on port 1 (always)
     // Where the game's image is in the window (pixels; width 0 = not shown):
     // a mouse's position maps onto it, and a stick moves the cursor across it.
     float                        view_x = 0.0f;

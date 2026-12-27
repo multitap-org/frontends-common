@@ -29,7 +29,6 @@ const char* input_controller_profile_id_text(const InputSystem* system, uint32_t
 
 // input_ports.cpp
 int32_t input_ports_join_free(InputSystem* system, uint32_t controller);
-void    input_ports_seat(InputSystem* system);
 void    input_ports_forget_turbos(InputSystem* system);
 void    input_ports_follow_devices(InputSystem* system, InputFrame* frame);
 

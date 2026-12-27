@@ -64,10 +64,9 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
 void input_net_set_hotkeys(InputNet* net, InputSystem* system, uint32_t peer, bool allowed);
 
 // Where this peer's pads go on START and whether they may drive the
-// interface (Andrés, 2026-12-16): the owner's own device on port 1 beside
-// whoever plays there, with the interface; its other devices and invited
-// guests on the first free port from 2, game only. The frontend decides who
-// is who; this applies it to the peer's pads, now and as they plug in.
+// interface (Andrés, 2026-12-27): the owner's own devices on the first free
+// port, as anybody here, one of them with the interface; invited guests from
+// port 2, game only. The frontend decides who is who; this applies it to the peer's pads, now and as they plug in.
 // Default (until set): the first free port from 1, game only.
 void input_net_set_join(InputNet* net, InputSystem* system, uint32_t peer, const InputNetJoin* join);
 

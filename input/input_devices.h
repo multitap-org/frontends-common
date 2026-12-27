@@ -143,11 +143,13 @@ struct InputDevice
     // The user's word on it: auto = ignored only if it looks fake.
     InputIgnore ignore = InputIgnore::automatic;
 
-    // On port 1 from the moment it's there, as the mouse is (and the keyboard
-    // with keyboard_shares_port1), and not counted there for START: a gamepad
-    // that joins later still gets port 1, only more gamepads go to 2, 3, 4
-    // (Andrés, 2026-11-21). Set for piccolo's touch pad.
-    bool    shares_port1 = false;
+    // The frontend's own pad on the screen (piccolo's touch pad, the browser
+    // page's): it always drives the interface, and is never in GUI. It joins a
+    // port with its START, as any other (Andrés, 2026-12-27).
+    bool    screen_pad = false;
+    // Put aside for now (a touch pad hidden because a gamepad plays): its place
+    // on a port doesn't count, so that gamepad's START gets it.
+    bool    aside = false;
 
     // Only for playing: never the interface, even on port 1, and of the
     // hotkeys only the game's (SAVE STATE, LOAD STATE, FAST FORWARD). Set for
@@ -158,7 +160,7 @@ struct InputDevice
     // Where START puts it when it's on no port (Andrés, 2026-12-16, for
     // remote devices): the first free port from `join_from` (0-based); with
     // `join_beside`, port `join_from` itself, beside whoever plays there (the
-    // owner's own device on port 1). Invited guests: from port 2.
+    // home page's TRY NOW). Invited guests: from port 2.
     uint8_t join_from = 0;
     bool    join_beside = false;
     // A game-only device may use those game hotkeys at all (input_net: only

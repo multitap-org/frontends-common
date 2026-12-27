@@ -211,13 +211,40 @@ static InputLayer pick_layer(const InputSystem* system, bool hotkeys, bool drive
     return layer;
 }
 
-// The controller in `layer` this frame: what it held from before stays out
-// (held and pressed false) until let go.
-static void enter_layer(InputController* controller, uint32_t index, InputLayer layer, const InputFrame* frame, bool* held,
-                        bool* pressed)
+// What puts a device on a port, now (`count`: nothing): START; the keyboard's
+// only while the game has the input (Enter picks things in the menus); a
+// mouse's click, on the game's picture.
+static InputAction join_action(const InputSystem* system, const InputDevice* device)
 {
-    uint32_t start = input_action_index(InputAction::pad_start);
-    bool joined_now = frame->joined_controller == static_cast<int32_t>(index);
+    if (device->kind == InputDeviceKind::gamepad)
+    {
+        return InputAction::pad_start;
+    }
+    if (system->settings.ui_active)
+    {
+        return InputAction::count;
+    }
+    if (device->kind == InputDeviceKind::keyboard)
+    {
+        return InputAction::pad_start;
+    }
+    bool on_picture = system->view_width > 1.0f && system->view_height > 1.0f;
+    if (on_picture && device->has_position)
+    {
+        float x = device->position_x - system->view_x;
+        float y = device->position_y - system->view_y;
+        on_picture = x >= 0.0f && y >= 0.0f && x < system->view_width && y < system->view_height;
+    }
+    return on_picture ? InputAction::mouse_left : InputAction::count;
+}
+
+// The controller in `layer` this frame: what it held from before stays out
+// (held and pressed false) until let go. `join`: what joins it (join_action).
+static void enter_layer(InputController* controller, uint32_t index, InputLayer layer, const InputFrame* frame, InputAction join,
+                        bool* held, bool* pressed)
+{
+    uint32_t start = input_action_index(join);
+    bool joined_now = frame->joined_controller == static_cast<int32_t>(index);   // (`join` is an action then)
     if (layer != controller->layer)
     {
         // What's held as it enters a layer stays out of it until let go:
@@ -238,7 +265,7 @@ static void enter_layer(InputController* controller, uint32_t index, InputLayer 
         }
         controller->layer = layer;
     }
-    // The START that joined a port never reaches the game: out until let
+    // The press that joined a port never reaches the game: out until let
     // go, also when it joined in no layer (the menus up, a pad that doesn't
     // drive them) and the game comes back while it's still held. One rule
     // for every pad, local or remote (Andrés, 2026-12-17).
@@ -419,7 +446,6 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         system->turbo_core = system->core_name;
         system->turbo_game = system->game_name;
     }
-    input_ports_seat(system);
     input_ports_follow_devices(system, frame);
     input_devices_note_activity(&system->devices, now_ms);
 
@@ -460,10 +486,11 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
             continue;
         }
 
-        // Joining (any time: in the UI or in a game).
+        // Joining (a gamepad any time: in the UI or in a game).
         bool keyboard = device->kind == InputDeviceKind::keyboard;
         int32_t port = input_controller_port(system, index);
-        if (!others && port == INPUT_NO_PORT && !controller->disabled && pressed[input_action_index(InputAction::pad_start)])
+        InputAction join = join_action(system, device);
+        if (!others && port == INPUT_NO_PORT && !controller->disabled && join != InputAction::count && pressed[input_action_index(join)])
         {
             port = input_ports_join_free(system, index);
             if (port != INPUT_NO_PORT)
@@ -501,7 +528,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         {
             layer = drives_ui ? InputLayer::interface : InputLayer::none;
         }
-        enter_layer(controller, index, layer, frame, held, pressed);
+        enter_layer(controller, index, layer, frame, join, held, pressed);
         uint32_t modifier = input_action_index(InputAction::hotkey_enable);
 
         switch (layer)

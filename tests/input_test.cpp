@@ -151,7 +151,6 @@ static void test_sources()
 static void test_keyboard_join_and_play()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;   // the keyboard joins like any controller
     uint32_t keyboard = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
     InputBindingSet keys = {};
     input_default_keyboard_bindings(&keys);
@@ -245,6 +244,7 @@ static void test_keyboard_game_focus()
     input_default_keyboard_bindings(&keys);
     input_add_controller(system, keyboard, "Keyboard", &keys);
     system->controllers[0].hotkey_mode = InputHotkeyMode::stays_on;
+    input_join(system, 0);
     InputFrame out = {};
     uint32_t pause = static_cast<uint32_t>(InputAction::hotkey_pause);
     uint32_t menu = static_cast<uint32_t>(InputAction::hotkey_menu);
@@ -435,7 +435,6 @@ static void test_keyboard_hotkeys_free()
 static void test_split_keyboard()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t keyboard = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
     InputBindingSet left = {};
     input_default_keyboard_bindings(&left);
@@ -474,21 +473,26 @@ static void test_shared_port_and_reconnects()
     uint32_t pad_controller = input_add_controller(system, pad, "Pad", &pad_set);
     InputFrame out = {};
 
-    // The keyboard is put on port 1 without joining.
+    // Nobody is on a port by itself (Andrés, 2026-12-27).
     input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 0, &out);
-    check((out.pad_buttons[0] & PAD_BIT_B) != 0 && input_port_has(system, 0, keyboard_controller) && system->ports[0].size() == 1,
-          "shared: the keyboard is on port 1");
+    check(out.pad_buttons[0] == 0 && system->ports[0].empty(), "nobody: the keyboard isn't on port 1 by itself");
     input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
+    frame(system, 8, &out);
+    check(out.joined_port == 0 && input_port_has(system, 0, keyboard_controller), "nobody: its START joins port 1");
+    input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
 
-    // A gamepad does nothing until START; then it's on port 1 too.
+    // A gamepad does nothing until START; port 1 is taken: port 2.
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::south), true);
     frame(system, 16, &out);
     check(out.pad_buttons[0] == 0, "shared: a gamepad that hasn't joined does nothing");
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::south), false);
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::start), true);
     frame(system, 32, &out);
-    check(out.joined_port == 0 && input_port_has(system, 0, pad_controller), "shared: the gamepad joins port 1 (only the keyboard there)");
+    check(out.joined_port == 1 && input_port_has(system, 1, pad_controller), "shared: the gamepad joins port 2 (the keyboard plays port 1)");
+    input_port_remove(system, 1, pad_controller);
+    input_port_add(system, 0, pad_controller);   // on port 1 too, by hand
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::start), false);
     input_devices_set_code(&system->devices, pad, static_cast<uint32_t>(InputButton::east), true);
     input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
@@ -516,16 +520,16 @@ static void test_shared_port_and_reconnects()
     frame(system, 96, &out);
     check(input_port_has(system, 0, pad_controller), "reconnect: back on its port");
 
-    // Without sharing, the keyboard needs START.
-    system->settings.keyboard_shares_port1 = false;
+    // The keyboard taken off: it needs START again.
+    input_leave(system, keyboard_controller);
     input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
     frame(system, 112, &out);
-    check((out.pad_buttons[0] & PAD_BIT_B) == 0, "not shared: the keyboard plays only after joining");
+    check((out.pad_buttons[0] & PAD_BIT_B) == 0, "taken off: the keyboard plays only after joining");
     input_devices_set_code(&system->devices, keyboard, KEY_Z, false);
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
     frame(system, 128, &out);
     check(!input_port_has(system, 0, keyboard_controller) && input_port_has(system, 1, keyboard_controller),
-          "not shared: off port 1; START puts it on the next free port");
+          "taken off: START puts it on the next free port");
 
     input_swap_ports(system, 0, 1);
     check(input_port_has(system, 0, keyboard_controller) && input_port_has(system, 1, pad_controller), "swap: ports reordered");
@@ -683,16 +687,15 @@ static void press_start(InputSystem* system, uint32_t pad, uint64_t now_ms, Inpu
     frame(system, now_ms + 8, &after);
 }
 
-// A device that shares port 1 (piccolo's touch pad): on port 1 by itself,
-// and a gamepad's START still joins port 1; the next gamepad port 2.
-static void test_touch_pad_shares_port1()
+// The touch pad (screen_pad): it joins with its START as any other, and takes
+// the port; put aside (hidden: a gamepad plays), its port is that gamepad's.
+static void test_touch_pad_joins()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
     uint32_t touch = input_devices_add(&system->devices, InputDeviceKind::gamepad, "touch", "TOUCH PAD");
-    input_devices_find(&system->devices, touch)->shares_port1 = true;
+    input_devices_find(&system->devices, touch)->screen_pad = true;
     input_add_controller(system, touch, "TOUCH PAD", &pad_set);   // controller 0
     uint32_t pad_a = input_devices_add(&system->devices, InputDeviceKind::gamepad, "guid-a", "Pad");
     input_add_controller(system, pad_a, "Pad", &pad_set);          // controller 1
@@ -700,16 +703,17 @@ static void test_touch_pad_shares_port1()
     input_add_controller(system, pad_b, "Pad", &pad_set);          // controller 2
     InputFrame out = {};
     frame(system, 0, &out);
-    check(input_port_has(system, 0, 0), "touch pad: on port 1 by itself");
+    check(input_controller_port(system, 0) == INPUT_NO_PORT, "touch pad: on no port by itself");
+    press_start(system, touch, 50, &out);
+    check(out.joined_port == 0 && input_port_has(system, 0, 0), "touch pad: its START joins port 1");
     press_start(system, pad_a, 100, &out);
-    check(out.joined_port == 0 && input_port_has(system, 0, 1), "touch pad: a gamepad's START still joins port 1");
-    press_start(system, pad_b, 200, &out);
+    check(out.joined_port == 1, "touch pad: it takes the port, a gamepad's START joins port 2");
+    input_leave(system, 1);
+    input_devices_find(&system->devices, touch)->aside = true;
+    press_start(system, pad_a, 200, &out);
+    check(out.joined_port == 0 && input_port_has(system, 0, 0), "touch pad: put aside, the gamepad's START joins port 1 with it");
+    press_start(system, pad_b, 300, &out);
     check(out.joined_port == 1, "touch pad: the next gamepad port 2");
-    // Moved to port 2 by hand: it stays there.
-    input_port_remove(system, 0, 0);
-    input_port_add(system, 1, 0);
-    frame(system, 300, &out);
-    check(!input_port_has(system, 0, 0) && input_port_has(system, 1, 0), "touch pad: a move stays");
     delete system;
 }
 
@@ -756,7 +760,6 @@ static void test_suspended_one()
 static void test_shared_ports()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
     uint32_t pads[5] = {};
@@ -1010,19 +1013,19 @@ static void test_hold()
 static void test_menus_and_defaults()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t keyboard = input_devices_add(&system->devices, InputDeviceKind::keyboard, "keyboard", "Keyboard");
     InputBindingSet keys = {};
     input_default_keyboard_bindings(&keys);
     uint32_t controller = input_add_controller(system, keyboard, "Keyboard", &keys);
     InputFrame out = {};
 
-    // Menus up: the keyboard neither joins nor plays, but its hotkeys work.
+    // Menus up: the keyboard neither joins (Enter picks things) nor plays, but its hotkeys work.
     system->settings.ui_active = true;
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, true);
     input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 0, &out);
-    check(input_controller_port(system, controller) == 0, "menus: START joins with the UI up too");
+    check(input_controller_port(system, controller) == INPUT_NO_PORT, "menus: the keyboard's START doesn't join with the UI up");
+    input_port_add(system, 0, controller);
     check(!out.pressed[static_cast<uint32_t>(InputAction::hotkey_menu)], "menus: F1 alone is no hotkey in the UI either");
     input_devices_set_code(&system->devices, keyboard, HID_RETURN, false);
     input_devices_set_code(&system->devices, keyboard, KEY_Z, true);
@@ -1477,7 +1480,6 @@ static void test_core_profiles_move()
 static void test_core_profiles()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
     input_add_controllers_for_device(system, pad);
     input_join(system, 0);
@@ -1532,7 +1534,6 @@ static void test_core_profiles()
 static void test_combos_and_game_remaps()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
@@ -1606,7 +1607,6 @@ static void test_combos_and_game_remaps()
 static void test_macros()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
@@ -1694,7 +1694,6 @@ static void test_macros()
 static void test_turbo()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
@@ -1818,12 +1817,11 @@ static void test_turbo()
     delete system;
 }
 
-// The ports' cursors: a mouse (on port 1 by itself; its position when it is
+// The ports' cursors: a mouse (on port 1 with a click; its position when it is
 // the only one, else its motion), a stick moving it, the buttons.
 static void test_cursor()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     system->view_x = 100.0f;
     system->view_y = 50.0f;
     system->view_width = 640.0f;
@@ -1832,7 +1830,23 @@ static void test_cursor()
     input_add_controllers_for_device(system, mouse);
     InputFrame out = {};
     frame(system, 0, &out);
-    check(input_port_has(system, 0, 0) && input_controller_profile_id(system, 0) == "mouse", "cursor: the mouse is on port 1");
+    uint32_t left = static_cast<uint32_t>(InputMouseButton::left);
+    check(input_controller_port(system, 0) == INPUT_NO_PORT && input_controller_profile_id(system, 0) == "mouse",
+          "cursor: the mouse is on no port by itself");
+    input_devices_set_position(&system->devices, mouse, 50.0f, 290.0f);   // left of the image
+    input_devices_set_code(&system->devices, mouse, left, true);
+    frame(system, 2, &out);
+    check(input_controller_port(system, 0) == INPUT_NO_PORT, "cursor: a click out of the image joins nothing");
+    input_devices_set_code(&system->devices, mouse, left, false);
+    frame(system, 4, &out);
+    input_devices_set_position(&system->devices, mouse, 420.0f, 290.0f);
+    input_devices_set_code(&system->devices, mouse, left, true);
+    frame(system, 6, &out);
+    check(out.joined_port == 0 && input_port_has(system, 0, 0), "cursor: a click on the image joins port 1");
+    check(out.mouse_buttons[0] == 0, "cursor: ...and that click isn't the game's");
+    check(input_ports_next_free(system, 0) == 0, "cursor: a mouse alone doesn't take the port");
+    input_devices_set_code(&system->devices, mouse, left, false);
+    frame(system, 8, &out);
     check(input_controller_label(system, 0) == "Mouse", "names: the first of a name has no number");
 
     // The only mouse: its position on the image, its motion, its buttons.
@@ -2229,7 +2243,6 @@ static void test_rumble_resend()
 static void test_combo_held_at_layer_switch()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
@@ -2267,7 +2280,6 @@ static void test_combo_held_at_layer_switch()
 static void test_macro_not_shared_across_cores()
 {
     InputSystem* system = new InputSystem{};
-    system->settings.keyboard_shares_port1 = false;
     uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
     InputBindingSet pad_set = {};
     gamepad_bindings(&pad_set);
@@ -2316,7 +2328,7 @@ int main()
     test_suspended_one();
     test_shared_ports();
     test_gui();
-    test_touch_pad_shares_port1();
+    test_touch_pad_joins();
     test_fake_gamepad();
     test_hold();
     test_menus_and_defaults();
