@@ -17,6 +17,9 @@
 //     pad (test_frame_counter);
 //   - a guest with no free port watches and plays once one frees up
 //     (test_guest_ports);
+//   - pointer packets (type 4) round-trip and plug no pad in; a tap inside one
+//     take counts, a finger landing elsewhere is no motion, a slow mouse adds
+//     up, and silence or leaving takes the pointer off (test_pointer);
 //   - the owner's device joins port 1 beside who is there and may drive the
 //     interface; guests take the first free port from 2 (test_join_rule);
 //   - the START that joins a port (piccoletto taps it for a few frames) never
@@ -581,8 +584,87 @@ static void test_remote_pads()
     delete system;
 }
 
+static void send_pointer(InputNet* net, InputSystem* system, NetRetroPadSender* sender, bool on, int16_t x, int16_t y,
+                         uint16_t buttons, bool lost)
+{
+    uint8_t key[32] = {};
+    NetPointerState state;
+    state.on = on;
+    state.x = x;
+    state.y = y;
+    state.buttons = buttons;
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+    size_t size = net_input_push_pointer(sender, &state, packet, sizeof(packet));
+    if (!lost)
+    {
+        input_net_receive(net, system, 3, key, "PHONE", packet, size);
+    }
+}
+
+static void test_pointer()
+{
+    constexpr uint16_t LEFT = 1u << static_cast<uint32_t>(NetPointerButton::left);
+    InputSystem* system = new InputSystem{};
+    InputNet* net = new InputNet{};
+    NetRetroPadSender sender;
+    InputNetCursor cursor;
+    check(!input_net_take_pointer(net, 3, 256, 384, &cursor), "pointer: none at first");
+
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+    NetRetroPadSender other;
+    NetPointerState state;
+    state.on = true;
+    state.x = -32768;
+    state.y = 1234;
+    state.buttons = 0xFFFF;
+    size_t size = net_input_push_pointer(&other, &state, packet, sizeof(packet));
+    NetPointerState read[NET_INPUT_HISTORY];
+    NetRetroPadState pads[NET_INPUT_HISTORY];
+    uint32_t count = 0;
+    uint8_t pad = 0;
+    check(net_input_read_pointer(packet, size, read, &count) && count == 1 && read[0].on && read[0].x == -32767 &&
+              read[0].y == 1234 && read[0].buttons == 7,
+          "pointer: read, kept on the picture, only its buttons");
+    check(!net_input_read_retropad(packet, size, &pad, pads, &count), "pointer: not a RetroPad packet");
+    check(!net_input_read_pointer(packet, size - 1, read, &count), "pointer: a short packet refused");
+
+    // A tap whose packets were lost but the last.
+    send_pointer(net, system, &sender, true, 1000, -2000, LEFT, true);
+    send_pointer(net, system, &sender, false, 0, 0, 0, false);
+    check(input_net_take_pointer(net, 3, 256, 384, &cursor) && cursor.x == 1000 && cursor.y == -2000 && cursor.buttons == LEFT &&
+              cursor.dx == 0 && cursor.dy == 0,
+          "pointer: a tap counts, where it was");
+    check(!input_net_take_pointer(net, 3, 256, 384, &cursor), "pointer: once");
+    check(system->devices.devices.empty(), "pointer: no pad is plugged in for it");
+
+    // Down somewhere else: no motion; then dragged half a picture.
+    send_pointer(net, system, &sender, true, -16384, 0, LEFT, false);
+    check(input_net_take_pointer(net, 3, 256, 384, &cursor) && cursor.dx == 0, "pointer: landing isn't moving");
+    send_pointer(net, system, &sender, true, 16384, 0, LEFT, false);
+    check(input_net_take_pointer(net, 3, 256, 384, &cursor) && cursor.dx == 128 && cursor.dy == 0 && cursor.buttons == LEFT,
+          "pointer: a drag, in the picture's pixels");
+    int32_t moved = 0;
+    for (int16_t i = 1; i <= 8; i++)
+    {
+        send_pointer(net, system, &sender, true, static_cast<int16_t>(16384 + 64 * i), 0, LEFT, false);   // a quarter of a pixel
+        input_net_take_pointer(net, 3, 256, 384, &cursor);
+        moved += cursor.dx;
+    }
+    check(moved == 1 || moved == 2, "pointer: a slow mouse adds up");
+
+    input_net_set_silent(net, system, 3, true);
+    check(!input_net_take_pointer(net, 3, 256, 384, &cursor), "pointer: silence lets go");
+    send_pointer(net, system, &sender, true, 5, 5, LEFT, false);
+    check(input_net_take_pointer(net, 3, 256, 384, &cursor), "pointer: heard again");
+    input_net_peer_gone(net, system, 3);
+    check(!input_net_take_pointer(net, 3, 256, 384, &cursor), "pointer: gone with its device");
+    delete net;
+    delete system;
+}
+
 int main()
 {
+    test_pointer();
     test_guest_ports();
     test_join_rule();
     test_join_start();

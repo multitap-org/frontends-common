@@ -66,8 +66,9 @@ bool net_input_read(const uint8_t* data, size_t size, uint8_t* pad, NetPadState*
     return true;
 }
 
-size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const NetRetroPadState* state, uint8_t* out,
-                               size_t capacity)
+// Types 2 and 4: the same layout.
+static size_t push_retropad(uint8_t type, NetRetroPadSender* sender, uint8_t pad, const NetRetroPadState* state, uint8_t* out,
+                            size_t capacity)
 {
     for (uint32_t i = NET_INPUT_HISTORY - 1; i > 0; i--)
     {
@@ -85,7 +86,7 @@ size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const Net
     {
         return 0;
     }
-    out[0] = NET_INPUT_TYPE_RETROPAD;
+    out[0] = type;
     out[1] = pad;
     out[2] = static_cast<uint8_t>(sender->count);
     uint8_t* at = out + 3;
@@ -103,10 +104,10 @@ size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const Net
     return size;
 }
 
-bool net_input_read_retropad(const uint8_t* data, size_t size, uint8_t* pad, NetRetroPadState* states,
-                             uint32_t* count)
+static bool read_retropad(uint8_t type, const uint8_t* data, size_t size, uint8_t* pad, NetRetroPadState* states,
+                          uint32_t* count)
 {
-    if (size < 3 || data[0] != NET_INPUT_TYPE_RETROPAD || data[1] >= NET_INPUT_MAX_PADS || data[2] == 0 ||
+    if (size < 3 || data[0] != type || data[1] >= NET_INPUT_MAX_PADS || data[2] == 0 ||
         data[2] > NET_INPUT_HISTORY || size != 3 + data[2] * NET_RETROPAD_STATE_SIZE)
     {
         return false;
@@ -123,6 +124,62 @@ bool net_input_read_retropad(const uint8_t* data, size_t size, uint8_t* pad, Net
         state->analog[0][1] = static_cast<int16_t>(net_wire_load_u16(at + 8));
         state->analog[1][0] = static_cast<int16_t>(net_wire_load_u16(at + 10));
         state->analog[1][1] = static_cast<int16_t>(net_wire_load_u16(at + 12));
+    }
+    return true;
+}
+
+size_t net_input_push_retropad(NetRetroPadSender* sender, uint8_t pad, const NetRetroPadState* state, uint8_t* out,
+                               size_t capacity)
+{
+    return push_retropad(NET_INPUT_TYPE_RETROPAD, sender, pad, state, out, capacity);
+}
+
+bool net_input_read_retropad(const uint8_t* data, size_t size, uint8_t* pad, NetRetroPadState* states,
+                             uint32_t* count)
+{
+    return read_retropad(NET_INPUT_TYPE_RETROPAD, data, size, pad, states, count);
+}
+
+constexpr uint16_t POINTER_ON = 1u << 15;
+constexpr uint16_t POINTER_BUTTONS = (1u << static_cast<uint32_t>(NetPointerButton::count)) - 1u;
+
+size_t net_input_push_pointer(NetRetroPadSender* sender, const NetPointerState* state, uint8_t* out, size_t capacity)
+{
+    NetRetroPadState packed;
+    if (state->on)
+    {
+        packed.buttons = static_cast<uint16_t>(POINTER_ON | (state->buttons & POINTER_BUTTONS));
+        packed.analog[0][0] = state->x;
+        packed.analog[0][1] = state->y;
+    }
+    return push_retropad(NET_INPUT_TYPE_POINTER, sender, 0, &packed, out, capacity);
+}
+
+// -32768 is no place on the picture (libretro: off the screen).
+static int16_t on_picture(int16_t value)
+{
+    return value < -32767 ? static_cast<int16_t>(-32767) : value;
+}
+
+bool net_input_read_pointer(const uint8_t* data, size_t size, NetPointerState* states, uint32_t* count)
+{
+    uint8_t pad = 0;
+    NetRetroPadState packed[NET_INPUT_HISTORY];
+    if (!read_retropad(NET_INPUT_TYPE_POINTER, data, size, &pad, packed, count) || pad != 0)
+    {
+        return false;
+    }
+    for (uint32_t i = 0; i < *count; i++)
+    {
+        states[i] = NetPointerState{};
+        states[i].frame = packed[i].frame;
+        states[i].on = (packed[i].buttons & POINTER_ON) != 0;
+        if (states[i].on)
+        {
+            states[i].x = on_picture(packed[i].analog[0][0]);
+            states[i].y = on_picture(packed[i].analog[0][1]);
+            states[i].buttons = static_cast<uint16_t>(packed[i].buttons & POINTER_BUTTONS);
+        }
     }
     return true;
 }

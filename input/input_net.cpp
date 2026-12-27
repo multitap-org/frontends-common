@@ -2,6 +2,8 @@
 
 #include "input_net.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "host_log.h"
@@ -90,6 +92,70 @@ static bool frame_is_new(uint32_t last, uint32_t frame)
     return difference > 0 || difference < -NET_FRAME_RESTART_WINDOW;
 }
 
+// Oldest first, only what's new, as the pads' states.
+static void pointer_receive(InputNetPointer* pointer, const NetPointerState* states, uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const NetPointerState* state = &states[i];
+        if (!frame_is_new(pointer->now.frame, state->frame))
+        {
+            continue;
+        }
+        // A finger that lands somewhere else didn't move there.
+        if (state->on && pointer->now.on)
+        {
+            pointer->motion_x += static_cast<float>(state->x - pointer->now.x) / 65534.0f;
+            pointer->motion_y += static_cast<float>(state->y - pointer->now.y) / 65534.0f;
+        }
+        uint16_t pressed = static_cast<uint16_t>(state->buttons & ~pointer->now.buttons);
+        if (pressed != 0)
+        {
+            pointer->tapped = static_cast<uint16_t>(pointer->tapped | pressed);
+            pointer->tap = *state;
+        }
+        pointer->now = *state;
+    }
+}
+
+// The whole pixels moved; the rest waits (a slow mouse adds up).
+static int16_t take_motion(float* pictures, uint32_t size)
+{
+    float pixels = std::clamp(std::trunc(*pictures * static_cast<float>(size)), -32767.0f, 32767.0f);
+    if (size > 0)
+    {
+        *pictures -= pixels / static_cast<float>(size);
+    }
+    return static_cast<int16_t>(pixels);
+}
+
+bool input_net_take_pointer(InputNet* net, uint32_t peer, uint32_t width, uint32_t height, InputNetCursor* cursor)
+{
+    *cursor = InputNetCursor{};
+    if (peer >= NET_MAX_PEERS)
+    {
+        return false;
+    }
+    InputNetPointer* pointer = &net->pointers[peer];
+    bool on = pointer->now.on || pointer->tapped != 0;
+    if (on)
+    {
+        const NetPointerState* place = pointer->now.on ? &pointer->now : &pointer->tap;
+        cursor->x = place->x;
+        cursor->y = place->y;
+        cursor->buttons = static_cast<uint16_t>(pointer->now.buttons | pointer->tapped);
+        cursor->dx = take_motion(&pointer->motion_x, width);
+        cursor->dy = take_motion(&pointer->motion_y, height);
+    }
+    else
+    {
+        pointer->motion_x = 0.0f;
+        pointer->motion_y = 0.0f;
+    }
+    pointer->tapped = 0;
+    return on;
+}
+
 void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const uint8_t* key, const char* name,
                        const uint8_t* data, size_t size)
 {
@@ -97,10 +163,16 @@ void input_net_receive(InputNet* net, InputSystem* system, uint32_t peer, const 
     {
         input_net_set_silent(net, system, peer, false);   // a state from it: heard again
     }
+    uint32_t count = 0;
+    NetPointerState pointer[NET_INPUT_HISTORY];
+    if (peer < NET_MAX_PEERS && net_input_read_pointer(data, size, pointer, &count))
+    {
+        pointer_receive(&net->pointers[peer], pointer, count);
+        return;
+    }
     uint8_t pad = 0;
     NetPadState states[NET_INPUT_HISTORY];
     NetRetroPadState retropads[NET_INPUT_HISTORY];
-    uint32_t count = 0;
     if (peer < NET_MAX_PEERS && net_input_read_retropad(data, size, &pad, retropads, &count))
     {
         uint32_t device = pad_device(net, system, peer, pad, key, name, true);
@@ -228,6 +300,9 @@ void input_net_set_silent(InputNet* net, InputSystem* system, uint32_t peer, boo
     }
     host_log(LogLevel::info, "Network: peer %u went silent: its pads are at rest (kept on their ports)",
              static_cast<unsigned>(peer));
+    uint32_t frame = net->pointers[peer].now.frame;
+    net->pointers[peer] = InputNetPointer{};
+    net->pointers[peer].now.frame = frame;   // (a late packet stays old)
     for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
     {
         if (net->pads[peer][pad].active)
@@ -255,6 +330,8 @@ void input_net_move(InputNet* net, InputSystem* system, uint32_t from, uint32_t 
         net->pads[to][pad].last_frame = 0;   // the new session counts its frames from its start
         *entry = {};
     }
+    net->pointers[to] = InputNetPointer{};
+    net->pointers[from] = InputNetPointer{};
     net->hotkeys[to] = net->hotkeys[from];
     net->join[to] = net->join[from];
     net->silent[to] = false;
@@ -274,6 +351,7 @@ void input_net_peer_gone(InputNet* net, InputSystem* system, uint32_t peer)
     net->silent[peer] = false;
     net->hotkeys[peer] = false;   // the slot may go to another device
     net->join[peer] = InputNetJoin{};
+    net->pointers[peer] = InputNetPointer{};
     for (uint32_t pad = 0; pad < NET_INPUT_MAX_PADS; pad++)
     {
         InputNetPad* entry = &net->pads[peer][pad];
