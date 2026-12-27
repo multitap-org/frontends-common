@@ -52,8 +52,9 @@ struct VulkanContext
     // compositor about to put a fullscreen window straight on the screen asks
     // for the layouts the screen takes; where linear isn't one (the RK3588's
     // main plane takes only AFBC) no swapchain can be made while it asks:
-    // vkCreateSwapchainKHR says VK_ERROR_OUT_OF_HOST_MEMORY. So the one there
-    // is stays (vk_renderer.cpp, app_shell_vulkan.cpp).
+    // vkCreateSwapchainKHR says VK_ERROR_OUT_OF_HOST_MEMORY. app_shell_vulkan.cpp
+    // keeps it from asking; if it does all the same, the swapchain there is
+    // stays (vk_renderer.cpp).
     bool linear_on_wayland = false;
 
     VulkanPath path        = VulkanPath::vulkan_1_3;

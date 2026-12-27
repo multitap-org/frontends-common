@@ -14,11 +14,20 @@
 // Swapchain and surface
 // ---------------------------------------------------------------------------
 
-// In full screen the compositor may ask at any time for what the driver can't
-// make: no switching vsync there (VulkanContext::linear_on_wayland).
-static bool wants_fifo_only(const AppShell* shell)
+// A hair under opaque: 255 still comes out as 255. KWin never puts such a
+// window straight on the screen, so it never asks for the layouts the driver
+// can't make (VulkanContext::linear_on_wayland). It couldn't have anyway: our
+// linear buffers aren't among them. Whatever the window's size, not only in
+// full screen: while it asks, the smaller window's swapchain fails too, and
+// it only stops asking once it gets a frame of that size.
+constexpr float COMPOSITED_OPACITY = 0.9999f;
+
+static void keep_window_composited(AppShell* shell)
 {
-    return shell->vulkan.linear_on_wayland && (SDL_GetWindowFlags(shell->window) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (!SDL_SetWindowOpacity(shell->window, COMPOSITED_OPACITY))
+    {
+        SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Full screen may fail on this GPU: %s", SDL_GetError());
+    }
 }
 
 // False: there is no usable swapchain (swapchain_broken), begin_frame tries again.
@@ -30,7 +39,6 @@ static bool recreate_swapchain(AppShell* shell)
     {
         return true;   // minimized / zero-sized: try again later
     }
-    shell->swapchain.fifo_only = wants_fifo_only(shell);
     // The old one is gone whether this works or not: what is left of one that
     // failed is null or half built, and acquiring on it would use null handles.
     shell->swapchain_broken = !vulkan_swapchain_recreate(&shell->swapchain, &shell->vulkan, shell->surface, width, height);
@@ -148,6 +156,10 @@ bool app_shell_vulkan_create(AppShell* shell, const AppShellConfig* config)
     {
         return false;
     }
+    if (shell->vulkan.linear_on_wayland)
+    {
+        keep_window_composited(shell);   // before its first frame
+    }
 
     uint32_t width = 0;
     uint32_t height = 0;
@@ -248,7 +260,7 @@ bool app_shell_vulkan_begin_frame(AppShell* shell)
         return false;
     }
     if (have_size && (shell->swapchain_broken || width != shell->swapchain.extent.width ||
-                      height != shell->swapchain.extent.height || shell->swapchain.fifo_only != wants_fifo_only(shell)))
+                      height != shell->swapchain.extent.height))
     {
         if (!recreate_swapchain(shell))
         {
@@ -322,7 +334,7 @@ bool app_shell_vulkan_present(AppShell* shell, ClearColor clear_color, bool acqu
 
 bool app_shell_vulkan_set_vsync(AppShell* shell)
 {
-    return shell->swapchain.fifo_only || recreate_swapchain(shell);
+    return recreate_swapchain(shell);
 }
 
 bool app_shell_vulkan_vsync_forced(const AppShell* shell)

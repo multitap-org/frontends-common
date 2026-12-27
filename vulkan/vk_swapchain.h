@@ -32,9 +32,6 @@ struct VulkanSwapchain
     // IMMEDIATE (vsync off), else FIFO if the driver has neither. Read on every
     // (re)create, so change it and recreate to switch.
     bool               vsync          = true;
-    // FIFO whatever `vsync` says: switching would recreate it, and in full
-    // screen that can fail (VulkanContext::linear_on_wayland).
-    bool               fifo_only      = false;
     VkExtent2D         extent         = {};
 
     // The display is turned (Android, a phone on its side) and the swapchain
