@@ -14,6 +14,14 @@
 // Swapchain and surface
 // ---------------------------------------------------------------------------
 
+// In full screen the compositor may ask at any time for what the driver can't
+// make: no switching vsync there (VulkanContext::linear_on_wayland).
+static bool wants_fifo_only(const AppShell* shell)
+{
+    return shell->vulkan.linear_on_wayland && (SDL_GetWindowFlags(shell->window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+// False: there is no usable swapchain (swapchain_broken), begin_frame tries again.
 static bool recreate_swapchain(AppShell* shell)
 {
     uint32_t width = 0;
@@ -22,7 +30,11 @@ static bool recreate_swapchain(AppShell* shell)
     {
         return true;   // minimized / zero-sized: try again later
     }
-    if (!vulkan_swapchain_recreate(&shell->swapchain, &shell->vulkan, shell->surface, width, height))
+    shell->swapchain.fifo_only = wants_fifo_only(shell);
+    // The old one is gone whether this works or not: what is left of one that
+    // failed is null or half built, and acquiring on it would use null handles.
+    shell->swapchain_broken = !vulkan_swapchain_recreate(&shell->swapchain, &shell->vulkan, shell->surface, width, height);
+    if (shell->swapchain_broken)
     {
         return false;
     }
@@ -236,7 +248,7 @@ bool app_shell_vulkan_begin_frame(AppShell* shell)
         return false;
     }
     if (have_size && (shell->swapchain_broken || width != shell->swapchain.extent.width ||
-                      height != shell->swapchain.extent.height))
+                      height != shell->swapchain.extent.height || shell->swapchain.fifo_only != wants_fifo_only(shell)))
     {
         if (!recreate_swapchain(shell))
         {
@@ -248,15 +260,11 @@ bool app_shell_vulkan_begin_frame(AppShell* shell)
                 SDL_Delay(10);
                 return false;
             }
-            // vulkan_swapchain_recreate has already destroyed the old swapchain: what is left is null or
-            // half built (no image views / semaphores), and acquiring on it would use null handles.
             // Skip this frame and try again on the next one, whatever the extent now says.
             SDL_LogError(SDL_LOG_CATEGORY_GPU, "Swapchain recreation failed; skipping the frame, will retry");
-            shell->swapchain_broken = true;
             SDL_Delay(10);
             return false;
         }
-        shell->swapchain_broken = false;
     }
     return true;
 }
@@ -291,8 +299,11 @@ bool app_shell_vulkan_present(AppShell* shell, ClearColor clear_color, bool acqu
         // gone (Android, going to the background): then it's not fatal.
         if (!swapchain_failed_for_lost_surface(&shell->swapchain))
         {
-            return false;
+            // begin_frame tries again: a compositor's passing state (a window
+            // changing size) must not close the app.
+            return shell->swapchain.last_create_result != VK_ERROR_DEVICE_LOST;
         }
+        shell->swapchain_broken = false;   // as in begin_frame
         result = RenderFrameResult::surface_lost;
     }
     if (result == RenderFrameResult::surface_lost)
@@ -311,7 +322,7 @@ bool app_shell_vulkan_present(AppShell* shell, ClearColor clear_color, bool acqu
 
 bool app_shell_vulkan_set_vsync(AppShell* shell)
 {
-    return recreate_swapchain(shell);
+    return shell->swapchain.fifo_only || recreate_swapchain(shell);
 }
 
 bool app_shell_vulkan_vsync_forced(const AppShell* shell)

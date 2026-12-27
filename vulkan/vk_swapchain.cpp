@@ -235,7 +235,7 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
             return false;
         }
     }
-    swapchain->present_mode = choose_present_mode(context->physical_device, surface, swapchain->vsync);
+    swapchain->present_mode = choose_present_mode(context->physical_device, surface, swapchain->vsync || swapchain->fifo_only);
 
     // currentExtent == 0xFFFFFFFF means "the surface size follows the swapchain", so we pick.
     if (capabilities.currentExtent.width != UINT32_MAX)

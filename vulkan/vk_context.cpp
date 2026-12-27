@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_video.h>
 
 #include "imgui_impl_vulkan.h"   // only for the IMGUI_IMPL_VULKAN_MINIMUM_* pool sizes
 
@@ -445,6 +446,20 @@ static bool select_physical_device(VulkanContext* context, VkSurfaceKHR surface)
     context->queue_family = find_graphics_present_queue_family(best_device, surface);
 
     uint32_t device_version = context->physical_device_properties.apiVersion;
+    if (device_version >= VK_API_VERSION_1_2)
+    {
+        VkPhysicalDeviceDriverProperties driver = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+        };
+        VkPhysicalDeviceProperties2 properties = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            .pNext = &driver,
+        };
+        vkGetPhysicalDeviceProperties2(best_device, &properties);
+        const char* video_driver = SDL_GetCurrentVideoDriver();
+        context->linear_on_wayland = driver.driverID == VK_DRIVER_ID_MESA_PANVK && video_driver != nullptr &&
+                                     std::strcmp(video_driver, "wayland") == 0;
+    }
     context->api_version = device_version < VULKAN_PREFERRED_API_VERSION ? device_version : VULKAN_PREFERRED_API_VERSION;
     bool has_1_3_path = device_supports_vulkan_1_3_path(best_device);
     context->path = (has_1_3_path && !context->force_vulkan_1_1) ? VulkanPath::vulkan_1_3 : VulkanPath::vulkan_1_1;

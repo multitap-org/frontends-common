@@ -48,6 +48,14 @@ struct VulkanContext
     VkPhysicalDevice           physical_device = VK_NULL_HANDLE;
     VkPhysicalDeviceProperties physical_device_properties = {};
 
+    // Mesa's PanVK (Mali) on Wayland: it draws only into linear buffers. A
+    // compositor about to put a fullscreen window straight on the screen asks
+    // for the layouts the screen takes; where linear isn't one (the RK3588's
+    // main plane takes only AFBC) no swapchain can be made while it asks:
+    // vkCreateSwapchainKHR says VK_ERROR_OUT_OF_HOST_MEMORY. So the one there
+    // is stays (vk_renderer.cpp, app_shell_vulkan.cpp).
+    bool linear_on_wayland = false;
+
     VulkanPath path        = VulkanPath::vulkan_1_3;
     uint32_t   api_version = 0;   // what the device is used as: min(device, instance)
 

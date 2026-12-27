@@ -251,6 +251,17 @@ static void wait_after_present(Renderer* renderer, const VulkanContext* context,
 // Frame
 // ---------------------------------------------------------------------------
 
+// VK_SUBOPTIMAL_KHR that a new swapchain wouldn't fix: the frame is shown all
+// the same. A real size change is still caught by app_shell, which compares
+// the window's size with the extent every frame.
+//   - The compositor turns our upright images on purpose (Android, a phone on
+//     its side): it says so every frame (vk_swapchain.cpp).
+//   - It asks for a layout this driver can't draw into (linear_on_wayland).
+static bool suboptimal_stays(const VulkanContext* context, const VulkanSwapchain* swapchain)
+{
+    return swapchain->compositor_rotates || context->linear_on_wayland;
+}
+
 RenderFrameResult renderer_begin_frame(Renderer* renderer, const VulkanContext* context,
                                        const VulkanSwapchain* swapchain)
 {
@@ -280,11 +291,8 @@ RenderFrameResult renderer_begin_frame(Renderer* renderer, const VulkanContext* 
     }
     if (acquire_result == VK_SUBOPTIMAL_KHR)
     {
-        // Still usable: draw this frame, recreate after presenting it. Not
-        // when the compositor turns our upright images on purpose (Android,
-        // a phone on its side): it says suboptimal every frame, and a new
-        // swapchain would be the same (vk_swapchain.cpp).
-        if (!swapchain->compositor_rotates)
+        // Still usable: draw this frame, recreate after presenting it.
+        if (!suboptimal_stays(context, swapchain))
         {
             renderer->swapchain_suboptimal = true;
         }
@@ -485,11 +493,7 @@ RenderFrameResult renderer_end_frame(Renderer* renderer, const VulkanContext* co
         renderer->swapchain_suboptimal = false;
         return RenderFrameResult::surface_lost;   // see renderer_begin_frame
     }
-    // While the compositor turns our upright images (Android, a phone on its
-    // side), suboptimal comes every frame and means only that: the frame was
-    // shown. A real size change is still caught by app_shell, which compares
-    // the window's size with the extent every frame.
-    if (present_result == VK_SUBOPTIMAL_KHR && swapchain->compositor_rotates)
+    if (present_result == VK_SUBOPTIMAL_KHR && suboptimal_stays(context, swapchain))
     {
         present_result = VK_SUCCESS;
     }
