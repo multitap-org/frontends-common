@@ -166,6 +166,7 @@ enum class InputAction
     hotkey_statistics,   // the HUD card's next level, OFF among them (F10; no gamepad button by default)
     hotkey_session,      // SHOW PLAYERS: who plays, for a moment (F12; no gamepad button by default)
     hotkey_slow_motion,  // held: the game at half its speed (nothing bound by default)
+    hotkey_touch_controls,   // the on-screen gamepad shown or hidden, for this game (F6; no gamepad button by default)
     count,
 };
 

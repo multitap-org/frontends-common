@@ -74,10 +74,11 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_fast_forward, key(HID_SPACE));
     input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F11));
     input_bind(set, InputAction::hotkey_slots, key(HID_F3));
-    // The function keys (Andrés, 2026-12-25): F2 and F4 around F3, the slots, F5 PORT MANAGER, F6 nothing, F7 SCREEN
-    // MANAGER, F8 SCREENSHOT, F9 the DVR, F10 STATISTICS and F12 SHOW PLAYERS. REMAP is the
+    // The function keys (Andrés, 2026-12-25): F2 and F4 around F3, the slots, F5 PORT MANAGER, F6 the touch
+    // controls (2026-12-26), F7 SCREEN MANAGER, F8 SCREENSHOT, F9 the DVR, F10 STATISTICS and F12 SHOW PLAYERS. REMAP is the
     // gamepads' only.
     input_bind(set, InputAction::hotkey_ports, key(HID_F5));
+    input_bind(set, InputAction::hotkey_touch_controls, key(HID_F6));
     input_bind(set, InputAction::hotkey_dvr, key(HID_F9));
     input_bind(set, InputAction::hotkey_statistics, key(HID_F10));
     input_bind(set, InputAction::hotkey_session, key(HID_F12));

@@ -1112,7 +1112,12 @@ static void test_menus_and_defaults()
     check(input_action_parse("hotkey.session", &first) && first == InputAction::hotkey_session,
           "actions: hotkey.session");
     check(input_action_parse("hotkey.slow_motion", &first) && first == InputAction::hotkey_slow_motion,
-          "actions: hotkey.slow_motion (the last)");
+          "actions: hotkey.slow_motion");
+    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_slow_motion)]) == 0,
+          "defaults: SLOW MOTION has no key");
+    check(input_is_bound(&keys, InputAction::hotkey_touch_controls, key_source(63)), "defaults: the touch controls are F6");
+    check(input_action_parse("hotkey.touch_controls", &first) && first == InputAction::hotkey_touch_controls,
+          "actions: hotkey.touch_controls (the last)");
     check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
