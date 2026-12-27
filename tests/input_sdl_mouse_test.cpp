@@ -51,7 +51,8 @@ int main()
     check(mice_connected(system) == 1, "the first move: one mouse");
     InputFrame out = {};
     input_update(system, 0, &out);
-    check(input_port_has(system, 0, 0) && input_controller_profile_id(system, 0) == "mouse", "it is on port 1");
+    check(input_controller_port(system, 0) == INPUT_NO_PORT && input_controller_profile_id(system, 0) == "mouse",
+          "it is on no port until it clicks on the game");
     move(&sdl, system, 3);
     check(mice_connected(system) == 1 && sdl.mice[0].which == 3, "its own id in relative mode: the same mouse");
     move(&sdl, system, 5);
