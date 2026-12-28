@@ -59,8 +59,7 @@ static std::string trimmed(const std::string* text)
     return first != std::string::npos ? text->substr(first, last - first + 1) : std::string();
 }
 
-// "button:east key:A" -> up to INPUT_SOURCES_PER_ACTION sources; "none" = none.
-static bool parse_sources(const std::string* text, InputSource* sources)
+bool input_sources_parse(const std::string* text, InputSource* sources)
 {
     for (uint32_t s = 0; s < INPUT_SOURCES_PER_ACTION; s++)
     {
@@ -169,7 +168,7 @@ static void read_bindings(InputProfile* profile, const SettingsFileSection* sect
         }
         InputBindingOverride change = {};
         change.action = action;
-        if (!parse_sources(&entry->value, change.sources))
+        if (!input_sources_parse(&entry->value, change.sources))
         {
             host_log(LogLevel::warning, "input.cfg: [%s] %s = %s: not understood, ignored", section->name.c_str(),
                          entry->key.c_str(), entry->value.c_str());
@@ -239,7 +238,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
         {
             InputComboBinding binding = {};
             binding.combo = entry->key.substr(6);
-            if (parse_sources(&entry->value, binding.sources))
+            if (input_sources_parse(&entry->value, binding.sources))
             {
                 profile->combos.push_back(binding);
             }
@@ -252,7 +251,7 @@ static void read_core_profile(InputSystem* system, const SettingsFileSection* se
         InputAction action = InputAction::count;
         InputBindingOverride change = {};
         if (!input_action_parse(entry->key.c_str(), &action) || !input_action_is_pad(action) ||
-            !parse_sources(&entry->value, change.sources))
+            !input_sources_parse(&entry->value, change.sources))
         {
             host_log(LogLevel::warning, "input.cfg: [%s] %s: not understood, ignored", section->name.c_str(), entry->key.c_str());
             continue;

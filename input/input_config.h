@@ -44,6 +44,10 @@
 #include "input_bindings.h"
 #include "settings_file.h"
 
+// "button:east key:A" -> up to INPUT_SOURCES_PER_ACTION sources; "none" = none.
+// False when one isn't understood.
+bool input_sources_parse(const std::string* text, InputSource* sources);
+
 // Reads the profiles (replacing them). Call before the
 // devices are added, so their controllers come from the profiles.
 void input_config_read(InputSystem* system, const SettingsFile* file);
