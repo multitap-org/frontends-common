@@ -23,9 +23,9 @@ static InputSource char_key(char character)
 
 // HID usage ids of the keys with no character, for the defaults.
 constexpr uint16_t HID_RETURN = 40, HID_ESCAPE = 41, HID_BACKSPACE = 42, HID_TAB = 43, HID_SPACE = 44;
-constexpr uint16_t HID_F1 = 58, HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F5 = 62, HID_F6 = 63, HID_F7 = 64;
+constexpr uint16_t HID_F2 = 59, HID_F3 = 60, HID_F4 = 61, HID_F5 = 62, HID_F6 = 63, HID_F7 = 64;
 constexpr uint16_t HID_F8 = 65, HID_F9 = 66, HID_F10 = 67, HID_F11 = 68, HID_F12 = 69;
-constexpr uint16_t HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
+constexpr uint16_t HID_SCROLL_LOCK = 71, HID_PAGE_UP = 75, HID_PAGE_DOWN = 78;
 constexpr uint16_t HID_RIGHT = 79, HID_LEFT = 80, HID_DOWN = 81, HID_UP = 82;
 constexpr uint16_t HID_KEYPAD_MINUS = 86, HID_KEYPAD_PLUS = 87;
 constexpr uint16_t HID_RIGHT_SHIFT = 229;
@@ -73,20 +73,19 @@ void input_default_keyboard_bindings(InputBindingSet* set)
     input_bind(set, InputAction::hotkey_undo_save_state, key(HID_F2));   // with Shift (Andrés, 2026-12-25)
     input_bind(set, InputAction::hotkey_undo_load_state, key(HID_F4));
     input_bind(set, InputAction::hotkey_fast_forward, key(HID_SPACE));
-    input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F1));   // F11, FULLSCREEN's, did both (2026-12-27)
+    input_bind(set, InputAction::hotkey_grab_mouse, key(HID_F6));   // F1 is kept for a help (Andrés, 2026-12-28)
+    input_bind(set, InputAction::hotkey_game_focus, key(HID_SCROLL_LOCK));   // as in RetroArch
     input_bind(set, InputAction::hotkey_fullscreen, key(HID_F11));
     input_bind(set, InputAction::hotkey_slots, key(HID_F3));
-    // The function keys (Andrés, 2026-12-25): F2 and F4 around F3, the slots, F5 PORT MANAGER, F6 the touch
-    // controls (2026-12-26), F7 SCREEN MANAGER, F8 SCREENSHOT, F9 the DVR, F10 STATISTICS and F12 SHOW PLAYERS. REMAP is the
+    // The function keys (Andrés, 2026-12-25): F2 and F4 around F3, the slots, F5 PORT MANAGER, F6 the mouse
+    // (2026-12-28), F7 SCREEN MANAGER, F8 SCREENSHOT, F9 the DVR, F10 STATISTICS and F12 SHOW PLAYERS. REMAP is the
     // gamepads' only.
     input_bind(set, InputAction::hotkey_ports, key(HID_F5));
-    input_bind(set, InputAction::hotkey_touch_controls, key(HID_F6));
     input_bind(set, InputAction::hotkey_dvr, key(HID_F9));
     input_bind(set, InputAction::hotkey_statistics, key(HID_F10));
     input_bind(set, InputAction::hotkey_session, key(HID_F12));
     input_bind(set, InputAction::hotkey_pause, key(HID_RETURN));   // Shift + Enter (Enter alone is START)
-    // REWIND (held): Backspace. Gamepads get no default button for it nor for
-    // the DVR (decided 2026-11-21).
+    // REWIND (held): Backspace.
     input_bind(set, InputAction::hotkey_rewind, key(HID_BACKSPACE));
     input_bind(set, InputAction::hotkey_screenshot, key(HID_F8));   // RetroArch's key for it
     // The interface's size a step down / up (Andrés, 2026-12-21): [ and ].
@@ -170,15 +169,20 @@ void input_default_gamepad_bindings(InputBindingSet* set)
 
     input_bind(set, InputAction::hotkey_enable, pad_button(InputButton::back));
     // MENU, the one menu key: HOTKEY ENABLE + the west button (ALTERNATE's,
-    // which MAP CONTROLLER sets) or + START (QUICK MENU's before 2026-12-21).
+    // which MAP CONTROLLER sets). + START is PAUSE (Andrés, 2026-12-28).
     input_bind(set, InputAction::hotkey_menu, pad_button(InputButton::west));
-    input_bind(set, InputAction::hotkey_menu, pad_button(InputButton::start));
+    input_bind(set, InputAction::hotkey_pause, pad_button(InputButton::start));
     // REMAP: held on a controller whose remap for the core isn't decided
     // (piccolo's card). START, as the old HOLD START TO REMAP.
     input_bind(set, InputAction::hotkey_remap, pad_button(InputButton::start));
     input_bind(set, InputAction::hotkey_save_state, pad_button(InputButton::right_shoulder));
     input_bind(set, InputAction::hotkey_load_state, pad_button(InputButton::left_shoulder));
-    input_bind(set, InputAction::hotkey_fast_forward, pad_axis(InputAxis::right_trigger, true));
+    input_bind(set, InputAction::hotkey_slot_previous, pad_button(InputButton::dpad_left));
+    input_bind(set, InputAction::hotkey_slot_next, pad_button(InputButton::dpad_right));
+    // The left stick is the tape: right FAST FORWARD, left REWIND, down SLOW MOTION (Andrés, 2026-12-28).
+    input_bind(set, InputAction::hotkey_fast_forward, pad_axis(InputAxis::left_x, true));
+    input_bind(set, InputAction::hotkey_rewind, pad_axis(InputAxis::left_x, false));
+    input_bind(set, InputAction::hotkey_slow_motion, pad_axis(InputAxis::left_y, true));
     input_bind(set, InputAction::hotkey_ports, pad_button(InputButton::north));
     // The cursor (a core's mouse / pointer / lightgun) on the right stick, R2 its click / trigger, L2 the other.
     input_bind(set, InputAction::cursor_right, pad_axis(InputAxis::right_x, true));

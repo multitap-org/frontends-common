@@ -63,7 +63,7 @@
 //     ONE HOTKEY = a double tap turns it on until one hotkey fires (or a few
 //     seconds pass); STAYS ON = a double tap turns it on, another turns it off.
 //   - The keyboard has no HOTKEY MODE (Andrés, 2026-12-04, B8): in the game
-//     its hotkeys fire by themselves (F1...F4, Escape), except one whose key
+//     its hotkeys fire by themselves (F2...F4, Escape), except one whose key
 //     is also one of its game keys (PAUSE on Enter, START): that one still
 //     takes the modifier, held (Shift + Enter). So does an undo bound to
 //     its action's key: F2 saves, Shift + F2 undoes that save (F4, a load;
@@ -150,10 +150,12 @@ enum class InputAction
     hotkey_save_state,
     hotkey_load_state,
     hotkey_fast_forward,
-    hotkey_grab_mouse,   // lets go of a grabbed mouse, or grabs it
+    hotkey_grab_mouse,   // lets go of a grabbed mouse, or grabs it (F6)
+    hotkey_game_focus,   // settings.keyboard_game_focus on or off (Scroll Lock). The frontend takes its key before the
+                         // router: with it on, the keyboard fires no hotkey
     hotkey_ports,        // the frontend's ports board: who plays on which port, pads moved between them
-    hotkey_pause,        // pause / resume the game (the frontend's USER pause)
-    hotkey_rewind,       // held: the game rewinds (Backspace; no gamepad button by default)
+    hotkey_pause,        // pause / resume the game (the frontend's USER pause; Shift + Enter, HOTKEY ENABLE + START)
+    hotkey_rewind,       // held: the game rewinds (Backspace; HOTKEY ENABLE + the left stick to the left)
     hotkey_dvr,          // the rewind DVR (nothing bound by default)
     // Listed with the hotkeys (INPUT > HOTKEYS) but never fired by the router:
     // the frontend watches it held, on each controller, in the GAME layer too
@@ -164,6 +166,8 @@ enum class InputAction
     hotkey_undo_save_state,   // the selected slot back as before its last save (Shift + F2; no gamepad button by default)
     hotkey_undo_load_state,   // the game back as before the last state load (Shift + F4; no gamepad button by default)
     hotkey_slots,        // SAVE SLOTS, the slot SAVE STATE and LOAD STATE use (F3)
+    hotkey_slot_previous,   // the slot before or after that one, without opening them (HOTKEY ENABLE + the
+    hotkey_slot_next,       // d-pad's left / right; no key by default)
     hotkey_volume_up,    // the frontend's own volume a step up and a step down (the keypad's +
     hotkey_volume_down,  // and -; no gamepad button; on Android the hardware
                          // volume keys stay the system's)
@@ -175,8 +179,8 @@ enum class InputAction
     hotkey_quick_switch_next,       // Andrés 2026-12-13); with two views either one swaps them
     hotkey_statistics,   // the HUD card's next level, OFF among them (F10; no gamepad button by default)
     hotkey_session,      // SHOW PLAYERS: who plays, for a moment (F12; no gamepad button by default)
-    hotkey_slow_motion,  // held: the game at half its speed (nothing bound by default)
-    hotkey_touch_controls,   // the on-screen gamepad shown or hidden, for this game (F6; no gamepad button by default)
+    hotkey_slow_motion,  // held: the game at half its speed (HOTKEY ENABLE + the left stick down; no key by default)
+    hotkey_touch_controls,   // the on-screen gamepad shown or hidden, for this game (nothing bound by default: the menus have it)
     hotkey_fullscreen,   // full screen or the window (F11; no gamepad button by default)
     hotkey_next_theme,   // the next of the frontend's themes (nothing bound by default)
     count,
@@ -565,7 +569,7 @@ bool input_binding_takes_modifier(const InputBindingSet* set, InputAction action
 // Escape goes back in the UI (Backspace is kept for the rewind DVR), Space
 // opens the menu bar's first menu; the hotkey modifier is Left Shift:
 // Escape menu, F2 save, F3 slots, F4 load (with Shift, their undos), F5 ports, F7 screen manager, F8
-// screenshot, F9 the DVR, F10 statistics, F11 fullscreen, F1 grab mouse, F12 the players, Space fast forward, Backspace rewind, Enter pause).
+// screenshot, F9 the DVR, F10 statistics, F11 fullscreen, F6 grab mouse, Scroll Lock game focus, F12 the players, Space fast forward, Backspace rewind, Enter pause).
 void input_default_keyboard_bindings(InputBindingSet* set);
 
 // The defaults for a gamepad, by position (the RetroPad's SNES layout: B

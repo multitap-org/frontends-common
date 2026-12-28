@@ -1110,14 +1110,23 @@ static void test_menus_and_defaults()
               input_is_bound(&with_dpad, InputAction::ui_up, button(InputButton::dpad_up)),
           "defaults: the interface moves with the D-pad only");
 
-    // The gamepad defaults: B bottom, A right, R2 on the trigger, SELECT+START or Y the menu.
+    // The gamepad defaults: B bottom, A right, R2 on the trigger, SELECT+Y the menu.
     InputBindingSet pad_set = {};
     input_default_gamepad_bindings(&pad_set);
     check(input_is_bound(&pad_set, InputAction::pad_b, button(InputButton::south)), "defaults: B is the bottom button");
     check(input_is_bound(&pad_set, InputAction::pad_a, button(InputButton::east)), "defaults: A is the right button");
     check(input_is_bound(&pad_set, InputAction::pad_r2, axis(InputAxis::right_trigger, true)), "defaults: R2 is the trigger");
     check(input_is_bound(&pad_set, InputAction::hotkey_enable, button(InputButton::back)), "defaults: HOTKEY ENABLE is SELECT");
-    check(input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::start)), "defaults: + START = menu");
+    check(input_is_bound(&pad_set, InputAction::hotkey_pause, button(InputButton::start)) &&
+              !input_is_bound(&pad_set, InputAction::hotkey_menu, button(InputButton::start)),
+          "defaults: + START = PAUSE, not the menu");
+    check(input_is_bound(&pad_set, InputAction::hotkey_fast_forward, axis(InputAxis::left_x, true)) &&
+              input_is_bound(&pad_set, InputAction::hotkey_rewind, axis(InputAxis::left_x, false)) &&
+              input_is_bound(&pad_set, InputAction::hotkey_slow_motion, axis(InputAxis::left_y, true)),
+          "defaults: + the left stick = FAST FORWARD, REWIND, SLOW MOTION");
+    check(input_is_bound(&pad_set, InputAction::hotkey_slot_previous, button(InputButton::dpad_left)) &&
+              input_is_bound(&pad_set, InputAction::hotkey_slot_next, button(InputButton::dpad_right)),
+          "defaults: + the d-pad's left / right = the slot before / after");
     check(input_is_bound(&pad_set, InputAction::ui_alternate, button(InputButton::west)), "defaults: Y (left) opens the menu bar");
     check(input_is_bound(&pad_set, InputAction::ui_reset, button(InputButton::north)), "defaults: the top button is RESET");
     InputAction old_name = InputAction::count;
@@ -1149,7 +1158,8 @@ static void test_menus_and_defaults()
           "actions: hotkey.slow_motion");
     check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_slow_motion)]) == 0,
           "defaults: SLOW MOTION has no key");
-    check(input_is_bound(&keys, InputAction::hotkey_touch_controls, key_source(63)), "defaults: the touch controls are F6");
+    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_touch_controls)]) == 0,
+          "defaults: the touch controls have no key");
     check(input_action_parse("hotkey.touch_controls", &first) && first == InputAction::hotkey_touch_controls,
           "actions: hotkey.touch_controls");
     check(input_action_parse("hotkey.fullscreen", &first) && first == InputAction::hotkey_fullscreen,
@@ -1159,8 +1169,11 @@ static void test_menus_and_defaults()
     check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_next_theme)]) == 0,
           "defaults: NEXT THEME has no key");
     check(input_is_bound(&keys, InputAction::hotkey_fullscreen, key_source(68)) &&
-              input_is_bound(&keys, InputAction::hotkey_grab_mouse, key_source(58)),
-          "defaults: FULLSCREEN is F11 and MOUSE GRAB F1");
+              input_is_bound(&keys, InputAction::hotkey_grab_mouse, key_source(63)),
+          "defaults: FULLSCREEN is F11 and MOUSE GRAB F6");
+    check(input_is_bound(&keys, InputAction::hotkey_game_focus, key_source(71)), "defaults: GAME FOCUS is Scroll Lock");
+    check(input_action_parse("hotkey.game_focus", &first) && first == InputAction::hotkey_game_focus, "actions: hotkey.game_focus");
+    check(input_action_parse("hotkey.slot_next", &first) && first == InputAction::hotkey_slot_next, "actions: hotkey.slot_next");
     check(input_is_bound(&keys, InputAction::hotkey_screen_manager, key_source(64)), "defaults: SCREEN MANAGER is F7");
     check(input_is_bound(&keys, InputAction::hotkey_quick_switch_previous, key_source(75)) &&
               input_is_bound(&keys, InputAction::hotkey_quick_switch_next, key_source(78)),
@@ -2219,7 +2232,7 @@ static void test_conflicts()
     check(input_binding_conflicts(&keys, found, 16) == 0, "conflicts: none in the keyboard's defaults");
     check(input_binding_conflicts(&pad, found, 16) == 0, "conflicts: none in a gamepad's defaults");
     check(input_binding_conflict_with(&pad, InputAction::hotkey_remap) == InputAction::count,
-          "conflicts: REMAP on START beside START and MENU is fine");
+          "conflicts: REMAP on START beside START and PAUSE is fine");
 
     // The keyboard's undos share their action's key: they take Shift. PAUSE on START's too.
     InputSource f2 = keys.sources[static_cast<uint32_t>(InputAction::hotkey_save_state)][0];
@@ -2228,14 +2241,15 @@ static void test_conflicts()
               !input_binding_takes_modifier(&keys, InputAction::hotkey_save_state, f2) &&
               input_binding_takes_modifier(&keys, InputAction::hotkey_pause, enter),
           "the modifier: Shift + F2 is the undo, Shift + Enter PAUSE");
+    check(!input_binding_takes_modifier(&keys, InputAction::hotkey_game_focus, enter), "the modifier: never GAME FOCUS's");
     // Two hotkeys on one button.
     InputBindingSet two = pad;
     input_bind(&two, InputAction::hotkey_save_state, button(InputButton::start));
     uint32_t count = input_binding_conflicts(&two, found, 16);
-    check(count == 1 && found[0].first == InputAction::hotkey_menu && found[0].second == InputAction::hotkey_save_state,
+    check(count == 1 && found[0].first == InputAction::hotkey_save_state && found[0].second == InputAction::hotkey_pause,
           "conflicts: two hotkeys on START");
     check(input_source_equal(found[0].source, button(InputButton::start)), "conflicts: ...on that control");
-    check(input_binding_conflict_with(&two, InputAction::hotkey_save_state) == InputAction::hotkey_menu,
+    check(input_binding_conflict_with(&two, InputAction::hotkey_save_state) == InputAction::hotkey_pause,
           "conflicts: found from either side");
 
     // HOTKEY ENABLE on REMAP's button.
