@@ -24,7 +24,8 @@ static const char* const ACTION_NAMES[INPUT_ACTION_COUNT] = {
     "hotkey.enable", "hotkey.menu", "hotkey.save_state", "hotkey.load_state",
     "hotkey.fast_forward", "hotkey.grab_mouse", "hotkey.game_focus", "hotkey.ports", "hotkey.pause", "hotkey.rewind", "hotkey.dvr",
     "hotkey.remap", "hotkey.screenshot", "hotkey.reset", "hotkey.undo_save_state", "hotkey.undo_load_state",
-    "hotkey.slots", "hotkey.slot_previous", "hotkey.slot_next", "hotkey.volume_up", "hotkey.volume_down", "hotkey.zoom_in", "hotkey.zoom_out", "hotkey.zoom_auto",
+    "hotkey.slots", "hotkey.slot_previous", "hotkey.slot_next", "hotkey.volume_up", "hotkey.volume_down",
+    "hotkey.zoom_in", "hotkey.zoom_out", "hotkey.zoom_auto",
     "hotkey.screen_manager", "hotkey.quick_switch_previous", "hotkey.quick_switch_next", "hotkey.statistics", "hotkey.session",
     "hotkey.slow_motion", "hotkey.touch_controls", "hotkey.fullscreen", "hotkey.next_theme",
 };
