@@ -260,7 +260,7 @@ int main(int argc, char** argv)
             if (net_client_service_take_frame(client, &got, &width, &height, &format, &frame, &frame_info, &input))
             {
                 got_frames++;
-                right_inputs += input == (frame % 2 == 0 ? 1000 + frame : 0) ? 1 : 0;
+                right_inputs += input == (frame % 2 == 0 ? 1000u + frame : 0u) ? 1u : 0u;
                 last_frame = frame;
                 if (frame == n && width == WIDTH && height == HEIGHT && format == FramePixelFormat::rgb565 &&
                     got.size() == sent.size() && std::memcmp(got.data(), sent.data(), sent.size()) == 0 &&
