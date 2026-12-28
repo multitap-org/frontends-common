@@ -178,6 +178,7 @@ enum class InputAction
     hotkey_slow_motion,  // held: the game at half its speed (nothing bound by default)
     hotkey_touch_controls,   // the on-screen gamepad shown or hidden, for this game (F6; no gamepad button by default)
     hotkey_fullscreen,   // full screen or the window (F11; no gamepad button by default)
+    hotkey_next_theme,   // the next of the frontend's themes (nothing bound by default)
     count,
 };
 

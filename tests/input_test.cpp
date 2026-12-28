@@ -1153,7 +1153,11 @@ static void test_menus_and_defaults()
     check(input_action_parse("hotkey.touch_controls", &first) && first == InputAction::hotkey_touch_controls,
           "actions: hotkey.touch_controls");
     check(input_action_parse("hotkey.fullscreen", &first) && first == InputAction::hotkey_fullscreen,
-          "actions: hotkey.fullscreen (the last)");
+          "actions: hotkey.fullscreen");
+    check(input_action_parse("hotkey.next_theme", &first) && first == InputAction::hotkey_next_theme,
+          "actions: hotkey.next_theme (the last)");
+    check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_next_theme)]) == 0,
+          "defaults: NEXT THEME has no key");
     check(input_is_bound(&keys, InputAction::hotkey_fullscreen, key_source(68)) &&
               input_is_bound(&keys, InputAction::hotkey_grab_mouse, key_source(58)),
           "defaults: FULLSCREEN is F11 and MOUSE GRAB F1");
