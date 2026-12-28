@@ -358,14 +358,14 @@ static void layer_interface(const InputSystem* system, const InputController* co
         }
     }
     // The keyboard's hotkeys without the modifier, where the frontend
-    // allows it (FULLSCREEN, MOUSE GRAB and NEXT THEME always); never a key the interface uses.
+    // allows it (FULLSCREEN, MOUSE GRAB, NEXT THEME and HELP always); never a key the interface uses.
     if (keyboard && !system->suspended)
     {
         for (uint32_t a = modifier + 1; a < INPUT_ACTION_COUNT; a++)
         {
             InputAction hotkey = static_cast<InputAction>(a);
             bool always = hotkey == InputAction::hotkey_fullscreen || hotkey == InputAction::hotkey_grab_mouse ||
-                          hotkey == InputAction::hotkey_next_theme;
+                          hotkey == InputAction::hotkey_next_theme || hotkey == InputAction::hotkey_help;
             if (!system->settings.keyboard_hotkeys_free && !always)
             {
                 continue;

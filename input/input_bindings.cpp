@@ -27,7 +27,7 @@ static const char* const ACTION_NAMES[INPUT_ACTION_COUNT] = {
     "hotkey.slots", "hotkey.slot_previous", "hotkey.slot_next", "hotkey.volume_up", "hotkey.volume_down",
     "hotkey.zoom_in", "hotkey.zoom_out", "hotkey.zoom_auto",
     "hotkey.screen_manager", "hotkey.quick_switch_previous", "hotkey.quick_switch_next", "hotkey.statistics", "hotkey.session",
-    "hotkey.slow_motion", "hotkey.touch_controls", "hotkey.fullscreen", "hotkey.next_theme",
+    "hotkey.slow_motion", "hotkey.touch_controls", "hotkey.fullscreen", "hotkey.next_theme", "hotkey.help",
 };
 
 const char* input_action_name(InputAction action)

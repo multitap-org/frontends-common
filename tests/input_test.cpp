@@ -389,10 +389,13 @@ static void test_keyboard_hotkeys_free()
     frame(system, 24, &out);
     check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_fullscreen)], "free: off, FULLSCREEN is free all the same");
     input_devices_set_code(&system->devices, keyboard, 68, false);
-    input_devices_set_code(&system->devices, keyboard, 58, true);
+    input_devices_set_code(&system->devices, keyboard, 63, true);
+    input_devices_set_code(&system->devices, keyboard, HID_F1, true);
     frame(system, 28, &out);
-    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_grab_mouse)], "free: off, MOUSE GRAB too");
-    input_devices_set_code(&system->devices, keyboard, 58, false);
+    check(out.pressed[static_cast<uint32_t>(InputAction::hotkey_grab_mouse)] && out.pressed[static_cast<uint32_t>(InputAction::hotkey_help)],
+          "free: off, MOUSE GRAB and HELP too");
+    input_devices_set_code(&system->devices, keyboard, 63, false);
+    input_devices_set_code(&system->devices, keyboard, HID_F1, false);
     frame(system, 32, &out);
 
     system->settings.keyboard_hotkeys_free = true;
@@ -1165,7 +1168,9 @@ static void test_menus_and_defaults()
     check(input_action_parse("hotkey.fullscreen", &first) && first == InputAction::hotkey_fullscreen,
           "actions: hotkey.fullscreen");
     check(input_action_parse("hotkey.next_theme", &first) && first == InputAction::hotkey_next_theme,
-          "actions: hotkey.next_theme (the last)");
+          "actions: hotkey.next_theme");
+    check(input_action_parse("hotkey.help", &first) && first == InputAction::hotkey_help, "actions: hotkey.help (the last)");
+    check(input_is_bound(&keys, InputAction::hotkey_help, key_source(HID_F1)), "defaults: HELP is F1");
     check(input_sources_count(keys.sources[static_cast<uint32_t>(InputAction::hotkey_next_theme)]) == 0,
           "defaults: NEXT THEME has no key");
     check(input_is_bound(&keys, InputAction::hotkey_fullscreen, key_source(68)) &&

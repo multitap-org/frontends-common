@@ -183,6 +183,7 @@ enum class InputAction
     hotkey_touch_controls,   // the on-screen gamepad shown or hidden, for this game (nothing bound by default: the menus have it)
     hotkey_fullscreen,   // full screen or the window (F11; no gamepad button by default)
     hotkey_next_theme,   // the next of the frontend's themes (nothing bound by default)
+    hotkey_help,         // the frontend's help (F1; no gamepad button by default)
     count,
 };
 
