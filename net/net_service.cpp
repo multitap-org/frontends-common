@@ -9,12 +9,114 @@
 #include "host_log.h"
 #include "net_build.h"
 
-// One poll: everything NetAccess has for us, copied into the queue.
+// --- netplay link (net_service.h), with the lock held -------------------------
+
+static_assert(NET_LINK_PIPE_PEERS >= NET_MAX_PEERS, "the link pipe tracks every peer slot");
+
+// Tells the sink which guests can take link traffic now (by peer slot: a seat
+// may already be another guest's, net_access.h).
+static void link_reconcile(NetService* service)
+{
+    uint16_t seats[NET_MAX_PEERS];
+    for (uint32_t i = 0; i < NET_MAX_PEERS; i++)
+    {
+        seats[i] = net_access_guest_netplay_ready(&service->access, i)
+                       ? static_cast<uint16_t>(net_access_guest_netplay_seat(&service->access, i))
+                       : NET_LINK_PIPE_OFF;
+    }
+    net_link_pipe_reconcile(&service->link, seats, NET_MAX_PEERS);
+}
+
+// Sends `frame` as it is to the guests in `route`'s seats.
+static void link_send_seats(NetService* service, const NetGuestNetplayRoute* route, const uint8_t* frame,
+                            size_t size)
+{
+    for (uint32_t i = 0; i < route->count; i++)
+    {
+        uint32_t peer = net_access_guest_netplay_peer(&service->access, route->seats[i]);
+        if (peer != NET_NO_PEER)
+        {
+            net_access_send(&service->access, peer, NetChannel::link, frame, size);
+        }
+    }
+}
+
+// A guest's frame (its `from` already its seat): to our core and to the
+// other guests the router picks, straight from here.
+static void link_relay(NetService* service, const NetAccessEvent* event)
+{
+    uint16_t from = 0;
+    uint16_t to = 0;
+    const uint8_t* packet = nullptr;
+    size_t packet_size = 0;
+    if (!service->access.netplay ||
+        !net_guest_read_netplay_frame(event->data, event->size, &from, &to, &packet, &packet_size))
+    {
+        net_link_pipe_count_unrouted(&service->link);
+        return;
+    }
+    uint16_t seated[NET_GUEST_NETPLAY_MAX_SEATS];
+    uint32_t count = net_access_guest_netplay_seated(&service->access, seated);
+    NetGuestNetplayRoute route;
+    net_guest_netplay_route(from, to, seated, count, &route);
+    if (route.local)
+    {
+        net_link_pipe_deliver(&service->link, from, packet, packet_size);
+    }
+    link_send_seats(service, &route, event->data, event->size);
+    for (uint32_t i = 0; i < route.count; i++)
+    {
+        net_link_pipe_count_relayed(&service->link);
+    }
+    if (!route.local && route.count == 0)
+    {
+        net_link_pipe_count_unrouted(&service->link);
+    }
+}
+
+// What our core sent since the last poll, from netpacket client 0 (the
+// pipe wrote it in the frames).
+static void link_drain(NetService* service)
+{
+    NetLinkPipeBatch* batch = net_link_pipe_take(&service->link);
+    if (batch->count == 0)
+    {
+        return;
+    }
+    uint16_t seated[NET_GUEST_NETPLAY_MAX_SEATS];
+    uint32_t count = service->access.netplay ? net_access_guest_netplay_seated(&service->access, seated) : 0;
+    for (uint32_t i = 0; i < batch->count; i++)
+    {
+        const NetLinkPipeEntry* entry = &batch->entries[i];
+        NetGuestNetplayRoute route;
+        net_guest_netplay_route(NET_GUEST_NETPLAY_HOST, entry->to, seated, count, &route);
+        if (route.count == 0)
+        {
+            net_link_pipe_count_unrouted(&service->link);
+            continue;
+        }
+        link_send_seats(service, &route, batch->bytes.data() + entry->offset, entry->size);
+    }
+}
+
+// One poll: everything NetAccess has for us, copied into the queue (link
+// frames relayed here instead).
 static void poll_once(NetService* service)
 {
     NetAccessEvent event;
     while (net_access_poll(&service->access, &event))
     {
+        if (event.type == NetAccessEventType::message && event.channel == NetChannel::link)
+        {
+            link_relay(service, &event);
+            continue;
+        }
+        if (event.type != NetAccessEventType::message)
+        {
+            // A guest's core passing, its game stopping, a refusal, a close:
+            // before any frame that comes after it.
+            link_reconcile(service);
+        }
         if (net_share_host_handle(&service->share, &service->access, &event))
         {
             continue;   // piccolo-share's, handled here
@@ -100,6 +202,9 @@ static void run(NetService* service)
         {
             net_service_beacon_pick_up(service);
             poll_once(service);
+            // Kicks and the room's end come from the frontend between polls.
+            link_reconcile(service);
+            link_drain(service);
         }
         service->lock.unlock();
         uint32_t wait = NET_SERVICE_POLL_MS;
@@ -152,6 +257,7 @@ bool net_service_start(NetService* service, uint16_t port, const NetDeviceInfo* 
     service->discovery_failed = service->discovery_port != 0 &&
                                 !net_host_listen_discovery(&service->access.session.host, service->discovery_port);
     net_share_host_start(&service->share);
+    net_link_pipe_create(&service->link);
     service->running = true;
     service->thread = std::thread(run, service);
     return true;
@@ -171,6 +277,7 @@ void net_service_stop(NetService* service)
     net_beacon_lookup_abandon(&service->beacon_lookup);
     service->lock.unlock();
     net_share_host_stop(&service->share);
+    net_link_pipe_destroy(&service->link);
     net_access_destroy(&service->access);
     service->count = 0;
 }

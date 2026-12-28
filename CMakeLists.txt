@@ -471,6 +471,7 @@ if(TARGET multitap_net)
         net/net_service_beacon.cpp
         net/net_client_service.cpp
         net/net_client_service_audio.cpp
+        net/net_link_pipe.cpp
         net/net_stream.cpp
         net/net_input.cpp
         net/net_device_info.cpp
@@ -844,6 +845,16 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
         set_tests_properties(frontend_net_guest_link PROPERTIES
                              PASS_REGULAR_EXPRESSION "net guest link: all checks passed"
                              FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
+        # Netplay LINK mode through the services: a netplay room's host relay
+        # and two piccolo guests, against the same local beacon.
+        frontends_common_test(net_netplay_link frontend_net)
+        add_dependencies(frontend_net_netplay_link_test beacon)
+        add_test(NAME frontend_net_netplay_link
+                 COMMAND frontend_net_netplay_link_test $<TARGET_FILE:beacon> "${CMAKE_CURRENT_BINARY_DIR}/net_netplay_link_test")
+        set_tests_properties(frontend_net_netplay_link PROPERTIES
+                             PASS_REGULAR_EXPRESSION "net netplay link: all checks passed"
+                             FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
     endif()
 
     # SHARE across the internet: against the real beacon server code (Linux
@@ -879,6 +890,13 @@ if(MULTITAP_BUILD_TESTS AND TARGET frontend_net)
                          FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
 
     # The client's network on its own thread, with remote play against a net_service host.
+    # Netplay LINK mode's outbox and sink (net_link_pipe.h), no network.
+    frontends_common_test(net_link_pipe frontend_net)
+    add_test(NAME frontend_net_link_pipe COMMAND frontend_net_link_pipe_test)
+    set_tests_properties(frontend_net_link_pipe PROPERTIES
+                         PASS_REGULAR_EXPRESSION "net link pipe: all checks passed"
+                         FAIL_REGULAR_EXPRESSION "FAIL|ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:")
+
     frontends_common_test(net_client_service frontend_net)
     add_test(NAME frontend_net_client_service
              COMMAND frontend_net_client_service_test "${CMAKE_CURRENT_BINARY_DIR}/net_client_service_test")

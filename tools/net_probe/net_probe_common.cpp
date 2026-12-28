@@ -115,6 +115,12 @@ const char* net_probe_refusal_text(NetClientRefusal refusal)
         return "guest link: the session ended, or the host made a new link";
     case NetClientRefusal::guest_kicked:
         return "guest link: the host kicked us";
+    case NetClientRefusal::guest_netplay_app:
+        return "netplay room: it takes piccolo only";
+    case NetClientRefusal::guest_netplay_core:
+        return "netplay room: our game runs another core, or another version of it";
+    case NetClientRefusal::guest_netplay_build:
+        return "netplay room: our game runs another build of the host's core";
     }
     return "?";
 }

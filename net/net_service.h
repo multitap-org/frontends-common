@@ -26,6 +26,7 @@
 
 #include "net_access.h"
 #include "net_beacon_lookup.h"
+#include "net_link_pipe.h"
 #include "net_share_host.h"
 #include "net_stream.h"
 
@@ -175,6 +176,9 @@ struct NetService
     // Written by net_service_start before the thread starts.
     uint16_t       discovery_port = 0;
     bool           discovery_failed = false;
+    // Netplay LINK mode (net_link_pipe.h, "Netplay link" below): the host's
+    // core's packets, and the sink for what reaches it. Its own locks.
+    NetLinkPipe    link;
 };
 
 // Creates the NetAccess (as net_access_create, `info` = this device), opens
@@ -244,6 +248,25 @@ void net_service_submit_audio(NetService* service, uint32_t source, const int16_
 // the peers on it are told when it changes. Call it when it changes, not
 // every frame (the names are strings).
 void net_service_set_console(NetService* service, uint32_t source, const NetStreamConsole* console);
+
+// --- netplay link ------------------------------------------------------------
+//
+// A netplay room (net_access_guest_set_netplay, locked, with the link) makes
+// the thread a relay (net_guest.h, "Netplay rooms"): each link frame a guest
+// sends is routed (net_guest_netplay_route, its `from` already its seat) to
+// our core through `link`'s sink and to the other seated guests, sent on from
+// the thread (never queued for the frontend). What our core sends
+// (net_link_pipe_send(&service->link, to, ...), from any thread, no lock) goes
+// out at the next poll, from netpacket client 0. Link frames never come out of
+// net_service_next; the room's other events (guest_joined, netplay_core_ok,
+// netplay_stopped, netplay_refused, closed) still do, for the screens. The
+// sink's peer(seat, on/off) follows what net_access_guest_netplay_ready says
+// for each guest, checked at every event and every poll: on once its core
+// passed, off when its game stops, it is kicked or refused, or it leaves.
+// net_service_stop says no offs: the app forgets its peers itself.
+// While a guest is connected the thread polls every NET_SERVICE_POLL_MS and
+// a guest's packet wakes it at once, so a packet waits at most about a
+// millisecond either way; with nobody there it waits NET_SERVICE_IDLE_MS.
 
 // --- between net_service*.cpp (not for frontends) ---------------------------
 

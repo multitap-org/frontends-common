@@ -163,14 +163,72 @@ static void queue_event(NetClientService* service, const NetClientEvent* event)
     service->count++;
 }
 
-// One poll: the stream and a speed test's data taken here, everything else
-// into the queue.
+// --- netplay link, on the thread (under `lock`) --------------------------------
+
+// The host can take link traffic now: it took our core.
+static bool link_ready(const NetClient* client)
+{
+    return client->state == NetClientState::ready && client->guest && client->netplay && client->netplay_core_ok;
+}
+
+static void link_reconcile(NetClientService* service)
+{
+    uint16_t seat = link_ready(&service->client) ? NET_GUEST_NETPLAY_HOST : NET_LINK_PIPE_OFF;
+    net_link_pipe_reconcile(&service->link, &seat, 1);
+}
+
+static void link_receive(NetClientService* service, const uint8_t* data, size_t size)
+{
+    uint16_t from = 0;
+    uint16_t to = 0;
+    const uint8_t* packet = nullptr;
+    size_t packet_size = 0;
+    if (!net_guest_read_netplay_frame(data, size, &from, &to, &packet, &packet_size))
+    {
+        net_link_pipe_count_unrouted(&service->link);
+        return;
+    }
+    net_link_pipe_deliver(&service->link, from, packet, packet_size);
+}
+
+// What our core sent since the last poll, to the host, with our seat in
+// `from` (the host writes it anyway).
+static void link_drain(NetClientService* service)
+{
+    NetLinkPipeBatch* batch = net_link_pipe_take(&service->link);
+    bool ready = link_ready(&service->client);
+    uint16_t seat = service->client.netplay_seat;
+    for (uint32_t i = 0; i < batch->count; i++)
+    {
+        const NetLinkPipeEntry* entry = &batch->entries[i];
+        uint8_t* frame = batch->bytes.data() + entry->offset;
+        frame[0] = static_cast<uint8_t>(seat & 0xffu);
+        frame[1] = static_cast<uint8_t>(seat >> 8);
+        if (!ready || !net_client_send(&service->client, NetChannel::link, frame, entry->size))
+        {
+            net_link_pipe_count_unrouted(&service->link);
+        }
+    }
+}
+
+// One poll: the stream, a speed test's data and link frames taken here,
+// everything else into the queue.
 static void poll_once(NetClientService* service)
 {
     NetClientServiceStream* stream = &service->stream;
     NetClientEvent event;
     while (net_client_poll(&service->client, &event))
     {
+        if (event.type == NetClientEventType::message && event.channel == NetChannel::link)
+        {
+            link_receive(service, event.data, event.size);
+            continue;
+        }
+        if (event.type != NetClientEventType::message)
+        {
+            // core_ok, closed, refused: before any frame after it.
+            link_reconcile(service);
+        }
         if (event.type == NetClientEventType::message && event.channel == NetChannel::stream)
         {
             stream_packet(service, event.data, event.size);
@@ -217,6 +275,9 @@ static void run(NetClientService* service)
         if (running)
         {
             poll_once(service);
+            // net_client_guest_send_stopped and closes come from the app between polls.
+            link_reconcile(service);
+            link_drain(service);
         }
         service->lock.unlock();
         if (!running)
@@ -244,6 +305,7 @@ bool net_client_service_start(NetClientService* service, const NetKeypair* ident
         return false;
     }
     net_client_set_verify_build(&service->client, net_build_verify, nullptr);
+    net_link_pipe_create(&service->link);
     service->running = true;
     service->thread = std::thread(run, service);
     return true;
@@ -259,6 +321,7 @@ void net_client_service_stop(NetClientService* service)
         service->thread.join();
     }
     net_client_service_audio_close(&service->stream);
+    net_link_pipe_destroy(&service->link);
     net_client_destroy(&service->client);
     service->count = 0;
 }
@@ -288,6 +351,21 @@ bool net_client_service_next(NetClientService* service, NetClientEvent* event)
     *event = slot->event;
     event->data = service->current.empty() ? nullptr : service->current.data();
     return true;
+}
+
+void net_client_service_netplay(NetClientService* service, NetClientServiceNetplay* netplay)
+{
+    const NetClient* client = &service->client;
+    *netplay = NetClientServiceNetplay{};
+    if (client->state != NetClientState::ready || !client->guest || !client->netplay)
+    {
+        return;
+    }
+    netplay->room = true;
+    netplay->info = client->netplay_room;
+    netplay->seat = client->netplay_seat;
+    netplay->core_ok = client->netplay_core_ok;
+    netplay->unverified = client->netplay_unverified;
 }
 
 // ---------------------------------------------------------------------------

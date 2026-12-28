@@ -131,6 +131,19 @@ int net_probe_run_listener(uint16_t port, const char* name, const std::string* d
             case NetAccessEventType::guest_full:
                 std::printf("guest \"%s\" turned away: no seat\n", event.info.name);
                 break;
+            case NetAccessEventType::netplay_core_ok:
+                std::printf("netplay seat %u: its core checks out (%s %s)%s\n",
+                            static_cast<unsigned>(event.netplay_seat), event.netplay_core.library_name,
+                            event.netplay_core.version,
+                            event.netplay_check == NetGuestCoreCheck::unverified ? ", build unverified" : "");
+                break;
+            case NetAccessEventType::netplay_stopped:
+                std::printf("netplay seat %u: its game stopped\n", static_cast<unsigned>(event.netplay_seat));
+                break;
+            case NetAccessEventType::netplay_refused:
+                std::printf("netplay guest refused (bye %u, seat %u)\n", static_cast<unsigned>(event.guest_bye),
+                            static_cast<unsigned>(event.netplay_seat));
+                break;
             case NetAccessEventType::none:
                 break;
             }

@@ -44,6 +44,7 @@
 
 #include "audio_output.h"
 #include "net_client.h"
+#include "net_link_pipe.h"
 #include "net_speed.h"
 #include "net_stream.h"
 
@@ -168,6 +169,19 @@ struct NetClientService
     NetSpeedReceiver     speed;
     std::mutex           frame_lock;           // the picture handed over, apart from `lock`
     NetClientServiceStream stream;
+    // Netplay LINK mode as a guest (below): our core's packets and the sink
+    // for the host's. Its own locks.
+    NetLinkPipe          link;
+};
+
+// A guest's netplay room, as the host said it (net_client_service_netplay).
+struct NetClientServiceNetplay
+{
+    bool                room = false;          // the host's guest session is a netplay room (`netplay_room` came)
+    NetGuestNetplayRoom info;                  // its mode, seats and the host's core
+    uint8_t             seat = 0;              // ours: our netpacket client id
+    bool                core_ok = false;       // the host took our core: link packets flow
+    bool                unverified = false;    // ...with a build id empty (the app warns)
 };
 
 // Creates the NetClient (as net_client_create, `info` = this device) and
@@ -185,6 +199,24 @@ void net_client_service_unlock(NetClientService* service);
 // the next call. False when the queue is empty. Stream packets,
 // stream_info and speed test data never come here (the thread takes them).
 bool net_client_service_next(NetClientService* service, NetClientEvent* event);
+
+// --- netplay link (a guest of a netplay room) ----------------------------------
+//
+// Link frames from the host (NetChannel::link) never come out of
+// net_client_service_next: the thread gives their packets to `link`'s sink
+// (net_link_pipe.h), from the netpacket client the host says (0 itself, or
+// the guest whose packet it relayed). What our core sends
+// (net_link_pipe_send(&service->link, to, ...), any thread, no lock) goes to
+// the host at the next poll (about a millisecond), our seat in `from`; while
+// the host hasn't taken our core it is dropped (counted unrouted). The sink's
+// peer(0, on) comes when the host takes our core (`netplay_core_ok`), off
+// when net_client_guest_send_stopped ends it or the connection closes. The
+// room's events (netplay_room, netplay_core_ok, closed) still come out of
+// net_client_service_next for the screens; net_client_guest_send_core /
+// _send_stopped are called on `client`, locked.
+
+// Locked: the netplay room we're in, if any.
+void net_client_service_netplay(NetClientService* service, NetClientServiceNetplay* netplay);
 
 // --- remote play --------------------------------------------------------------
 
