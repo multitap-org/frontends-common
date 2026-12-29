@@ -121,6 +121,8 @@ const char* net_probe_refusal_text(NetClientRefusal refusal)
         return "netplay room: our game runs another core, or another version of it";
     case NetClientRefusal::guest_netplay_build:
         return "netplay room: our game runs another build of the host's core";
+    case NetClientRefusal::guest_refused:
+        return "netplay room: the host refused our ask, or let it wait too long";
     }
     return "?";
 }
