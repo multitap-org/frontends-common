@@ -179,6 +179,20 @@ bool app_shell_create(AppShell* shell, const AppShellConfig* config)
     debug_ui_route_text_input(&shell->text_input);
 
     SDL_SetWindowPosition(shell->window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    if (!config->start_hidden)
+    {
+        app_shell_show(shell);
+    }
+    return true;
+}
+
+void app_shell_show(AppShell* shell)
+{
+    if (shell->shown)
+    {
+        return;
+    }
+    shell->shown = true;
     SDL_ShowWindow(shell->window);
 
     uint32_t width = 0;
@@ -187,7 +201,6 @@ bool app_shell_create(AppShell* shell, const AppShellConfig* config)
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Window %ux%u pixels, display scale %.2f, %s",
                 width, height, static_cast<double>(SDL_GetWindowDisplayScale(shell->window)),
                 shell->api == GpuApi::gl ? "OpenGL ES" : "Vulkan");
-    return true;
 }
 
 void app_shell_destroy(AppShell* shell)

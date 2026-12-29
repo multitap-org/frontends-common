@@ -50,6 +50,10 @@ struct AppShellConfig
     const AppShellIcon* icons      = nullptr;
     int32_t             icon_count = 0;
 
+    // The window stays hidden until app_shell_show: for a frontend that reads
+    // the window's size from its settings first, so it opens at that size.
+    bool                start_hidden = false;
+
     // Use the Vulkan 1.1 path (render passes) even on a 1.3 GPU. Also turned
     // on by the environment variable MULTITAP_VULKAN_1_1=1, to test that path
     // on a desktop GPU without changing the program.
@@ -78,6 +82,7 @@ struct AppShell
     VulkanSwapchain swapchain      = {};
     Renderer        renderer       = {};
     bool            sdl_ready      = false;
+    bool            shown          = false;   // app_shell_show ran
     bool            debug_ui_ready = false;
 
     // The window's SDL text input (UI fields, a core's keyboard request, the
@@ -102,6 +107,10 @@ struct AppShell
 
 bool app_shell_create(AppShell* shell, const AppShellConfig* config);
 void app_shell_destroy(AppShell* shell);
+
+// Shows the window for the first time (app_shell_create does it unless
+// start_hidden). Before the first frame: a hidden window can't present.
+void app_shell_show(AppShell* shell);
 
 // Forward every SDL event (feeds ImGui; on Android/iOS also releases and
 // restores the Vulkan surface around the background). Returns true if ImGui used it.
