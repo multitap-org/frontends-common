@@ -47,23 +47,25 @@ void net_link_pipe_destroy(NetLinkPipe* pipe)
     pipe->lock.unlock();
 }
 
-bool net_link_pipe_send(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, size_t size)
+static bool pipe_send(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, size_t size, bool fast)
 {
     pipe->lock.lock();
     bool sent = false;
-    if (pipe->made && size <= NET_GUEST_NETPLAY_MAX_PACKET)
+    if (pipe->made && size <= (fast ? NET_GUEST_NETPLAY_MAX_FAST : NET_GUEST_NETPLAY_MAX_PACKET))
     {
         NetLinkPipeBatch* batch = &pipe->batches[pipe->filling];
-        size_t frame_size = NET_GUEST_NETPLAY_FRAME_HEADER + size;
+        size_t frame_size = (fast ? NET_GUEST_NETPLAY_FAST_HEADER : NET_GUEST_NETPLAY_FRAME_HEADER) + size;
         if (batch->count < NET_LINK_PIPE_PACKETS && batch->bytes.size() - batch->used >= frame_size)
         {
             // `from` is the thread's to write (0 on the host, our seat on a guest).
-            size_t written = net_guest_write_netplay_frame(batch->bytes.data() + batch->used, frame_size,
-                                                           NET_GUEST_NETPLAY_HOST, to, data, size);
+            uint8_t* out = batch->bytes.data() + batch->used;
+            size_t written = fast ? net_guest_write_netplay_fast(out, frame_size, NET_GUEST_NETPLAY_HOST, to, data, size)
+                                  : net_guest_write_netplay_frame(out, frame_size, NET_GUEST_NETPLAY_HOST, to, data, size);
             if (written == frame_size)
             {
                 NetLinkPipeEntry* entry = &batch->entries[batch->count];
                 entry->to = to;
+                entry->fast = fast;
                 entry->offset = static_cast<uint32_t>(batch->used);
                 entry->size = static_cast<uint32_t>(frame_size);
                 batch->count++;
@@ -83,6 +85,16 @@ bool net_link_pipe_send(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, siz
     }
     pipe->lock.unlock();
     return sent;
+}
+
+bool net_link_pipe_send(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, size_t size)
+{
+    return pipe_send(pipe, to, data, size, false);
+}
+
+bool net_link_pipe_send_fast(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, size_t size)
+{
+    return pipe_send(pipe, to, data, size, true);
 }
 
 void net_link_pipe_set_sink(NetLinkPipe* pipe, const NetLinkSink* sink)

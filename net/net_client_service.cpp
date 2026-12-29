@@ -177,13 +177,23 @@ static void link_reconcile(NetClientService* service)
     net_link_pipe_reconcile(&service->link, &seat, 1);
 }
 
-static void link_receive(NetClientService* service, const uint8_t* data, size_t size)
+// A frame, reliable (link) or fast (input).
+static bool is_link_frame(const NetClientEvent* event)
+{
+    return event->type == NetClientEventType::message &&
+           (event->channel == NetChannel::link ||
+            (event->channel == NetChannel::input && event->size > 0 && event->data[0] == NET_GUEST_NETPLAY_FAST_TYPE));
+}
+
+static void link_receive(NetClientService* service, bool fast, const uint8_t* data, size_t size)
 {
     uint16_t from = 0;
     uint16_t to = 0;
     const uint8_t* packet = nullptr;
     size_t packet_size = 0;
-    if (!net_guest_read_netplay_frame(data, size, &from, &to, &packet, &packet_size))
+    bool read = fast ? net_guest_read_netplay_fast(data, size, &from, &to, &packet, &packet_size)
+                     : net_guest_read_netplay_frame(data, size, &from, &to, &packet, &packet_size);
+    if (!read)
     {
         net_link_pipe_count_unrouted(&service->link);
         return;
@@ -202,9 +212,11 @@ static void link_drain(NetClientService* service)
     {
         const NetLinkPipeEntry* entry = &batch->entries[i];
         uint8_t* frame = batch->bytes.data() + entry->offset;
-        frame[0] = static_cast<uint8_t>(seat & 0xffu);
-        frame[1] = static_cast<uint8_t>(seat >> 8);
-        if (!ready || !net_client_send(&service->client, NetChannel::link, frame, entry->size))
+        uint8_t* from = entry->fast ? frame + 1 : frame;   // after a fast one's type
+        from[0] = static_cast<uint8_t>(seat & 0xffu);
+        from[1] = static_cast<uint8_t>(seat >> 8);
+        NetChannel channel = entry->fast ? NetChannel::input : NetChannel::link;
+        if (!ready || !net_client_send(&service->client, channel, frame, entry->size))
         {
             net_link_pipe_count_unrouted(&service->link);
         }
@@ -219,9 +231,9 @@ static void poll_once(NetClientService* service)
     NetClientEvent event;
     while (net_client_poll(&service->client, &event))
     {
-        if (event.type == NetClientEventType::message && event.channel == NetChannel::link)
+        if (is_link_frame(&event))
         {
-            link_receive(service, event.data, event.size);
+            link_receive(service, event.channel == NetChannel::input, event.data, event.size);
             continue;
         }
         if (event.type != NetClientEventType::message)

@@ -89,6 +89,7 @@ static void test_outbox()
     std::vector<uint8_t> too_big(NET_GUEST_NETPLAY_MAX_PACKET + 1, 0);
     net_link_pipe_take(pipe);
     check(!net_link_pipe_send(pipe, 1, too_big.data(), too_big.size()), "over the largest packet: dropped");
+    check(!net_link_pipe_send_fast(pipe, 1, too_big.data(), NET_GUEST_NETPLAY_MAX_FAST + 1), "a fast one has its own largest");
     net_link_pipe_stats(pipe, &stats);
     check(stats.sent == 2 + NET_LINK_PIPE_PACKETS + 1 + fit, "sent counts what was taken");
 
