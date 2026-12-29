@@ -192,6 +192,16 @@ static bool anyone_connected(const NetService* service)
     return false;
 }
 
+// With `lock` held, from the service's thread: the shared folders, once looked at.
+static void share_folders_pick_up(NetService* service)
+{
+    NetShareFolders folders;
+    if (net_share_folders_lookup_take(&service->share_lookup, &folders))
+    {
+        net_share_host_take_folders(&service->share, &folders);
+    }
+}
+
 static void run(NetService* service)
 {
     for (;;)
@@ -201,6 +211,7 @@ static void run(NetService* service)
         if (running)
         {
             net_service_beacon_pick_up(service);
+            share_folders_pick_up(service);
             poll_once(service);
             // Kicks and the room's end come from the frontend between polls.
             link_reconcile(service);
@@ -272,9 +283,10 @@ void net_service_stop(NetService* service)
         service->lock.unlock();
         service->thread.join();
     }
-    // After the thread is gone: nobody picks the lookup up any more.
+    // After the thread is gone: nobody picks the lookups up any more.
     service->lock.lock();
     net_beacon_lookup_abandon(&service->beacon_lookup);
+    net_share_folders_lookup_abandon(&service->share_lookup);
     service->lock.unlock();
     net_share_host_stop(&service->share);
     net_link_pipe_destroy(&service->link);
@@ -311,5 +323,7 @@ bool net_service_next(NetService* service, NetAccessEvent* event)
 
 void net_service_set_share_folders(NetService* service, const NetShareFolderPaths* paths)
 {
-    net_share_host_set_folders(&service->share, paths);
+    NetShareFolders none;
+    net_share_host_take_folders(&service->share, &none);   // one no longer shared is gone at once
+    net_share_folders_lookup_start(&service->share_lookup, paths);
 }

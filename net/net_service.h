@@ -27,6 +27,7 @@
 #include "net_access.h"
 #include "net_beacon_lookup.h"
 #include "net_link_pipe.h"
+#include "net_share_folders_lookup.h"
 #include "net_share_host.h"
 #include "net_stream.h"
 
@@ -169,6 +170,7 @@ struct NetService
     // piccolo-share: SHARE devices' listings and copies, handled on the
     // thread (never queued for the frontend); guarded by `lock`.
     NetShareHost   share;
+    NetShareFoldersLookup share_lookup;  // the folders asked for (`lock`); the service thread picks them up
     // LAN discovery's shared port (net_host_listen_discovery): set before
     // net_service_start, NET_DISCOVERY_PORT in an app, 0 for none (tests,
     // which mustn't answer the real LAN). `discovery_failed`: it was asked
@@ -208,7 +210,8 @@ bool net_service_next(NetService* service, NetAccessEvent* event);
 
 // Locked: the shared folders for devices with FILE TRANSFER (piccolo-share):
 // the game folders, then SAVES, STATES, SCREENSHOTS, RECORDINGS and CONFIG
-// ("" = not shared).
+// ("" = not shared). Never waits for the disk (a network drive may hang):
+// they are looked at on their own thread, and none is shared until then.
 void net_service_set_share_folders(NetService* service, const NetShareFolderPaths* paths);
 
 // --- remote play (net_service_stream.cpp) -------------------------------------

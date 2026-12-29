@@ -226,6 +226,19 @@ int main(int argc, char** argv)
     net_service_set_share_folders(side.service, &games);
     uint16_t port = net_host_port(&side.service->access.session.host);
     net_service_unlock(side.service);
+    // Looked at on their own thread, picked up by the service's.
+    bool shared = false;
+    for (int i = 0; i < 1000 && !shared; i++)
+    {
+        net_service_lock(side.service);
+        shared = !side.service->share.folders.roots.empty();
+        net_service_unlock(side.service);
+        if (!shared)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    check(shared, "the shared folders are there");
 
     NetShareFolders client_folders;
     NetShareFolderPaths client_paths;
