@@ -123,6 +123,8 @@ const char* net_probe_refusal_text(NetClientRefusal refusal)
         return "netplay room: our game runs another build of the host's core";
     case NetClientRefusal::guest_refused:
         return "netplay room: the host refused our ask, or let it wait too long";
+    case NetClientRefusal::guest_other_host:
+        return "public room: another device answered for its host";
     }
     return "?";
 }
