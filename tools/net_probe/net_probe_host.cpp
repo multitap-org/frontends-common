@@ -144,6 +144,13 @@ int net_probe_run_listener(uint16_t port, const char* name, const std::string* d
                 std::printf("netplay guest refused (bye %u, seat %u)\n", static_cast<unsigned>(event.guest_bye),
                             static_cast<unsigned>(event.netplay_seat));
                 break;
+            case NetAccessEventType::guest_asking:
+                std::printf("\"%s\" asks to join from the LAN (peer %u)\n", event.info.name,
+                            static_cast<unsigned>(event.peer));
+                break;
+            case NetAccessEventType::guest_ask_ended:
+                std::printf("\"%s\"'s ask ended (bye %u)\n", event.info.name, static_cast<unsigned>(event.guest_bye));
+                break;
             case NetAccessEventType::none:
                 break;
             }
