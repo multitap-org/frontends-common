@@ -241,6 +241,12 @@ void rewind_recorder_submit_state(RewindRecorder* recorder, uint8_t* slot, uint6
     recorder->out_count--;
     // acquire_state kept a job free for every slot out.
     RewindJob* job = queue_job(recorder, 0);
+    if (job == nullptr)
+    {
+        recorder->free_slots[recorder->free_count] = slot;   // (never: the state is dropped, its slot isn't)
+        recorder->free_count++;
+        return;
+    }
     job->kind  = RewindJobKind::state;
     job->frame = frame;
     job->state = slot;

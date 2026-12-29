@@ -155,6 +155,7 @@ bool app_paths_root(const char* program_name, std::string* root)
     root->clear();
 #if defined(_WIN32)
     // Portable: the folder the executable is in.
+    (void)program_name;
     const char* base = SDL_GetBasePath();
     if (base == nullptr)
     {
