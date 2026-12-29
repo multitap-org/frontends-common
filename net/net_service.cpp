@@ -53,18 +53,31 @@ static void link_drop_stalled(NetService* service)
     }
 }
 
-// Sends `frame` as it is to the guests in `route`'s seats.
-static void link_send_seats(NetService* service, const NetGuestNetplayRoute* route, const uint8_t* frame,
+// Sends `frame` as it is to the guests in `route`'s seats, on the channel it
+// is written for (input for a fast one).
+static void link_send_seats(NetService* service, const NetGuestNetplayRoute* route, bool fast, const uint8_t* frame,
                             size_t size)
 {
+    NetChannel channel = fast ? NetChannel::input : NetChannel::link;
     for (uint32_t i = 0; i < route->count; i++)
     {
         uint32_t peer = net_access_guest_netplay_peer(&service->access, route->seats[i]);
         if (peer != NET_NO_PEER)
         {
-            net_access_send(&service->access, peer, NetChannel::link, frame, size);
+            net_access_send(&service->access, peer, channel, frame, size);
         }
     }
+}
+
+// A frame, reliable (link) or fast (input). A fast one only from a seated
+// guest, whose seat NetAccess wrote in it: from any other device it's a pad
+// packet of no kind we know.
+static bool is_link_frame(const NetAccessEvent* event)
+{
+    return event->type == NetAccessEventType::message &&
+           (event->channel == NetChannel::link ||
+            (event->channel == NetChannel::input && event->netplay_seat != 0 && event->size > 0 &&
+             event->data[0] == NET_GUEST_NETPLAY_FAST_TYPE));
 }
 
 // A guest's frame (its `from` already its seat): to our core and to the
@@ -75,8 +88,10 @@ static void link_relay(NetService* service, const NetAccessEvent* event)
     uint16_t to = 0;
     const uint8_t* packet = nullptr;
     size_t packet_size = 0;
-    if (!service->access.netplay ||
-        !net_guest_read_netplay_frame(event->data, event->size, &from, &to, &packet, &packet_size))
+    bool fast = event->channel == NetChannel::input;
+    bool read = fast ? net_guest_read_netplay_fast(event->data, event->size, &from, &to, &packet, &packet_size)
+                     : net_guest_read_netplay_frame(event->data, event->size, &from, &to, &packet, &packet_size);
+    if (!service->access.netplay || !read)
     {
         net_link_pipe_count_unrouted(&service->link);
         return;
@@ -89,7 +104,7 @@ static void link_relay(NetService* service, const NetAccessEvent* event)
     {
         net_link_pipe_deliver(&service->link, from, packet, packet_size);
     }
-    link_send_seats(service, &route, event->data, event->size);
+    link_send_seats(service, &route, fast, event->data, event->size);
     for (uint32_t i = 0; i < route.count; i++)
     {
         net_link_pipe_count_relayed(&service->link);
@@ -121,7 +136,7 @@ static void link_drain(NetService* service)
             net_link_pipe_count_unrouted(&service->link);
             continue;
         }
-        link_send_seats(service, &route, batch->bytes.data() + entry->offset, entry->size);
+        link_send_seats(service, &route, entry->fast, batch->bytes.data() + entry->offset, entry->size);
     }
 }
 
@@ -132,7 +147,7 @@ static void poll_once(NetService* service)
     NetAccessEvent event;
     while (net_access_poll(&service->access, &event))
     {
-        if (event.type == NetAccessEventType::message && event.channel == NetChannel::link)
+        if (is_link_frame(&event))
         {
             link_relay(service, &event);
             continue;

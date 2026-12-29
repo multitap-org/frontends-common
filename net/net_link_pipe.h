@@ -12,6 +12,9 @@
 // one the thread sends from, swapped under `lock`): nothing allocates per
 // packet. A packet that doesn't fit (more than NET_LINK_PIPE_PACKETS or
 // NET_LINK_PIPE_BYTES since the last poll) is dropped and counted.
+// net_link_pipe_send_fast is the same for a packet that is only worth
+// something now (ROLLBACK's inputs): unreliable, it may be lost or overtaken
+// (net_guest.h, NET_GUEST_NETPLAY_FAST_TYPE).
 //
 // Network -> app: the sink the app sets (net_link_pipe_set_sink).
 // - deliver(user, from, data, size): a packet for our core from netpacket
@@ -59,10 +62,12 @@ struct NetLinkSink
 };
 
 // One packet in a batch: a whole link frame ([u16 from][u16 to] + packet,
-// `from` written by the thread) at `offset` in the batch's bytes.
+// `from` written by the thread) at `offset` in the batch's bytes, with
+// NET_GUEST_NETPLAY_FAST_TYPE in front of a fast one.
 struct NetLinkPipeEntry
 {
     uint16_t to = 0;
+    bool     fast = false;
     uint32_t offset = 0;
     uint32_t size = 0;
 };
@@ -107,6 +112,8 @@ void net_link_pipe_destroy(NetLinkPipe* pipe);
 // False (and counted) when it doesn't fit, is over
 // NET_GUEST_NETPLAY_MAX_PACKET or the pipe isn't made.
 bool net_link_pipe_send(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, size_t size);
+// The same, unreliable: at most NET_GUEST_NETPLAY_MAX_FAST bytes.
+bool net_link_pipe_send_fast(NetLinkPipe* pipe, uint16_t to, const uint8_t* data, size_t size);
 
 // The app's thread, never from the sink (above). An empty sink (all nullptr)
 // stops the calls.

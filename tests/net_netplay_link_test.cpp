@@ -381,9 +381,17 @@ static void test_netplay_link(const char* beacon_path, const std::string& dir)
     pump_for(&world, 150);
     check(log_count(&world.host_log) == 2 && log_count(&a->log) == 1 && log_count(&b->log) == 4,
           "no one gets its own broadcast");
+    // The unreliable ones, routed the same (loopback loses none of so few).
+    const uint8_t pads[4] = {'p', 'a', 'd', 's'};
+    check(net_link_pipe_send_fast(&a->service->link, NET_GUEST_NETPLAY_BROADCAST, pads, 4), "A broadcasts a fast one");
+    check(wait_count(&world, &world.host_log, 3, 3000) && log_has(&world.host_log, 2, 1, "pads"),
+          "the host gets A's fast one, from 1");
+    check(wait_count(&world, &b->log, 5, 3000) && log_has(&b->log, 4, 1, "pads"), "B gets it, from 1");
+    check(net_link_pipe_send_fast(&world.host->link, 1, pads, 4), "the host sends A a fast one");
+    check(wait_count(&world, &a->log, 2, 3000) && log_has(&a->log, 1, 0, "pads"), "A gets it, from 0");
     NetLinkPipeStats stats;
     net_link_pipe_stats(&world.host->link, &stats);
-    check(stats.relayed == 2 && stats.delivered == 2 && stats.dropped == 0, "the host relayed A's two to B");
+    check(stats.relayed == 3 && stats.delivered == 3 && stats.dropped == 0, "the host relayed A's three to B");
 
     // A leaves: off at the host and at A, B's packets to it go nowhere.
     net_client_service_lock(a->service);
@@ -396,17 +404,17 @@ static void test_netplay_link(const char* beacon_path, const std::string& dir)
     uint32_t unrouted = stats.unrouted;
     check(send_text(&b->service->link, 1, "b to a"), "B sends to seat 1");
     check(send_text(&b->service->link, NET_GUEST_NETPLAY_BROADCAST, "b to all"), "B broadcasts");
-    check(wait_count(&world, &world.host_log, 3, 3000) && log_has(&world.host_log, 2, 2, "b to all"),
+    check(wait_count(&world, &world.host_log, 4, 3000) && log_has(&world.host_log, 3, 2, "b to all"),
           "the host gets B's broadcast");
     pump_for(&world, 200);
     net_link_pipe_stats(&world.host->link, &stats);
-    check(log_count(&a->log) == 1 && log_count(&world.host_log) == 3 && stats.unrouted == unrouted + 1,
+    check(log_count(&a->log) == 2 && log_count(&world.host_log) == 4 && stats.unrouted == unrouted + 1,
           "B's packet to the empty seat went nowhere (counted)");
     check(send_text(&a->service->link, NET_GUEST_NETPLAY_HOST, "too late"), "A's outbox still takes a packet");
     pump_for(&world, 100);
     NetLinkPipeStats a_stats;
     net_link_pipe_stats(&a->service->link, &a_stats);
-    check(a_stats.unrouted == 1 && log_count(&world.host_log) == 3, "but it goes nowhere once closed");
+    check(a_stats.unrouted == 1 && log_count(&world.host_log) == 4, "but it goes nowhere once closed");
 
     for (size_t i = 0; i < world.guests.size(); i++)
     {
