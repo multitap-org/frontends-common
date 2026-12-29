@@ -159,7 +159,7 @@ static void set_receive_timeout(LinkSocket fd, int milliseconds)
     DWORD value = static_cast<DWORD>(milliseconds);
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&value), sizeof(value));
     u_long blocking = 0;
-    ioctlsocket(fd, FIONBIO, &blocking);   // accept() passes the listener's non-blocking mode on
+    ioctlsocket(fd, static_cast<long>(FIONBIO), &blocking);   // accept() passes the listener's non-blocking mode on
 #else
     timeval value = {};
     value.tv_sec = milliseconds / 1000;
@@ -264,7 +264,7 @@ static bool listen_at(AppLinks* links, const std::string* path)
     }
 #if defined(_WIN32)
     u_long non_blocking = 1;
-    ioctlsocket(fd, FIONBIO, &non_blocking);
+    ioctlsocket(fd, static_cast<long>(FIONBIO), &non_blocking);
 #else
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
     fcntl(fd, F_SETFD, FD_CLOEXEC);   // not into the programs we start
