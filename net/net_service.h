@@ -181,6 +181,7 @@ struct NetService
     // Netplay LINK mode (net_link_pipe.h, "Netplay link" below): the host's
     // core's packets, and the sink for what reaches it. Its own locks.
     NetLinkPipe    link;
+    double         link_checked = 0.0;   // when the guests' unsent link bytes were last looked at (net_seconds)
 };
 
 // Creates the NetAccess (as net_access_create, `info` = this device), opens

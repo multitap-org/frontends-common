@@ -27,6 +27,32 @@ static void link_reconcile(NetService* service)
     net_link_pipe_reconcile(&service->link, seats, NET_MAX_PEERS);
 }
 
+// The link channel is reliable, so what a guest doesn't take waits here, and
+// a silent one is held for NET_SESSION_HOLD_MS: its queue would only grow,
+// and arrive late in one burst that no core can use. A core sends a few KB a
+// second: past LINK_PENDING_MAX the guest is let go. Looked at a few times a
+// second (counting the queue isn't free).
+constexpr size_t LINK_PENDING_MAX = 256 * 1024;
+constexpr double LINK_CHECK_SECONDS = 0.25;
+
+static void link_drop_stalled(NetService* service)
+{
+    double now = net_seconds();
+    if (!service->access.netplay || now - service->link_checked < LINK_CHECK_SECONDS)
+    {
+        return;
+    }
+    service->link_checked = now;
+    for (uint32_t i = 0; i < NET_MAX_PEERS; i++)
+    {
+        if (net_access_guest_netplay_ready(&service->access, i) &&
+            net_access_peer_pending(&service->access, i) > LINK_PENDING_MAX)
+        {
+            net_access_guest_drop_stalled(&service->access, i);
+        }
+    }
+}
+
 // Sends `frame` as it is to the guests in `route`'s seats.
 static void link_send_seats(NetService* service, const NetGuestNetplayRoute* route, const uint8_t* frame,
                             size_t size)
@@ -213,6 +239,7 @@ static void run(NetService* service)
             net_service_beacon_pick_up(service);
             share_folders_pick_up(service);
             poll_once(service);
+            link_drop_stalled(service);
             // Kicks and the room's end come from the frontend between polls.
             link_reconcile(service);
             link_drain(service);
