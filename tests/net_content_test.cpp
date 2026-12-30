@@ -19,9 +19,9 @@
 #include "host_fs.h"
 #include "net_content.h"
 #include "net_link.h"
+#include "test_check.h"
 #if defined(MULTITAP_TEST_ARCHIVES)
 #include "net_content_folders.h"
-#include "test_check.h"
 #endif
 
 // ---------------------------------------------------------------------------
