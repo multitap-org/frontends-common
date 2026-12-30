@@ -669,6 +669,39 @@ static void test_gamepad_hotkeys()
     delete system;
 }
 
+// A button held for the game when the hotkeys come on isn't a hotkey until
+// it's pressed again.
+static void test_held_into_hotkeys()
+{
+    InputSystem* system = new InputSystem{};
+    uint32_t pad = input_devices_add(&system->devices, InputDeviceKind::gamepad, "pad-guid", "Pad");
+    InputBindingSet pad_set = {};
+    gamepad_bindings(&pad_set);
+    input_bind(&pad_set, InputAction::pad_r, button(InputButton::right_shoulder));
+    input_bind(&pad_set, InputAction::hotkey_fast_forward, button(InputButton::right_shoulder));
+    uint32_t controller = input_add_controller(system, pad, "Pad", &pad_set);
+    input_join(system, controller);
+    InputFrame out = {};
+    uint32_t fast = static_cast<uint32_t>(InputAction::hotkey_fast_forward);
+    uint32_t shoulder = static_cast<uint32_t>(InputButton::right_shoulder);
+    uint32_t back = static_cast<uint32_t>(InputButton::back);
+
+    input_devices_set_code(&system->devices, pad, shoulder, true);
+    frame(system, 0, &out);
+    input_devices_set_code(&system->devices, pad, back, true);
+    frame(system, 16, &out);
+    frame(system, 300, &out);
+    check(system->controllers[controller].layer == InputLayer::hotkey, "held into hotkeys: SELECT turns them on");
+    check(!out.held[fast] && !out.pressed[fast], "held into hotkeys: the R held for the game isn't FAST FORWARD");
+    input_devices_set_code(&system->devices, pad, shoulder, false);
+    frame(system, 316, &out);
+    check(system->controllers[controller].layer == InputLayer::hotkey, "held into hotkeys: SELECT still holds them on");
+    input_devices_set_code(&system->devices, pad, shoulder, true);
+    frame(system, 332, &out);
+    check(out.held[fast] && out.pressed[fast], "held into hotkeys: pressed again it is");
+    delete system;
+}
+
 static void test_combo_and_stick()
 {
     InputSystem* system = new InputSystem{};
@@ -2460,6 +2493,7 @@ int main()
     test_split_keyboard();
     test_shared_port_and_reconnects();
     test_gamepad_hotkeys();
+    test_held_into_hotkeys();
     test_combo_and_stick();
     test_suspended_one();
     test_only_port();

@@ -32,8 +32,10 @@
 #include <cstring>
 
 #include "input_bindings.h"
+#include "input_config.h"
 #include "input_net.h"
 #include "net_input.h"
+#include "settings_file.h"
 #include "test_check.h"
 
 static uint32_t bit(InputButton button)
@@ -601,6 +603,38 @@ static void send_pointer(InputNet* net, InputSystem* system, NetRetroPadSender* 
     }
 }
 
+// A guest's pad leaves nothing in input.cfg unless something was chosen for
+// it, and what an older build left there goes.
+static void test_nothing_saved()
+{
+    InputSystem* system = new InputSystem{};
+    InputNet* net = new InputNet();
+    uint8_t key[NET_KEY_SIZE];
+    std::memset(key, 0xB0, sizeof(key));
+    SettingsFile old;
+    settings_file_set(&old, "controller/net:0101010101010101:0", "ignore", "no");
+    settings_file_set(&old, "controller/net:0202020202020202:0", "ignore", "yes");
+    settings_file_set(&old, "controller/some-pad", "ignore", "no");
+    input_config_read(system, &old);
+    NetPadSender sender;
+    NetPadState state;
+    uint8_t packet[NET_INPUT_MAX_PACKET];
+    size_t size = net_input_push(&sender, 0, &state, packet, sizeof(packet));
+    input_net_receive(net, system, 1, key, "GUEST", packet, size);
+    check(net->pads[1][0].active, "saved: the guest's pad is in");
+    SettingsFile file;
+    input_config_write(system, &file);
+    check(settings_file_get(&file, "controller/net:b0b0b0b0b0b0b0b0:0", "ignore") == nullptr,
+          "saved: nothing of a guest's pad");
+    check(settings_file_get(&file, "controller/net:0101010101010101:0", "ignore") == nullptr,
+          "saved: what an older build left is gone");
+    check(settings_file_get(&file, "controller/net:0202020202020202:0", "ignore") != nullptr,
+          "saved: IGNORE chosen for one stays");
+    check(settings_file_get(&file, "controller/some-pad", "ignore") != nullptr, "saved: a local pad's stays");
+    delete net;
+    delete system;
+}
+
 static void test_pointer()
 {
     constexpr uint16_t LEFT = 1u << static_cast<uint32_t>(NetPointerButton::left);
@@ -665,6 +699,7 @@ static void test_pointer()
 int main()
 {
     test_pointer();
+    test_nothing_saved();
     test_guest_ports();
     test_join_rule();
     test_join_start();

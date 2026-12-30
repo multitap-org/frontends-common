@@ -191,7 +191,7 @@ void input_add_controllers_for_device(InputSystem* system, uint32_t device_id)
     {
         const InputProfile* profile = input_profile(system, device->guid.c_str());
         InputDevice* writable = input_devices_find(&system->devices, device_id);
-        if (profile != nullptr && writable != nullptr)
+        if (profile != nullptr && writable != nullptr && profile->ignore != InputIgnore::automatic)
         {
             writable->ignore = profile->ignore;
         }

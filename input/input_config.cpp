@@ -30,6 +30,12 @@ static bool starts_with(const std::string* text, const char* prefix, std::string
     return !rest->empty();
 }
 
+// A pad that comes over the network (input_net.cpp names them so).
+static bool network_pad(const std::string* id)
+{
+    return id->compare(0, 4, "net:") == 0;
+}
+
 // "snes9x/257/<profile id>" -> core, device, profile id.
 static bool split_core_section(const std::string* rest, std::string* core, uint32_t* device, std::string* profile_id)
 {
@@ -375,6 +381,10 @@ void input_config_read(InputSystem* system, const SettingsFile* file)
             {
                 profile->ignore = std::strcmp(ignore, "yes") == 0 ? InputIgnore::yes
                                   : std::strcmp(ignore, "no") == 0 ? InputIgnore::no : InputIgnore::automatic;
+                if (network_pad(&id) && profile->ignore == InputIgnore::no)
+                {
+                    profile->ignore = InputIgnore::automatic;   // an older build saved every one's
+                }
             }
             const char* deadzone = settings_file_get(file, section->name.c_str(), "deadzone");
             if (deadzone != nullptr)
@@ -455,7 +465,9 @@ static void take_controllers(InputSystem* system)
         }
         InputProfile* profile = input_profile_for(system, input_controller_profile_id(system, static_cast<uint32_t>(c)).c_str());
         profile->name = controller->name == device->name ? "" : controller->name;
-        profile->ignore = device->ignore;
+        // (A network pad always has `no`, input_net.cpp: not a choice to keep,
+        // or each guest that ever came would leave a section in the file.)
+        profile->ignore = network_pad(&device->guid) && device->ignore == InputIgnore::no ? InputIgnore::automatic : device->ignore;
         profile->hotkey_mode = controller->hotkey_mode;
         int32_t percent = static_cast<int32_t>(controller->deadzone * 100.0f + 0.5f);
         profile->deadzone_percent = percent == DEFAULT_DEADZONE_PERCENT ? -1 : percent;

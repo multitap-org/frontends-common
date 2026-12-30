@@ -247,8 +247,8 @@ static InputAction join_action(const InputSystem* system, const InputDevice* dev
 
 // The controller in `layer` this frame: what it held from before stays out
 // (held and pressed false) until let go. `join`: what joins it (join_action).
-static void enter_layer(InputController* controller, uint32_t index, InputLayer layer, const InputFrame* frame, InputAction join,
-                        bool* held, bool* pressed)
+static void enter_layer(InputController* controller, uint32_t index, bool keyboard, InputLayer layer, const InputFrame* frame,
+                        InputAction join, bool* held, bool* pressed)
 {
     uint32_t start = input_action_index(join);
     bool joined_now = frame->joined_controller == static_cast<int32_t>(index);   // (`join` is an action then)
@@ -258,8 +258,10 @@ static void enter_layer(InputController* controller, uint32_t index, InputLayer 
         // all of it coming from another layer, only the START that joined
         // when it comes in from nothing (and what was already kept out
         // there: a START that joined with the menus up, the game coming
-        // back before it was let go). (Into HOTKEY: nothing; the press
-        // that turned it on is the hotkey.)
+        // back before it was let go). Into HOTKEY: what a gamepad held for
+        // the game (R2 there isn't FAST FORWARD), but not the modifier nor
+        // what's pressed right now; nothing of the keyboard's, whose keys are
+        // the same action with Shift or without.
         // (After binding or mapping, as from a layer: the control just
         // bound may still be held, and mustn't act, e.g. close the window.)
         bool from_layer = controller->layer != InputLayer::none || controller->paused;
@@ -267,8 +269,12 @@ static void enter_layer(InputController* controller, uint32_t index, InputLayer 
         for (uint32_t a = 0; a < INPUT_ACTION_COUNT; a++)
         {
             bool joined_start = joined_now && a == start;
-            bool hold = layer != InputLayer::hotkey && held[a] && (from_layer || joined_start || controller->held_at_switch[a]);
-            controller->held_at_switch[a] = hold;
+            bool hold = from_layer || joined_start || controller->held_at_switch[a];
+            if (layer == InputLayer::hotkey)
+            {
+                hold = !keyboard && !pressed[a] && a != input_action_index(InputAction::hotkey_enable);
+            }
+            controller->held_at_switch[a] = hold && held[a];
         }
         controller->layer = layer;
     }
@@ -542,7 +548,7 @@ void input_update(InputSystem* system, uint64_t now_ms, InputFrame* frame)
         {
             layer = drives_ui ? InputLayer::interface : InputLayer::none;
         }
-        enter_layer(controller, index, layer, frame, join, held, pressed);
+        enter_layer(controller, index, keyboard, layer, frame, join, held, pressed);
         uint32_t modifier = input_action_index(InputAction::hotkey_enable);
 
         switch (layer)
