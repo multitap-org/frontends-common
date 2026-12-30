@@ -115,6 +115,15 @@ static void adjust_target(RateControl* control, double queued_ms, double elapsed
     control->low_water_ms = 1e9;
 }
 
+// (a lost frame is twice the time)
+constexpr double STALL_PERIODS = 1.75;
+
+bool rate_control_stalled(double elapsed_seconds, double push_seconds, double period_seconds)
+{
+    double due = push_seconds > period_seconds ? push_seconds : period_seconds;
+    return due > 0.0 && elapsed_seconds > STALL_PERIODS * due;
+}
+
 double rate_control_update(RateControl* control, double queued_ms, double elapsed_seconds, bool underrun, bool stalled)
 {
     elapsed_seconds = clamp(elapsed_seconds, 0.0, 1.0);   // a long pause isn't a reason to swing

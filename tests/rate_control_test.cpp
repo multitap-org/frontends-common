@@ -272,6 +272,21 @@ static void test_limits()
     check(control.integral == 0.0, "reset forgets the learned correction");
 }
 
+// A push is late against the time between frames, not against its own length.
+static void test_stalled()
+{
+    constexpr double FRAME = 1.0 / 60.0;
+    constexpr double PIECE = 256.0 / DEVICE_RATE;   // a stream's frame: 256 + 256 + 256 + 32
+    check(!rate_control_stalled(FRAME, PIECE, FRAME), "a frame's first piece, on time");
+    check(!rate_control_stalled(0.0, 32.0 / DEVICE_RATE, FRAME), "its last piece, right after");
+    check(rate_control_stalled(2.0 * FRAME, PIECE, FRAME), "a lost frame, in pieces");
+    check(rate_control_stalled(2.0 * FRAME, FRAME, FRAME), "a lost frame, in one push");
+    check(!rate_control_stalled(2.0 * FRAME, 2.0 * FRAME, FRAME), "a core that gives two frames' sound at once");
+    check(!rate_control_stalled(FRAME, FRAME, 0.0) && rate_control_stalled(2.0 * FRAME, FRAME, 0.0),
+          "no period known: the push's length");
+    check(!rate_control_stalled(1.0, 0.0, 0.0), "nothing known: never");
+}
+
 int main()
 {
     test_pi_reaches_the_target();
@@ -281,5 +296,6 @@ int main()
     test_auto_comes_down_soon();
     test_auto_settles();
     test_limits();
+    test_stalled();
     return test_result("rate control");
 }

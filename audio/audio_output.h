@@ -52,6 +52,7 @@
 //   audio_output_create(&out, sample_rate, &config)  when a core starts
 //   audio_output_configure(&out, &config)            when the settings change (or every loop)
 //   audio_output_set_speed(&out, ratio, drc)         when the timing mode or fps changes
+//   audio_output_set_period(&out, 1.0 / fps)         when the fps changes
 //   audio_output_push(&out, samples, frames)         after every retro_run
 //   audio_output_devices_changed(&out)               on SDL_EVENT_AUDIO_DEVICE_ADDED / _REMOVED
 //   audio_output_set_background(&out, !focused)      when the window loses / gets focus
@@ -117,6 +118,7 @@ struct AudioOutput
     RateControl      rate            = {};        // DRC + latency target (rate.target_ms)
     uint32_t         device_buffer_ms = 0;        // the device's own buffer (floor = 2 x this + 10)
     uint64_t         last_push_ns    = 0;
+    double           period_seconds  = 0.0;       // between two frames' pushes (audio_output_set_period)
     bool             background      = false;     // the window has no focus (audio_output_set_background)
     uint64_t         foreground_at_ns = 0;        // when it got focus back
 
@@ -159,6 +161,10 @@ void audio_output_list_devices(std::vector<std::string>* names);
 
 // Changes the input sample rate (a core may call SET_SYSTEM_AV_INFO). Cheap; does nothing if unchanged.
 void audio_output_set_sample_rate(AudioOutput* output, double sample_rate);
+
+// The time between two frames of sound, told after create and when the fps
+// changes: what a stall is measured against (rate_control_stalled).
+void audio_output_set_period(AudioOutput* output, double period_seconds);
 
 // base_ratio: how much faster than its own sample rate the core's audio must
 // play. In Vsync timing mode the core runs at the display rate instead of its

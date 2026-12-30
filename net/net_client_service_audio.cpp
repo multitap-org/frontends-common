@@ -105,9 +105,9 @@ void net_client_service_audio_play(NetClientServiceStream* stream, const NetStre
     stream->stats.audio_samples += audio->count;
     // What went missing before this piece.
     uint32_t gap = 0;
+    double fps = stream->has_info && stream->info.fps > 0.0 ? stream->info.fps : 60.0;
     if (audio->sample_rate > 0.0)
     {
-        double fps = stream->has_info && stream->info.fps > 0.0 ? stream->info.fps : 60.0;
         uint32_t max_gap = static_cast<uint32_t>(audio->sample_rate * NET_CLIENT_SERVICE_MAX_GAP_SECONDS);
         gap = net_audio_gaps_next(&stream->audio_gaps, audio->frame, audio->first, audio->count,
                                   audio->sample_rate / fps, max_gap);
@@ -139,6 +139,7 @@ void net_client_service_audio_play(NetClientServiceStream* stream, const NetStre
         stream->audio_fill.reserve(static_cast<size_t>(audio->sample_rate * NET_CLIENT_SERVICE_MAX_GAP_SECONDS + 1.0) * 2);
     }
     audio_output_set_sample_rate(&stream->audio, audio->sample_rate);
+    audio_output_set_period(&stream->audio, 1.0 / fps);   // (a frame's sound comes in several pieces)
     if (gap > 0)
     {
         fill_gap(stream, gap);

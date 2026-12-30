@@ -386,6 +386,11 @@ void audio_output_set_sample_rate(AudioOutput* output, double sample_rate)
     src_set_ratio(output->resampler, resample_ratio(output));
 }
 
+void audio_output_set_period(AudioOutput* output, double period_seconds)
+{
+    output->period_seconds = period_seconds;
+}
+
 void audio_output_set_speed(AudioOutput* output, double base_ratio, bool rate_control)
 {
     if (output->resampler == nullptr)
@@ -432,10 +437,6 @@ static bool in_background(const AudioOutput* output, uint64_t now)
 // DRC (rate_control.h): more queued than the target -> play a little faster,
 // less -> slower. libsamplerate glides to the new ratio within the next
 // block (no step).
-// A stall: the time since the last push is well over what that push played
-// (a lost frame is twice it).
-constexpr double AUDIO_OUTPUT_STALL_BLOCKS = 1.75;
-
 static double since_last_push(AudioOutput* output)
 {
     uint64_t now = SDL_GetTicksNS();
@@ -472,7 +473,7 @@ void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frame
     double elapsed = since_last_push(output);
     // (what it lasts at this speed: in slow motion, longer than in the core)
     double block = output->core_rate > 0.0 ? static_cast<double>(frames) / (output->core_rate * output->base_ratio) : 0.0;
-    bool stalled = output->started && block > 0.0 && elapsed > AUDIO_OUTPUT_STALL_BLOCKS * block;
+    bool stalled = output->started && rate_control_stalled(elapsed, block, output->period_seconds);
 
     // Ran dry: the device played everything we had and is now playing silence
     // (an audible gap). Start again with a cushion so we don't hit it next frame.

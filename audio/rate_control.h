@@ -85,6 +85,13 @@ struct RateControl
 // lowest target that makes sense for the device (see audio_output).
 void rate_control_init(RateControl* control, uint32_t target_ms, bool automatic, uint32_t floor_ms);
 
+// The loop stopped (a lost frame) before a push: `elapsed_seconds` since the
+// last one is well over the time between two. That is `period_seconds`, what
+// the frontend expects (a frame; 0: not known), or `push_seconds`, what this
+// push plays, when it is longer. The push alone doesn't tell: a stream's frame
+// comes in several pieces, and a core's sound per frame may vary.
+bool rate_control_stalled(double elapsed_seconds, double push_seconds, double period_seconds);
+
 // Called once per audio push. queued_ms: what's queued now; elapsed_seconds:
 // since the previous call; underrun: this push found the queue dry (not
 // during a warm-up); stalled: the loop stopped (a lost frame) before this
