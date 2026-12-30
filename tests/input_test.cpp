@@ -789,6 +789,46 @@ static void test_suspended_one()
     delete system;
 }
 
+// NETPLAY's one player a device: port 1's go to the device's own port and
+// back, the others wait, START joins no other port.
+static void test_only_port()
+{
+    InputSystem system = {};
+    InputFrame frame = {};
+    uint32_t devices[3] = {};
+    uint32_t pads[3] = {};
+    InputBindingSet set = {};
+    gamepad_bindings(&set);
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        const char* guids[3] = {"only-a", "only-b", "only-c"};
+        devices[i] = input_devices_add(&system.devices, InputDeviceKind::gamepad, guids[i], "Pad");
+        pads[i] = input_add_controller(&system, devices[i], "Pad", &set);
+    }
+    input_port_add(&system, 0, pads[0]);
+    input_port_add(&system, 1, pads[1]);
+    input_ports_only(&system, 1);
+    check(input_controller_port(&system, pads[0]) == 1 && input_controller_port(&system, pads[1]) == INPUT_NO_PORT,
+          "only port: port 1's pad plays on ours, the other one waits");
+    check(!input_join(&system, pads[1]) && !input_join(&system, pads[2]), "only port: no other port to join");
+    input_devices_find(&system.devices, devices[0])->connected = false;
+    input_update(&system, 100, &frame);
+    check(input_join(&system, pads[2]) && input_controller_port(&system, pads[2]) == 1, "only port: free, START joins it");
+    input_devices_find(&system.devices, devices[0])->connected = true;
+    input_update(&system, 200, &frame);
+    check(input_controller_port(&system, pads[0]) == 1, "only port: a pad that comes back is on it again");
+    input_ports_only(&system, INPUT_NO_PORT);
+    check(input_controller_port(&system, pads[0]) == 0 && input_controller_port(&system, pads[1]) == 1,
+          "only port: over, everybody where they were");
+    check(input_controller_port(&system, pads[2]) == 2, "only port: ...and who joined meanwhile on the next one");
+
+    input_leave_all(&system);
+    input_ports_only(&system, 1);
+    check(input_join(&system, pads[0]) && input_controller_port(&system, pads[0]) == 1, "only port: a new game's first START");
+    input_ports_only(&system, INPUT_NO_PORT);
+    check(input_controller_port(&system, pads[0]) == 0, "only port: alone again, on port 1");
+}
+
 static void test_shared_ports()
 {
     InputSystem* system = new InputSystem{};
@@ -2422,6 +2462,7 @@ int main()
     test_gamepad_hotkeys();
     test_combo_and_stick();
     test_suspended_one();
+    test_only_port();
     test_shared_ports();
     test_gui();
     test_touch_pad_joins();

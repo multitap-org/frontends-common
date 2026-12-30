@@ -301,6 +301,7 @@ struct InputController
     // Kept between frames by input_update().
     bool       gui = false;             // in GUI: drives the UI (a local gamepad's; input_gui_*)
     bool       last_ports[INPUT_PORT_COUNT] = {};    // the ports it was on when its device went away
+    bool       own_ports[INPUT_PORT_COUNT] = {};     // ...and before input_ports_only, to go back to
     // Set to DISABLED by hand (PORT MANAGER, input_controller_disable): START
     // doesn't join it to a port, until something puts it on one again
     // (input_port_add). Andrés, 2026-12-17: Enter, the keyboard's START and
@@ -438,6 +439,7 @@ struct InputSystem
     std::string turbo_game;
     uint32_t    port_devices[INPUT_PORT_COUNT] = {1, 1, 1, 1, 1, 1, 1, 1};   // 1 = the libretro joypad
     std::vector<uint32_t>        ports[INPUT_PORT_COUNT];   // each port's members (controller indexes), in the order they came
+    int32_t                      only_port = INPUT_NO_PORT;   // the one this device plays on (input_ports_only)
     // Where the game's image is in the window (pixels; width 0 = not shown):
     // a mouse's position maps onto it, and a stick moves the cursor across it.
     float                        view_x = 0.0f;
@@ -662,6 +664,13 @@ void input_controller_disable(InputSystem* system, uint32_t controller);
 // Every port empty, nothing remembered for devices that come back (a new
 // game); the keyboard is put back on port 1 if it shares it.
 void input_leave_all(InputSystem* system);
+
+// A game played with other devices, one player on each (Andrés, 2026-12-30):
+// this device is the player of `port`, its other ports are somebody else's.
+// Whoever is on port 1 goes on there and the rest wait on none; START joins
+// that port only. INPUT_NO_PORT: over, everybody back where they were, and who
+// joined meanwhile as START would. The same port again: nothing.
+void input_ports_only(InputSystem* system, int32_t port);
 
 // Swaps two ports' members (reordering from the quick menu).
 void input_swap_ports(InputSystem* system, uint32_t a, uint32_t b);

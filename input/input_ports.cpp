@@ -99,16 +99,26 @@ static bool sharing_keyboard(const InputSystem* system, uint32_t controller)
            input_first_controller(system, device->id) == static_cast<int32_t>(controller);
 }
 
+// Where the first player here plays: port 1, or the only one that is ours.
+static uint32_t first_port(const InputSystem* system)
+{
+    return system->only_port != INPUT_NO_PORT ? static_cast<uint32_t>(system->only_port) : 0u;
+}
+
 // Free for START: nobody on it but mice (each goes with whoever plays there),
 // devices put aside and, on port 1, the keyboard that shares it.
 static bool port_free(const InputSystem* system, uint32_t port)
 {
+    if (system->only_port != INPUT_NO_PORT && port != first_port(system))
+    {
+        return false;   // another device's player
+    }
     const std::vector<uint32_t>* members = &system->ports[port];
     for (size_t m = 0; m < members->size(); m++)
     {
         const InputDevice* device = controller_device(system, (*members)[m]);
         bool leaves_it_free = device != nullptr && (device->kind == InputDeviceKind::mouse || device->aside ||
-                                                    (port == 0 && sharing_keyboard(system, (*members)[m])));
+                                                    (port == first_port(system) && sharing_keyboard(system, (*members)[m])));
         if (!leaves_it_free)
         {
             return false;
@@ -145,6 +155,10 @@ int32_t input_ports_join_free(InputSystem* system, uint32_t controller)
     {
         from = std::max(from, 1u);   // a split keyboard's other player: port 1 is the first one's
     }
+    if (system->only_port != INPUT_NO_PORT)
+    {
+        from = first_port(system);
+    }
     if (device != nullptr && (device->join_beside || device->kind == InputDeviceKind::mouse || sharing) && from < INPUT_PORT_COUNT)
     {
         system->ports[from].push_back(controller);
@@ -172,6 +186,55 @@ void input_leave(InputSystem* system, uint32_t controller)
     for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
     {
         input_port_remove(system, p, controller);
+    }
+}
+
+void input_ports_only(InputSystem* system, int32_t port)
+{
+    if (port == system->only_port || port >= static_cast<int32_t>(INPUT_PORT_COUNT))
+    {
+        return;
+    }
+    if (system->only_port == INPUT_NO_PORT)
+    {
+        std::vector<uint32_t> players = system->ports[0];
+        for (size_t c = 0; c < system->controllers.size(); c++)
+        {
+            uint32_t index = static_cast<uint32_t>(c);
+            for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
+            {
+                system->controllers[c].own_ports[p] = input_port_has(system, p, index);
+            }
+            input_leave(system, index);
+        }
+        system->only_port = port;
+        system->ports[port] = players;
+        return;
+    }
+    std::vector<uint32_t> players = system->ports[system->only_port];
+    system->ports[system->only_port].clear();
+    system->only_port = port;
+    if (port != INPUT_NO_PORT)
+    {
+        system->ports[port] = players;
+        return;
+    }
+    for (size_t c = 0; c < system->controllers.size(); c++)
+    {
+        InputController* controller = &system->controllers[c];
+        for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
+        {
+            if (controller->own_ports[p] && !controller->disabled)
+            {
+                input_port_add(system, p, static_cast<uint32_t>(c));
+            }
+            controller->own_ports[p] = false;
+            controller->last_ports[p] = false;   // (of a device that went away meanwhile)
+        }
+    }
+    for (size_t m = 0; m < players.size(); m++)
+    {
+        input_ports_join_free(system, players[m]);   // (nothing for one that is on a port again)
     }
 }
 
@@ -207,6 +270,7 @@ void input_leave_all(InputSystem* system)
         for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
         {
             system->controllers[c].last_ports[p] = false;
+            system->controllers[c].own_ports[p] = false;
         }
     }
     for (size_t c = 0; c < system->controllers.size(); c++)
@@ -247,7 +311,7 @@ void input_ports_follow_devices(InputSystem* system, InputFrame* frame)
             {
                 if (controller->last_ports[p])
                 {
-                    input_port_add(system, p, index);
+                    input_port_add(system, system->only_port != INPUT_NO_PORT ? first_port(system) : p, index);
                 }
                 controller->last_ports[p] = false;
             }
