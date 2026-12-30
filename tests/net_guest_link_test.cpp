@@ -28,9 +28,9 @@
 #include "net_access.h"
 #include "net_client.h"
 #include "net_guest.h"
+#include "test_check.h"
 #if defined(MULTITAP_TEST_HTTP)
 #include "net_http.h"
-#include "test_check.h"
 #endif
 
 extern char** environ;
