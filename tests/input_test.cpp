@@ -862,6 +862,61 @@ static void test_only_port()
     check(input_controller_port(&system, pads[0]) == 0, "only port: alone again, on port 1");
 }
 
+// ...and a pad that is away when that game begins or ends keeps its place.
+static void test_only_port_away()
+{
+    InputSystem system = {};
+    InputFrame frame = {};
+    uint32_t devices[3] = {};
+    uint32_t pads[3] = {};
+    InputBindingSet set = {};
+    gamepad_bindings(&set);
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        const char* guids[3] = {"away-a", "away-b", "away-c"};
+        devices[i] = input_devices_add(&system.devices, InputDeviceKind::gamepad, guids[i], "Pad");
+        pads[i] = input_add_controller(&system, devices[i], "Pad", &set);
+        input_port_add(&system, i, pads[i]);
+    }
+
+    // Away before it begins, back after it.
+    input_devices_find(&system.devices, devices[1])->connected = false;
+    input_update(&system, 100, &frame);
+    input_ports_only(&system, 0);
+    input_update(&system, 116, &frame);
+    input_ports_only(&system, INPUT_NO_PORT);
+    input_update(&system, 132, &frame);
+    check(frame.left_port == INPUT_NO_PORT && input_controller_port(&system, pads[1]) == INPUT_NO_PORT,
+          "only port: away all along, on no port and not reported again");
+    input_devices_find(&system.devices, devices[1])->connected = true;
+    input_update(&system, 148, &frame);
+    check(input_controller_port(&system, pads[1]) == 1, "only port: away before it began, back on its port after it");
+
+    // Away before it begins, back in the middle: START joins it, its own port after.
+    input_devices_find(&system.devices, devices[1])->connected = false;
+    input_update(&system, 200, &frame);
+    input_ports_only(&system, 0);
+    input_devices_find(&system.devices, devices[1])->connected = true;
+    input_update(&system, 216, &frame);
+    check(input_controller_port(&system, pads[1]) == INPUT_NO_PORT, "only port: back in the middle, it waits for START");
+    input_ports_only(&system, INPUT_NO_PORT);
+    check(input_controller_port(&system, pads[1]) == 1, "only port: ...and has its port after it");
+
+    // The player goes away in the middle and returns after it.
+    input_ports_only(&system, 2);
+    input_devices_find(&system.devices, devices[0])->connected = false;
+    input_update(&system, 300, &frame);
+    check(frame.left_port == 2, "only port: the player's pad went away");
+    input_ports_only(&system, INPUT_NO_PORT);
+    check(input_controller_port(&system, pads[0]) == INPUT_NO_PORT, "only port: over, it isn't put on a port while away");
+    input_update(&system, 316, &frame);
+    check(frame.left_port == INPUT_NO_PORT, "only port: ...nor reported as leaving twice");
+    input_devices_find(&system.devices, devices[0])->connected = true;
+    input_update(&system, 332, &frame);
+    check(input_controller_port(&system, pads[0]) == 0 && input_controller_port(&system, pads[2]) == 2,
+          "only port: back, on the port it had before that game");
+}
+
 static void test_shared_ports()
 {
     InputSystem* system = new InputSystem{};
@@ -2497,6 +2552,7 @@ int main()
     test_combo_and_stick();
     test_suspended_one();
     test_only_port();
+    test_only_port_away();
     test_shared_ports();
     test_gui();
     test_touch_pad_joins();

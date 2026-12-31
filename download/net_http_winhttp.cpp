@@ -281,7 +281,14 @@ NetHttpFetch net_http_backend_fetch(const char* url, NetHttpTransfer* transfer, 
                 }
                 if (got == 0)
                 {
-                    break;   // the whole body
+                    // The end, or a connection cut in the middle: WinHTTP
+                    // doesn't promise an error for a body shorter than announced.
+                    if (length > 0 && transfer->written != length)
+                    {
+                        std::snprintf(error, error_size, "the download ended early");
+                        result = NetHttpFetch::failed;
+                    }
+                    break;
                 }
                 if (!net_http_transfer_write(transfer, buffer, got))
                 {

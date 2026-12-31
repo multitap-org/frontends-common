@@ -193,7 +193,8 @@ static bool socket_is_ours(const std::string* path)
 }
 
 // Whether a copy listens at `path` (connecting succeeds); `link` (or nothing)
-// is sent to it then.
+// is sent to it then. False too if it didn't take the whole link: it died
+// just then (SEND_FLAGS), so this launch opens the link itself.
 static bool hand_over(const std::string* path, const char* link)
 {
     sockaddr_un address;
@@ -223,7 +224,11 @@ static bool hand_over(const std::string* path, const char* link)
         sent += static_cast<size_t>(n);
     }
     close_socket(fd);
-    return true;
+    if (sent != size)
+    {
+        host_log(LogLevel::warning, "Links: the copy already running didn't take the link");
+    }
+    return sent == size;
 }
 
 static bool listen_at(AppLinks* links, const std::string* path)

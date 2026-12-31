@@ -25,6 +25,54 @@ static void move(InputSdl* sdl, InputSystem* system, SDL_MouseID which)
     input_sdl_handle_event(sdl, system, &event);
 }
 
+static void left_button(InputSdl* sdl, InputSystem* system, SDL_MouseID which, bool down)
+{
+    SDL_Event event = {};
+    event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.which = which;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.down = down;
+    input_sdl_handle_event(sdl, system, &event);
+}
+
+// Whether the mouse at `index` in sdl->mice holds its left button.
+static bool left_held(const InputSdl* sdl, const InputSystem* system, size_t index)
+{
+    const InputDevice* device = input_devices_find_const(&system->devices, sdl->mice[index].device);
+    return device != nullptr && device->held[static_cast<uint32_t>(InputMouseButton::left)] != 0;
+}
+
+// Two mice and the grab turning on or off with a button held: SDL names the
+// mouse in relative mode and says 0 outside it, which is the first one here.
+static void test_grab_changes_while_held()
+{
+    InputSdl     sdl;
+    InputSystem* system = new InputSystem{};
+    move(&sdl, system, 3);
+    move(&sdl, system, 5);
+    check(sdl.mice.size() == 2, "grab: two mice");
+
+    left_button(&sdl, system, 5, true);
+    check(!left_held(&sdl, system, 0) && left_held(&sdl, system, 1), "grab: the second one's button is down");
+    left_button(&sdl, system, 0, false);
+    check(!left_held(&sdl, system, 1), "grab off while held: the release lets go of the second one's");
+
+    left_button(&sdl, system, 0, true);
+    check(left_held(&sdl, system, 0), "no grab: the first one's button is down");
+    left_button(&sdl, system, 5, false);
+    check(!left_held(&sdl, system, 0), "grab on while held: the release lets go of the first one's");
+
+    left_button(&sdl, system, 3, true);
+    left_button(&sdl, system, 5, true);
+    left_button(&sdl, system, 5, false);
+    check(left_held(&sdl, system, 0) && !left_held(&sdl, system, 1), "both held: each release is its own mouse's");
+    left_button(&sdl, system, SDL_TOUCH_MOUSEID, false);
+    check(left_held(&sdl, system, 0), "a finger let go isn't the mouse's button");
+    left_button(&sdl, system, 3, false);
+    check(!left_held(&sdl, system, 0), "...and the first one's lets go too");
+    delete system;
+}
+
 static uint32_t mice_connected(const InputSystem* system)
 {
     uint32_t count = 0;
@@ -67,5 +115,7 @@ int main()
     mouse_came_or_went(&sdl, system, 2, false);
     check(mice_connected(system) == 0, "known by the global id alone: gone with the last mouse");
     delete system;
+
+    test_grab_changes_while_held();
     return test_result("input_sdl_mouse");
 }

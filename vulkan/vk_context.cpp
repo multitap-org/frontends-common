@@ -475,11 +475,14 @@ static bool select_physical_device(VulkanContext* context, VkSurfaceKHR surface)
 // ---------------------------------------------------------------------------
 
 // Every texture ImGui draws takes one sampled-image descriptor from this
-// pool (ui_texture_add_vulkan): the font atlas, the game's picture, QUICK
-// MENU's savestate thumbnail, the DVR's thumbnails (DVR_VIEW_MAX_THUMBS, 15)
-// and whatever comes next. ImGui's minimum (8) ran out on the DVR's first
-// open (VK_ERROR_OUT_OF_POOL_MEMORY, an abort): room for many more.
-constexpr uint32_t IMGUI_TEXTURE_POOL_SIZE = 64;
+// pool (ui_texture_add_vulkan), and running out aborts
+// (VK_ERROR_OUT_OF_POOL_MEMORY; ImGui's minimum, 8, did on the DVR's first
+// open). In piccolo, with all of them open in one run: 48 for the views
+// (VIDEO_OUTPUT_MAX_VIEWS, 16, by 3: picture, chain output, VHS), 15 for the
+// DVR's thumbnails, 10 for QUICK MENU's, 9 for the linked consoles' textures,
+// 5 for the CONTINUE card and about 8 for the font atlas, the game's picture
+// and its effects. That's about 95: room for many more.
+constexpr uint32_t IMGUI_TEXTURE_POOL_SIZE = 256;
 static_assert(IMGUI_TEXTURE_POOL_SIZE >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE, "ImGui's minimum");
 
 static bool create_imgui_descriptor_pool(VulkanContext* context)

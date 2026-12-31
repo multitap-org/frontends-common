@@ -52,6 +52,10 @@ struct VulkanSwapchain
     // away (Android, background), which the caller treats as not fatal.
     VkResult last_create_result = VK_SUCCESS;
 
+    // The last create/recreate failed. app_shell tries again every 10 ms, so
+    // the tries after the first failure don't log why they fail.
+    bool create_failed = false;
+
     // Vulkan 1.1 path only (VK_NULL_HANDLE on the 1.3 path).
     VkRenderPass  render_pass = VK_NULL_HANDLE;
     VkFramebuffer framebuffers[SWAPCHAIN_MAX_IMAGES] = {};

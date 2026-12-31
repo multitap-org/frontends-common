@@ -289,6 +289,28 @@ static uint32_t mouse_device(InputSdl* sdl, InputSystem* system, SDL_MouseID whi
     return mouse.device;
 }
 
+// The mouse to let go of a button: `device`, the one the release names, unless
+// it isn't holding it and another one is. The grab turned on or off meanwhile:
+// SDL names each mouse only in relative mode, so with several of them the
+// press and its release can come from different ones.
+static uint32_t mouse_holding(const InputSdl* sdl, const InputSystem* system, uint32_t device, InputMouseButton button)
+{
+    const InputDevice* named = input_devices_find_const(&system->devices, device);
+    if (named != nullptr && named->held[static_cast<uint32_t>(button)] != 0)
+    {
+        return device;
+    }
+    for (size_t m = 0; m < sdl->mice.size(); m++)
+    {
+        const InputDevice* mouse = input_devices_find_const(&system->devices, sdl->mice[m].device);
+        if (mouse != nullptr && mouse->held[static_cast<uint32_t>(button)] != 0)
+        {
+            return mouse->id;
+        }
+    }
+    return device;
+}
+
 static void remove_mouse(InputSdl* sdl, InputSystem* system, SDL_MouseID which)
 {
     for (size_t m = 0; m < sdl->mice.size(); m++)
@@ -433,7 +455,8 @@ void input_sdl_handle_event(InputSdl* sdl, InputSystem* system, const SDL_Event*
         if (device != 0 && button != InputMouseButton::count)
         {
             bool down = event->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-            input_devices_set_code(&system->devices, device, static_cast<uint32_t>(button), down);
+            uint32_t pressed = down ? device : mouse_holding(sdl, system, device, button);
+            input_devices_set_code(&system->devices, pressed, static_cast<uint32_t>(button), down);
             input_devices_set_position(&system->devices, device, event->button.x, event->button.y);
         }
         break;

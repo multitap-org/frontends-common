@@ -17,6 +17,12 @@ static const InputDevice* controller_device(const InputSystem* system, uint32_t 
     return input_devices_find_const(&system->devices, system->controllers[controller].device_id);
 }
 
+static bool controller_connected(const InputSystem* system, uint32_t controller)
+{
+    const InputDevice* device = controller_device(system, controller);
+    return device != nullptr && device->connected;
+}
+
 // ---------------------------------------------------------------------------
 // Members
 // ---------------------------------------------------------------------------
@@ -203,7 +209,10 @@ void input_ports_only(InputSystem* system, int32_t port)
             uint32_t index = static_cast<uint32_t>(c);
             for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
             {
-                system->controllers[c].own_ports[p] = input_port_has(system, p, index);
+                // One that is away has its place in last_ports only.
+                InputController* controller = &system->controllers[c];
+                controller->own_ports[p] = input_port_has(system, p, index) || controller->last_ports[p];
+                controller->last_ports[p] = false;
             }
             input_leave(system, index);
         }
@@ -222,19 +231,24 @@ void input_ports_only(InputSystem* system, int32_t port)
     for (size_t c = 0; c < system->controllers.size(); c++)
     {
         InputController* controller = &system->controllers[c];
+        bool connected = controller_connected(system, static_cast<uint32_t>(c));
         for (uint32_t p = 0; p < INPUT_PORT_COUNT; p++)
         {
-            if (controller->own_ports[p] && !controller->disabled)
+            bool own = controller->own_ports[p] && !controller->disabled;
+            if (own && connected)
             {
                 input_port_add(system, p, static_cast<uint32_t>(c));
             }
             controller->own_ports[p] = false;
-            controller->last_ports[p] = false;   // (of a device that went away meanwhile)
+            controller->last_ports[p] = own && !connected;   // away: back there when it returns
         }
     }
     for (size_t m = 0; m < players.size(); m++)
     {
-        input_ports_join_free(system, players[m]);   // (nothing for one that is on a port again)
+        if (controller_connected(system, players[m]))
+        {
+            input_ports_join_free(system, players[m]);   // (nothing for one that is on a port again)
+        }
     }
 }
 

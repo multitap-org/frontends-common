@@ -30,6 +30,20 @@ static void keep_window_composited(AppShell* shell)
     }
 }
 
+// Android, going to the background: the surface may already be gone (or its
+// window handed over) when the swapchain is recreated.
+static bool swapchain_failed_for_lost_surface(const VulkanSwapchain* swapchain)
+{
+    return swapchain->last_create_result == VK_ERROR_SURFACE_LOST_KHR ||
+           swapchain->last_create_result == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
+}
+
+// Trying again can't bring a lost GPU back.
+static bool swapchain_failed_for_lost_device(const VulkanSwapchain* swapchain)
+{
+    return swapchain->last_create_result == VK_ERROR_DEVICE_LOST;
+}
+
 // False: there is no usable swapchain (swapchain_broken), begin_frame tries again.
 static bool recreate_swapchain(AppShell* shell)
 {
@@ -41,21 +55,20 @@ static bool recreate_swapchain(AppShell* shell)
     }
     // The old one is gone whether this works or not: what is left of one that
     // failed is null or half built, and acquiring on it would use null handles.
+    bool was_broken = shell->swapchain_broken;
     shell->swapchain_broken = !vulkan_swapchain_recreate(&shell->swapchain, &shell->vulkan, shell->surface, width, height);
     if (shell->swapchain_broken)
     {
+        // Said once, when it starts: begin_frame tries about 100 times a second.
+        if (!was_broken && !swapchain_failed_for_lost_surface(&shell->swapchain) &&
+            !swapchain_failed_for_lost_device(&shell->swapchain))
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_GPU, "Swapchain recreation failed; skipping frames until it works");
+        }
         return false;
     }
     debug_ui_on_swapchain_recreated(&shell->swapchain);
     return true;
-}
-
-// Android, going to the background: the surface may already be gone (or its
-// window handed over) when the swapchain is recreated.
-static bool swapchain_failed_for_lost_surface(const VulkanSwapchain* swapchain)
-{
-    return swapchain->last_create_result == VK_ERROR_SURFACE_LOST_KHR ||
-           swapchain->last_create_result == VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
 }
 
 // The app goes to the background (Android/iOS): the window's surface is about
@@ -75,6 +88,7 @@ static void release_surface(AppShell* shell)
         shell->surface = VK_NULL_HANDLE;
     }
     shell->surface_released = true;
+    shell->swapchain.create_failed = false;   // the next failure is another one: log it
     SDL_LogInfo(SDL_LOG_CATEGORY_GPU, "In the background: swapchain and surface released");
 }
 
@@ -108,6 +122,8 @@ static bool restore_surface(AppShell* shell)
     if (!app_shell_window_size_in_pixels(shell->window, &width, &height) ||
         !vulkan_swapchain_create(&shell->swapchain, &shell->vulkan, shell->surface, width, height))
     {
+        // It may have failed half built, and a surface can't go before its swapchain.
+        vulkan_swapchain_release(&shell->swapchain, &shell->vulkan);
         SDL_Vulkan_DestroySurface(shell->vulkan.instance, shell->surface, nullptr);
         shell->surface = VK_NULL_HANDLE;
         return false;
@@ -240,11 +256,32 @@ void app_shell_vulkan_process_event(AppShell* shell, const SDL_Event* event)
     }
 }
 
+// The frame begins all the same, so the frontend's loop reaches present, whose
+// false ends the app. app_shell_vulkan_acquire keeps the frame from recording.
+static bool begin_last_frame(AppShell* shell)
+{
+    if (!shell->device_lost)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_GPU, "The GPU was lost: can't go on");
+    }
+    shell->device_lost = true;
+    return true;
+}
+
 bool app_shell_vulkan_begin_frame(AppShell* shell)
 {
+    if (shell->device_lost)
+    {
+        return begin_last_frame(shell);   // (piccolo's loading screen doesn't look at present's result)
+    }
+
     // Background (Android/iOS): no surface to draw on until we're back.
     if (shell->in_background || (shell->surface_released && !restore_surface(shell)))
     {
+        if (!shell->in_background && swapchain_failed_for_lost_device(&shell->swapchain))
+        {
+            return begin_last_frame(shell);
+        }
         SDL_Delay(10);
         return false;
     }
@@ -272,8 +309,11 @@ bool app_shell_vulkan_begin_frame(AppShell* shell)
                 SDL_Delay(10);
                 return false;
             }
+            if (swapchain_failed_for_lost_device(&shell->swapchain))
+            {
+                return begin_last_frame(shell);
+            }
             // Skip this frame and try again on the next one, whatever the extent now says.
-            SDL_LogError(SDL_LOG_CATEGORY_GPU, "Swapchain recreation failed; skipping the frame, will retry");
             SDL_Delay(10);
             return false;
         }
@@ -283,6 +323,10 @@ bool app_shell_vulkan_begin_frame(AppShell* shell)
 
 RenderFrameResult app_shell_vulkan_acquire(AppShell* shell)
 {
+    if (shell->device_lost)
+    {
+        return RenderFrameResult::error;   // no swapchain to acquire from: nothing is recorded, present returns false
+    }
     return renderer_begin_frame(&shell->renderer, &shell->vulkan, &shell->swapchain);
 }
 
@@ -313,7 +357,7 @@ bool app_shell_vulkan_present(AppShell* shell, ClearColor clear_color, bool acqu
         {
             // begin_frame tries again: a compositor's passing state (a window
             // changing size) must not close the app.
-            return shell->swapchain.last_create_result != VK_ERROR_DEVICE_LOST;
+            return !swapchain_failed_for_lost_device(&shell->swapchain);
         }
         shell->swapchain_broken = false;   // as in begin_frame
         result = RenderFrameResult::surface_lost;
@@ -334,7 +378,12 @@ bool app_shell_vulkan_present(AppShell* shell, ClearColor clear_color, bool acqu
 
 bool app_shell_vulkan_set_vsync(AppShell* shell)
 {
-    return recreate_swapchain(shell);
+    if (shell->in_background || shell->surface_released)
+    {
+        return true;   // no surface to ask: restore_surface creates the next one with it
+    }
+    // Any other failure passes: begin_frame tries again, with the new vsync.
+    return recreate_swapchain(shell) || !swapchain_failed_for_lost_device(&shell->swapchain);
 }
 
 bool app_shell_vulkan_vsync_forced(const AppShell* shell)

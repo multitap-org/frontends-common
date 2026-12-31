@@ -77,7 +77,8 @@ static VkSurfaceFormatKHR choose_surface_format(VkPhysicalDevice physical_device
 // MAILBOX (no tearing: the newest frame replaces a waiting one) over
 // IMMEDIATE (may tear), and fall back to FIFO when the driver has neither
 // (MoltenVK, some Android drivers).
-static VkPresentModeKHR choose_present_mode(VkPhysicalDevice physical_device, VkSurfaceKHR surface, bool vsync)
+// `quiet`: without its warnings (a create that is tried again, create_failed).
+static VkPresentModeKHR choose_present_mode(VkPhysicalDevice physical_device, VkSurfaceKHR surface, bool vsync, bool quiet)
 {
     if (vsync)
     {
@@ -90,7 +91,10 @@ static VkPresentModeKHR choose_present_mode(VkPhysicalDevice physical_device, Vk
     const char* force_fifo = SDL_getenv("MULTITAP_FORCE_FIFO");
     if (force_fifo != nullptr && SDL_strcmp(force_fifo, "1") == 0)
     {
-        SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Vsync off requested, but MULTITAP_FORCE_FIFO=1: staying on FIFO (debug)");
+        if (!quiet)
+        {
+            SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Vsync off requested, but MULTITAP_FORCE_FIFO=1: staying on FIFO (debug)");
+        }
         return VK_PRESENT_MODE_FIFO_KHR;
     }
 
@@ -118,7 +122,10 @@ static VkPresentModeKHR choose_present_mode(VkPhysicalDevice physical_device, Vk
     {
         return VK_PRESENT_MODE_IMMEDIATE_KHR;
     }
-    SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Vsync off requested, but the driver only offers FIFO: staying on vsync");
+    if (!quiet)
+    {
+        SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "Vsync off requested, but the driver only offers FIFO: staying on vsync");
+    }
     return VK_PRESENT_MODE_FIFO_KHR;
 }
 
@@ -144,6 +151,16 @@ static void destroy_per_image_resources(VulkanSwapchain* swapchain, const Vulkan
         swapchain->images[i] = VK_NULL_HANDLE;   // owned by the swapchain, not destroyed by us
     }
     swapchain->image_count = 0;
+}
+
+// vk_succeeded, but quiet while the last create failed too (create_failed).
+static bool create_succeeded(const VulkanSwapchain* swapchain, VkResult result, const char* what)
+{
+    if (swapchain->create_failed)
+    {
+        return result == VK_SUCCESS;
+    }
+    return vk_succeeded(result, what);
 }
 
 // Vulkan 1.1 path: the render pass that draws one frame into a swapchain image.
@@ -193,8 +210,8 @@ static bool create_render_pass(VulkanSwapchain* swapchain, const VulkanContext* 
         .dependencyCount = 1,
         .pDependencies   = &from_outside,
     };
-    return vk_succeeded(vkCreateRenderPass(context->device, &render_pass_info, nullptr, &swapchain->render_pass),
-                        "vkCreateRenderPass");
+    VkResult result = vkCreateRenderPass(context->device, &render_pass_info, nullptr, &swapchain->render_pass);
+    return create_succeeded(swapchain, result, "vkCreateRenderPass");
 }
 
 // Creates a new VkSwapchainKHR (reusing `old_swapchain` if given) plus its
@@ -207,7 +224,7 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
     VkSurfaceCapabilitiesKHR capabilities = {};
     VkResult capabilities_result =
         vkGetPhysicalDeviceSurfaceCapabilitiesKHR(context->physical_device, surface, &capabilities);
-    if (!vk_succeeded(capabilities_result, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"))
+    if (!create_succeeded(swapchain, capabilities_result, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"))
     {
         swapchain->last_create_result = capabilities_result;
         return false;
@@ -217,15 +234,21 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
     swapchain->surface_format = choose_surface_format(context->physical_device, surface);
     if (swapchain->surface_format.format == VK_FORMAT_UNDEFINED)
     {
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "Surface reports no formats");
+        if (!swapchain->create_failed)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_GPU, "Surface reports no formats");
+        }
         return false;
     }
     if (swapchain->render_pass != VK_NULL_HANDLE && swapchain->surface_format.format != previous_format)
     {
         // The render pass (and the pipelines built for it) would no longer match.
         // Same surface, same choice: not expected to happen.
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "The swapchain format changed (%d -> %d) on the Vulkan 1.1 path",
-                     static_cast<int>(previous_format), static_cast<int>(swapchain->surface_format.format));
+        if (!swapchain->create_failed)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_GPU, "The swapchain format changed (%d -> %d) on the Vulkan 1.1 path",
+                         static_cast<int>(previous_format), static_cast<int>(swapchain->surface_format.format));
+        }
         return false;
     }
     if (context->path == VulkanPath::vulkan_1_1 && swapchain->render_pass == VK_NULL_HANDLE)
@@ -235,7 +258,8 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
             return false;
         }
     }
-    swapchain->present_mode = choose_present_mode(context->physical_device, surface, swapchain->vsync);
+    swapchain->present_mode =
+        choose_present_mode(context->physical_device, surface, swapchain->vsync, swapchain->create_failed);
 
     // currentExtent == 0xFFFFFFFF means "the surface size follows the swapchain", so we pick.
     if (capabilities.currentExtent.width != UINT32_MAX)
@@ -314,7 +338,7 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
 #endif
 
     VkResult create_result = vkCreateSwapchainKHR(context->device, &create_info, nullptr, &swapchain->swapchain);
-    if (!vk_succeeded(create_result, "vkCreateSwapchainKHR"))
+    if (!create_succeeded(swapchain, create_result, "vkCreateSwapchainKHR"))
     {
         swapchain->swapchain = VK_NULL_HANDLE;
         swapchain->last_create_result = create_result;
@@ -325,8 +349,11 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
     vkGetSwapchainImagesKHR(context->device, swapchain->swapchain, &image_count, nullptr);
     if (image_count == 0 || image_count > SWAPCHAIN_MAX_IMAGES)
     {
-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "Driver gave %u swapchain images, we support 1..%u",
-                     image_count, SWAPCHAIN_MAX_IMAGES);
+        if (!swapchain->create_failed)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_GPU, "Driver gave %u swapchain images, we support 1..%u",
+                         image_count, SWAPCHAIN_MAX_IMAGES);
+        }
         return false;
     }
     vkGetSwapchainImagesKHR(context->device, swapchain->swapchain, &image_count, swapchain->images);
@@ -347,8 +374,8 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
                 .layerCount     = 1,
             },
         };
-        if (!vk_succeeded(vkCreateImageView(context->device, &view_info, nullptr, &swapchain->image_views[i]),
-                          "vkCreateImageView (swapchain)"))
+        VkResult view_result = vkCreateImageView(context->device, &view_info, nullptr, &swapchain->image_views[i]);
+        if (!create_succeeded(swapchain, view_result, "vkCreateImageView (swapchain)"))
         {
             return false;
         }
@@ -356,8 +383,9 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
         VkSemaphoreCreateInfo semaphore_info = {
             .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
         };
-        if (!vk_succeeded(vkCreateSemaphore(context->device, &semaphore_info, nullptr, &swapchain->render_finished[i]),
-                          "vkCreateSemaphore (render finished)"))
+        VkResult semaphore_result =
+            vkCreateSemaphore(context->device, &semaphore_info, nullptr, &swapchain->render_finished[i]);
+        if (!create_succeeded(swapchain, semaphore_result, "vkCreateSemaphore (render finished)"))
         {
             return false;
         }
@@ -373,8 +401,9 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
                 .height          = swapchain->extent.height,
                 .layers          = 1,
             };
-            if (!vk_succeeded(vkCreateFramebuffer(context->device, &framebuffer_info, nullptr, &swapchain->framebuffers[i]),
-                              "vkCreateFramebuffer"))
+            VkResult framebuffer_result =
+                vkCreateFramebuffer(context->device, &framebuffer_info, nullptr, &swapchain->framebuffers[i]);
+            if (!create_succeeded(swapchain, framebuffer_result, "vkCreateFramebuffer"))
             {
                 return false;
             }
@@ -394,7 +423,9 @@ static bool create_swapchain_resources(VulkanSwapchain* swapchain, const VulkanC
 bool vulkan_swapchain_create(VulkanSwapchain* swapchain, const VulkanContext* context, VkSurfaceKHR surface,
                              uint32_t width, uint32_t height)
 {
-    return create_swapchain_resources(swapchain, context, surface, width, height, VK_NULL_HANDLE);
+    bool ok = create_swapchain_resources(swapchain, context, surface, width, height, VK_NULL_HANDLE);
+    swapchain->create_failed = !ok;
+    return ok;
 }
 
 bool vulkan_swapchain_recreate(VulkanSwapchain* swapchain, const VulkanContext* context, VkSurfaceKHR surface,
@@ -407,6 +438,7 @@ bool vulkan_swapchain_recreate(VulkanSwapchain* swapchain, const VulkanContext* 
     destroy_per_image_resources(swapchain, context);
 
     bool ok = create_swapchain_resources(swapchain, context, surface, width, height, old_swapchain);
+    swapchain->create_failed = !ok;
 
     if (old_swapchain != VK_NULL_HANDLE)
     {

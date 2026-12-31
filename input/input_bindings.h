@@ -301,7 +301,7 @@ struct InputController
     // Kept between frames by input_update().
     bool       gui = false;             // in GUI: drives the UI (a local gamepad's; input_gui_*)
     bool       last_ports[INPUT_PORT_COUNT] = {};    // the ports it was on when its device went away
-    bool       own_ports[INPUT_PORT_COUNT] = {};     // ...and before input_ports_only, to go back to
+    bool       own_ports[INPUT_PORT_COUNT] = {};     // ...and before input_ports_only (away or not), to go back to
     // Set to DISABLED by hand (PORT MANAGER, input_controller_disable): START
     // doesn't join it to a port, until something puts it on one again
     // (input_port_add). Andrés, 2026-12-17: Enter, the keyboard's START and
@@ -668,8 +668,9 @@ void input_leave_all(InputSystem* system);
 // A game played with other devices, one player on each (Andrés, 2026-12-30):
 // this device is the player of `port`, its other ports are somebody else's.
 // Whoever is on port 1 goes on there and the rest wait on none; START joins
-// that port only. INPUT_NO_PORT: over, everybody back where they were, and who
-// joined meanwhile as START would. The same port again: nothing.
+// that port only. INPUT_NO_PORT: over, everybody back where they were (one
+// whose device is away, when it returns), and who joined meanwhile as START
+// would. The same port again: nothing.
 void input_ports_only(InputSystem* system, int32_t port);
 
 // Swaps two ports' members (reordering from the quick menu).

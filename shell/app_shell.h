@@ -97,6 +97,9 @@ struct AppShell
     // A swapchain recreation failed (not a lost surface): there is no usable
     // swapchain, begin_frame fails and retries on a later frame.
     bool            swapchain_broken = false;
+    // The GPU was lost while (re)creating it: begin_frame still returns true,
+    // nothing is acquired, and present returns false.
+    bool            device_lost      = false;
 
     // Per-frame state between begin_frame / acquire / present.
     bool              frame_started  = false;
