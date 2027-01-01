@@ -154,6 +154,10 @@ static void close_stream(AudioOutput* output)
 // silence, then the warm-up.
 static bool open_stream(AudioOutput* output)
 {
+    if (output->closed)
+    {
+        return false;   // (audio_output_set_closed opens it later, with the config of then)
+    }
     SDL_AudioDeviceID device = find_device(&output->config.device);
     if (device == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK && !output->config.device.empty())
     {
@@ -426,6 +430,23 @@ void audio_output_set_background(AudioOutput* output, bool background)
         output->foreground_at_ns = SDL_GetTicksNS();
     }
     output->background = background;
+}
+
+void audio_output_set_closed(AudioOutput* output, bool closed)
+{
+    if (output->closed == closed)
+    {
+        return;
+    }
+    output->closed = closed;
+    if (closed)
+    {
+        close_stream(output);
+    }
+    else if (output->resampler != nullptr)
+    {
+        open_stream(output);
+    }
 }
 
 static bool in_background(const AudioOutput* output, uint64_t now)

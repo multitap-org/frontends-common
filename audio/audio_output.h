@@ -121,6 +121,7 @@ struct AudioOutput
     double           period_seconds  = 0.0;       // between two frames' pushes (audio_output_set_period)
     bool             background      = false;     // the window has no focus (audio_output_set_background)
     uint64_t         foreground_at_ns = 0;        // when it got focus back
+    bool             closed          = false;     // the device is let go (audio_output_set_closed)
 
     // Scratch buffers for the float path, sized at create; they only grow if
     // a core pushes a bigger block than expected (not every frame).
@@ -183,6 +184,12 @@ void audio_output_set_latency(AudioOutput* output, uint32_t target_ms, bool auto
 // AUDIO_OUTPUT_FOREGROUND_GRACE_NS after coming back, aren't counted and
 // don't raise an automatic latency target; rate control holds its speed.
 void audio_output_set_background(AudioOutput* output, bool background);
+
+// Lets the device go (true) while nobody hears it, such as an Android app in
+// the background: an open device keeps playing silence, which uses battery.
+// What is pushed meanwhile is thrown away. Opened again with false. Nothing
+// when unchanged.
+void audio_output_set_closed(AudioOutput* output, bool closed);
 
 // Queues `frames` stereo frames (frames * 2 int16 values).
 void audio_output_push(AudioOutput* output, const int16_t* samples, size_t frames);
