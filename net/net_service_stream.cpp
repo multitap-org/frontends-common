@@ -334,7 +334,10 @@ static void stream_stats_log(NetService* service)
 {
     NetServiceStream* stream = &service->stream;
     double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (!net_service_streaming(service))
+    service->lock.lock();
+    bool streaming = net_service_streaming(service);
+    service->lock.unlock();
+    if (!streaming)
     {
         stats_take(service, &stream->stats, now);
         stats_take(service, &stream->second, now);
