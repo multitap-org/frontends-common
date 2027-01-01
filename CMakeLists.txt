@@ -388,7 +388,8 @@ target_compile_definitions(frontend_common_core PUBLIC SDL_USE_BUILTIN_OPENGL_DE
 target_link_libraries(frontend_common_core PUBLIC frontend_settings SDL3::SDL3 host_common multitap_dep_libsamplerate
                       PRIVATE imgui)
 if(MULTITAP_ARCHIVES)
-    target_sources(frontend_common_core PRIVATE content/archive.cpp content/content_cache.cpp)
+    target_sources(frontend_common_core PRIVATE content/archive.cpp content/content_cache.cpp
+                   content/content_cache_source.cpp)
     target_link_libraries(frontend_common_core PRIVATE multitap_dep_miniz multitap_dep_7z)
 endif()
 

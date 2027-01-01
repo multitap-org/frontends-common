@@ -1,6 +1,9 @@
 // Checks content_cache.h with tests/data/lzma2_solid.7z: a file is extracted
 // once under its own name, found again the second time, and trimming removes
-// the least recently used copies but never the one being kept.
+// the least recently used copies but never the one being kept. Then the copies
+// of games from another device (content_cache_source.h): one is ready only when
+// all its files are here, each device and each version has its own, they are
+// found with the device away, and the limit counts both kinds.
 //
 // Usage: frontend_content_cache_test <tests/data folder> <scratch folder>
 // (the scratch folder is emptied by a CTest fixture first).
@@ -9,10 +12,12 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
 #include "content_cache.h"
+#include "content_cache_source.h"
 #include "host_fs.h"
 #include "test_check.h"
 
@@ -26,6 +31,100 @@ static bool ends_with(const std::string* text, const char* suffix)
 {
     size_t length = std::strlen(suffix);
     return text->size() >= length && text->compare(text->size() - length, length, suffix) == 0;
+}
+
+// A copy of a game of two files from `origin`, its files written.
+static ContentCacheSource make_source(const std::string* cache, const char* origin, uint64_t mtime)
+{
+    ContentCacheSource source;
+    source.origin = origin;
+    source.device_name = " Living\nroom ";   // a name isn't trusted to fit a settings file
+    source.folder = "psx";
+    source.path = content_cache_source_path(cache->c_str(), origin, 5, mtime);
+    ContentCacheFile cue;
+    cue.name = "Game.cue";
+    cue.size = 5;
+    cue.mtime = mtime;
+    cue.hash = "00ff";
+    cue.here = true;
+    ContentCacheFile track;
+    track.name = "tracks/Game.bin";
+    track.size = 1000;
+    track.mtime = mtime;
+    track.here = true;
+    source.files.push_back(cue);
+    source.files.push_back(track);
+    std::string bytes(1000, 'b');
+    host_fs_write_file(content_cache_source_file(&source, 0).c_str(), bytes.data(), 5);
+    host_fs_write_file(content_cache_source_file(&source, 1).c_str(), bytes.data(), 1000);
+    return source;
+}
+
+// last_used with a time of the test's: two marks may come in the same tick.
+static void set_last_used(const std::string* folder, const char* text)
+{
+    host_fs_write_file((*folder + "/last_used").c_str(), text, std::strlen(text));
+}
+
+static void test_sources(const std::string* cache)
+{
+    const char* origin = "device:aa/ROMS/psx/Game.cue";
+    ContentCacheSource source = make_source(cache, origin, 1700000000);
+    ContentCacheSource found;
+    check(!content_cache_source_find(cache->c_str(), origin, &found), "a folder without source.cfg isn't a copy");
+    check(content_cache_source_save(&source), "source.cfg written");
+    check(!content_cache_source_find(cache->c_str(), origin, &found), "one not complete isn't found");
+    check(content_cache_source_load(source.path.c_str(), &found) && !found.complete && found.files.size() == 2 &&
+              found.files[1].here && found.files[1].name == "tracks/Game.bin" && found.files[0].hash == "00ff",
+          "but it can be read, to go on with the copy");
+    source.complete = true;
+    check(content_cache_source_save(&source), "complete");
+    set_last_used(&source.path, "1000");
+    check(content_cache_source_find(cache->c_str(), origin, &found) && found.path == source.path &&
+              found.device_name == "Living room" && found.folder == "psx" && found.last_used == 1000,
+          "a complete one is found by its address");
+    std::string start = content_cache_source_file(&found, 0);
+    check(ends_with(&start, "/psx/Game.cue") && file_size(start.c_str()) == 5, "its file is inside the folder's name");
+    check(!content_cache_source_find(cache->c_str(), "device:aa/ROMS/psx/Game.cu", &found), "only by the whole address");
+
+    // The same path on another device, and a newer file on the first one.
+    ContentCacheSource other = make_source(cache, "device:bb/ROMS/psx/Game.cue", 1700000000);
+    other.complete = true;
+    check(content_cache_source_save(&other) && other.path != source.path, "another device's game is another copy");
+    set_last_used(&other.path, "3000");
+    ContentCacheSource newer = make_source(cache, origin, 1700000500);
+    newer.complete = true;
+    check(content_cache_source_save(&newer) && newer.path != source.path, "a file that changed is another copy");
+    set_last_used(&newer.path, "2000");
+    check(content_cache_source_find(cache->c_str(), origin, &found) && found.path == newer.path,
+          "of two versions, the one used last");
+    std::vector<ContentCacheSource> listed;
+    content_cache_source_list(cache->c_str(), "device:", &listed);
+    check(listed.size() == 2 && listed[0].path == other.path && listed[1].path == newer.path,
+          "all devices: one per game, the last used first");
+    content_cache_source_list(cache->c_str(), "device:bb/", &listed);
+    check(listed.size() == 1 && listed[0].path == other.path, "one device's");
+
+    // A file the user deleted.
+    host_fs_remove_file(content_cache_source_file(&newer, 1).c_str());
+    check(content_cache_source_find(cache->c_str(), origin, &found) && found.path == source.path,
+          "one with a file gone isn't ready");
+
+    // The limit: the files in folders inside count, and go with theirs.
+    uint64_t before = content_cache_size(cache->c_str());
+    check(before > 3 * 1000, "the size counts the files inside folders");
+    std::vector<std::string> keep = {content_cache_source_file(&source, 0), other.path};
+    uint64_t after = content_cache_trim(cache->c_str(), 0, &keep);
+    check(after < before && after == content_cache_size(cache->c_str()), "trim says what's left");
+    check(!host_fs_exists(newer.path.c_str()), "a copy with folders inside goes whole");
+    check(content_cache_source_ready(&source) && content_cache_source_ready(&other),
+          "every game open now is kept, by its file or its folder");
+    set_last_used(&source.path, "9000");
+    content_cache_trim(cache->c_str(), after - 1, nullptr);
+    check(!host_fs_exists(other.path.c_str()) && content_cache_source_ready(&source),
+          "just over the limit: only the one used longest ago goes");
+    content_cache_trim(cache->c_str(), 0, nullptr);
+    check(content_cache_size(cache->c_str()) == 0, "emptied");
 }
 
 int main(int argc, char** argv)
@@ -77,7 +176,8 @@ int main(int argc, char** argv)
     check(host_fs_write_file((foreign + "/file").c_str(), "keep", 4), "foreign folder");
 
     // Over budget: the game is kept (running), the other copy goes.
-    content_cache_trim(cache.c_str(), 1, game.c_str());
+    std::vector<std::string> open_games = {game};
+    content_cache_trim(cache.c_str(), 1, &open_games);
     check(file_size(game.c_str()) == 100000, "trim keeps the running game");
     check(!host_fs_exists(second.c_str()), "trim removes the other copy");
     check(host_fs_exists((foreign + "/file").c_str()), "trim leaves unknown folders alone");
@@ -89,6 +189,8 @@ int main(int argc, char** argv)
     // No keep: everything of ours goes.
     content_cache_trim(cache.c_str(), 0, nullptr);
     check(!host_fs_exists(folder.c_str()), "trim to 0 removes the folder");
+
+    test_sources(&cache);
 
     return test_result("content cache");
 }
