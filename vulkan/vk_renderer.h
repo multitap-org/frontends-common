@@ -58,12 +58,15 @@ struct Renderer
 
     // Low latency: after presenting, wait until the frame BEFORE it is on
     // screen (present wait, when the context has it) or else until the GPU has
-    // finished this one. So one frame waits its turn, never a whole queue.
+    // finished it. So one frame waits its turn, never a whole queue.
     // Not until this one is on screen: then the core, the shaders and the
     // desktop's compositor had to fit in a single refresh, and where they
     // don't every frame missed one (30 Hz on an Orange Pi with KWin, while
     // OpenGL ES, which waits for the frame before too, held 60; Andrés,
-    // 2026-12-19).
+    // 2026-12-19). Nor until the GPU has finished this one: the CPU and the
+    // GPU took turns, so the GPU looked half idle, its governor kept it slow
+    // and the two didn't fit in a refresh (Tegra X1: 40 Hz at 153 MHz, 60
+    // with a button pressed, which raises its clock; 2027-01-01).
     bool     wait_for_present = false;
     uint64_t present_id = 0;           // id of the last present (present wait)
 

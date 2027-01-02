@@ -13,11 +13,6 @@
 // A digital action counts as pressed past this (keys and buttons are 0 or 1).
 constexpr float PRESSED_THRESHOLD = 0.5f;
 
-constexpr uint32_t input_action_index(InputAction action)
-{
-    return static_cast<uint32_t>(action);
-}
-
 // input_bindings.cpp: the highest value of the sources (of one action).
 float input_sources_value(const InputSource* sources, const InputDevice* device);
 float input_binding_value(const InputBindingSet* set, const InputDevice* device, InputAction action);
