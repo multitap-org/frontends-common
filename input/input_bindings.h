@@ -188,6 +188,13 @@ enum class InputAction
 };
 
 constexpr uint32_t INPUT_ACTION_COUNT = static_cast<uint32_t>(InputAction::count);
+
+// An action's place in the frame's and the bindings' arrays.
+constexpr uint32_t input_action_index(InputAction action)
+{
+    return static_cast<uint32_t>(action);
+}
+
 constexpr uint32_t INPUT_PAD_BUTTON_COUNT = 16;
 // Eight ports: the PlayStation's two multitaps (Andrés, 2026-12-15; was 4).
 constexpr uint32_t INPUT_PORT_COUNT = 8;
