@@ -182,8 +182,9 @@ static void transition_to_present(const Renderer* renderer, VkCommandBuffer comm
 
 // Low latency: wait until the frame before this one is on screen (present
 // wait; why that one: vk_renderer.h) or, without present wait, until the GPU
-// has finished this one (the frame's fence; like a "hard GPU sync"). Never longer than 100 ms, so a hidden or stalled window
-// can't hang the loop. A failed wait only costs latency, not correctness.
+// has finished that one. Never longer than 100 ms, so a hidden or stalled
+// window can't hang the loop. A failed wait only costs latency, not
+// correctness.
 constexpr uint64_t PRESENT_WAIT_TIMEOUT_NS = 100000000u;
 
 // Present wait timeouts in a row before it counts as unreliable (each costs
@@ -213,7 +214,7 @@ static VkResult present_wait(const VulkanContext* context, const VulkanSwapchain
 }
 
 static void wait_after_present(Renderer* renderer, const VulkanContext* context, const VulkanSwapchain* swapchain,
-                               const FrameResources* frame, uint64_t present_id)
+                               uint64_t present_id)
 {
     if (renderer->present_wait_swapchain != swapchain->swapchain)
     {
@@ -244,7 +245,10 @@ static void wait_after_present(Renderer* renderer, const VulkanContext* context,
             return;
         }
     }
-    vkWaitForFences(context->device, 1, &frame->in_flight_fence, VK_TRUE, PRESENT_WAIT_TIMEOUT_NS);
+    // The next slot holds the frame before this one; with one frame in flight
+    // it's this same frame (the LOW presets: less delay, no overlap).
+    const FrameResources* before = &renderer->frames[(renderer->frame_index + 1) % renderer->frames_in_flight];
+    vkWaitForFences(context->device, 1, &before->in_flight_fence, VK_TRUE, PRESENT_WAIT_TIMEOUT_NS);
 }
 
 // ---------------------------------------------------------------------------
@@ -482,7 +486,7 @@ RenderFrameResult renderer_end_frame(Renderer* renderer, const VulkanContext* co
 
     if (renderer->wait_for_present && (present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR))
     {
-        wait_after_present(renderer, context, swapchain, frame, present_id);
+        wait_after_present(renderer, context, swapchain, present_id);
     }
 
     // Advance to the next FrameResources whatever happened, the submit already went through.
