@@ -28,6 +28,11 @@ bool content_cache_extract(const char* cache_directory, const char* archive_path
 // recognize are left alone. 0 empties it. Returns the bytes it holds after.
 uint64_t content_cache_trim(const char* cache_directory, uint64_t max_bytes, const std::vector<std::string>* keep);
 
+// What an open game uses, added to `keep`: the file its core loaded, and the
+// archive it came out of (`content_path` names it: "a.zip#Game.gba"), which may
+// be a copy in the cache too and is read again when the game starts over.
+void content_cache_keep_game(std::vector<std::string>* keep, const char* content_path, const char* loaded_path);
+
 // The bytes its copies take (what content_cache_trim counts). It reads every
 // folder: not for the main thread while a game runs.
 uint64_t content_cache_size(const char* cache_directory);

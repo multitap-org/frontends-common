@@ -44,6 +44,11 @@ static std::string file_section(size_t index)
     return "file:" + number_text(index);
 }
 
+static std::string looked_key(size_t index)
+{
+    return "saves_looked_" + number_text(index + 1);
+}
+
 bool content_cache_source_save(const ContentCacheSource* source)
 {
     SettingsFile file = {};
@@ -62,6 +67,10 @@ bool content_cache_source_save(const ContentCacheSource* source)
                   settings_file_set(&file, section.c_str(), "date", number_text(entry->mtime).c_str()) &&
                   settings_file_set(&file, section.c_str(), "hash", entry->hash.c_str()) &&
                   settings_file_set(&file, section.c_str(), "here", entry->here ? "true" : "false");
+    }
+    for (size_t i = 0; i < source->saves_looked.size() && written; i++)
+    {
+        written = settings_file_set(&file, "", looked_key(i).c_str(), settings_file_flat_text(source->saves_looked[i].c_str()).c_str());
     }
     std::string path = source->path + "/" + SOURCE_NAME;
     return written && settings_file_save(&file, path.c_str(), SOURCE_HEADER);
@@ -112,6 +121,10 @@ bool content_cache_source_load(const char* path, ContentCacheSource* source)
             return false;
         }
         source->files.push_back(entry);
+    }
+    for (size_t i = 0; i < SOURCE_FILES_MAX && settings_file_get(&file, "", looked_key(i).c_str()) != nullptr; i++)
+    {
+        source->saves_looked.push_back(text_of(&file, "", looked_key(i).c_str()));
     }
     source->last_used = content_cache_last_used(path);
     return true;

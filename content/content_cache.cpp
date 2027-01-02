@@ -280,6 +280,14 @@ uint64_t content_cache_size(const char* cache_directory)
     return read_folders(cache_directory, &folders);
 }
 
+void content_cache_keep_game(std::vector<std::string>* keep, const char* content_path, const char* loaded_path)
+{
+    std::string archive;
+    std::string inside;
+    keep->push_back(loaded_path);
+    keep->push_back(archive_split_path(content_path, &archive, &inside) ? archive : std::string(content_path));
+}
+
 uint64_t content_cache_trim(const char* cache_directory, uint64_t max_bytes, const std::vector<std::string>* keep)
 {
     std::vector<CacheFolder> folders;

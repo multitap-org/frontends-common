@@ -78,7 +78,10 @@ static void test_sources(const std::string* cache)
               found.files[1].here && found.files[1].name == "tracks/Game.bin" && found.files[0].hash == "00ff",
           "but it can be read, to go on with the copy");
     source.complete = true;
+    source.saves_looked = {"mGBA", "gpSP#dir/Game.gba"};
     check(content_cache_source_save(&source), "complete");
+    check(content_cache_source_load(source.path.c_str(), &found) && found.saves_looked == source.saves_looked,
+          "whose saves were looked for is remembered");
     set_last_used(&source.path, "1000");
     check(content_cache_source_find(cache->c_str(), origin, &found) && found.path == source.path &&
               found.device_name == "Living room" && found.folder == "psx" && found.last_used == 1000,
@@ -189,6 +192,21 @@ int main(int argc, char** argv)
     // No keep: everything of ours goes.
     content_cache_trim(cache.c_str(), 0, nullptr);
     check(!host_fs_exists(folder.c_str()), "trim to 0 removes the folder");
+
+    // A running game out of an archive that is a copy in the cache itself:
+    // CLEAR leaves both, so it can start over.
+    ContentCacheSource pack = make_source(&cache, "device:aa/ROMS/snes/pack.7z", 1700000000);
+    std::string pack_path = pack.path + "/psx/pack.7z";
+    check(host_fs_read_file(archive.c_str(), &data, &size) && host_fs_write_file(pack_path.c_str(), data, size), "a copied archive");
+    delete[] data;
+    check(content_cache_source_save(&pack) && content_cache_extract(cache.c_str(), pack_path.c_str(), "Game One.sfc", &game),
+          "its game is taken out");
+    std::vector<std::string> running;
+    content_cache_keep_game(&running, (pack_path + "#Game One.sfc").c_str(), game.c_str());
+    content_cache_trim(cache.c_str(), 0, &running);
+    check(content_cache_extract(cache.c_str(), pack_path.c_str(), "Game One.sfc", &again) && again == game,
+          "the running game starts over after CLEAR");
+    content_cache_trim(cache.c_str(), 0, nullptr);
 
     test_sources(&cache);
 

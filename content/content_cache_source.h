@@ -36,6 +36,10 @@ struct ContentCacheSource
     std::string                   folder;        // <folder>
     std::vector<ContentCacheFile> files;         // [0] is the one that is loaded
     bool                          complete = false;
+    // Whose saves were looked for on that device, as the app names them (a core,
+    // and the game in the archive): with the device away, one that isn't here
+    // may have a save there nobody has seen.
+    std::vector<std::string>      saves_looked;
     int64_t                       last_used = 0;   // read from last_used (SDL_Time; 0 = unknown)
     std::string                   path;            // <cache>/<key>, filled when read
 };
